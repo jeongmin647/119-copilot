@@ -12,7 +12,7 @@ from google import genai
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
 st.title("🚑 119 AI 구급 코파일럿")
-st.caption("식약처 낱알식별 내장 DB(0.01초 고속 조회) · 식약처 표준 외형·각인 및 다중 처방전 판독 시스템")
+st.caption("식약처 낱알식별 내장 DB(0.01초 고속 조회) · 2023년 개정 현장표준지침 연동 응급약물 브리핑")
 
 # 1. API 키 불러오기
 gemini_key = st.secrets.get("GEMINI_API_KEY", "")
@@ -57,6 +57,124 @@ COLOR_SYNONYM_MAP = {
     "투명": ["투명"],
 }
 
+# 2023년 개정 119구급대원 현장응급처치 표준지침 기반 고위험 약물군 룰셋
+REDFLAG_RULES = [
+    {
+        "id": "ntg_contra",
+        "title": "🚨 NTG(니트로글리세린) 투여 절대 금기 약물",
+        "warning": "발기부전치료제(PDE5 억제제) 또는 폐동맥고혈압약 복용 확인 — 흉통 호소 시에도 NTG 설하투여 절대 금기 (치명적 저혈압 유발)",
+        "guideline": "📖 2023년 개정 현장표준지침 225p(흉통), 531p(Nitroglycerin 약물지침), 21p(급성관상동맥 체크리스트)",
+        "bg": "#FEF2F2",
+        "border": "#DC2626",
+        "title_color": "#B91C1C",
+        "text_color": "#7F1D1D",
+        "keywords": [
+            "실데나필", "타다라필", "바데나필", "유데나필", "아바나필", "미로데나필",
+            "비아그라", "시알리스", "팔팔", "구구", "자이데나", "엠빅스", "레바티오", "애드서카",
+            "발기부전", "폐동맥고혈압",
+        ],
+        "exclude": [],
+    },
+    {
+        "id": "bleeding_risk",
+        "title": "🩸 출혈 · 지연성 뇌출혈 고위험 (항응고 · 항혈소판제)",
+        "warning": "항응고제·항혈소판제 복용 — 경미한 두부외상·낙상에도 두개내 출혈 위험 높음 (중증외상 판단 기준 해당, 지혈 및 상급병원 이송 고려)",
+        "guideline": "📖 2023년 개정 현장표준지침 14p·107p(중증외상 항응고 치료 평가기준), 249p(급성 뇌졸중의증)",
+        "bg": "#FFF7ED",
+        "border": "#EA580C",
+        "title_color": "#C2410C",
+        "text_color": "#7C2D12",
+        "keywords": [
+            "와파린", "쿠마딘", "리바록사반", "자렐토", "아픽사반", "엘리퀴스",
+            "에독사반", "릭시아나", "다비가트란", "프라닥사", "클로피도그렐", "플라빅스",
+            "아스피린", "아스트릭스", "티카그렐러", "브릴린타", "프라수그렐", "에피언트",
+            "실로스타졸", "프레탈", "항응고", "혈액응고저지", "혈전용해",
+        ],
+        "exclude": ["아토르바스타틴", "로수바스타틴", "리피토", "크레스토"],
+    },
+    {
+        "id": "hypoglycemia",
+        "title": "🍬 급성 저혈당 쇼크 주의 (인슐린 · 혈당강하제)",
+        "warning": "혈당강하제 복용 — 의식저하·식은땀·경련 시 즉시 혈당 측정 (성인 70mg/dL, 소아 60mg/dL 미만 시 직접의료지도 하 포도당 투여)",
+        "guideline": "📖 2023년 개정 현장표준지침 259p(급성 저혈당 의증), 529p(Dextrose 약물지침), 17p(저혈당 체크리스트)",
+        "bg": "#FFFBEB",
+        "border": "#D97706",
+        "title_color": "#B45309",
+        "text_color": "#78350F",
+        "keywords": [
+            "인슐린", "글리메피리드", "아마릴", "글리클라지드", "디아미크롱",
+            "메트포르민", "글루코파지", "시타글립틴", "자누비아", "리나글립틴", "트라젠타",
+            "다파글리플로진", "포시가", "엠파글리플로진", "자디앙", "당뇨병용제",
+        ],
+        "exclude": [],
+    },
+    {
+        "id": "cardio_hypotension",
+        "title": "💓 저혈압 · 서맥 · 실신 감별 주의 (혈압약 · 심혈관약)",
+        "warning": "강압제·베타차단제·항부정맥제 복용 — 실신·어지럼 시 약물 유발 서맥·기립성 저혈압 확인, NTG 투여 전 수축기혈압(90mmHg 이하)·맥박(50회 미만) 확인 필수",
+        "guideline": "📖 2023년 개정 현장표준지침 230p(서맥), 236p(실신), 225p·531p(흉통 및 NTG 금기 활력징후 기준)",
+        "bg": "#EFF6FF",
+        "border": "#2563EB",
+        "title_color": "#1D4ED8",
+        "text_color": "#1E3A8A",
+        "keywords": [
+            "암로디핀", "노바스크", "니페디핀", "아달라트", "딜티아젬", "헤르벤", "베라파밀",
+            "비소프롤롤", "콩코르", "카르베딜롤", "딜라트렌", "프로프라놀롤", "인데놀",
+            "메토프롤롤", "아테놀롤", "테놀민", "로사르탄", "코자", "발사르탄", "디오반",
+            "텔미사르탄", "미카르디스", "아미오다론", "코다론", "디곡신", "혈압강하제", "부정맥용제",
+        ],
+        "exclude": [],
+    },
+    {
+        "id": "intoxication_sedation",
+        "title": "⚠️ 중독 · 의식저하 · 호흡억제 주의 (수면진정 · 진통약물)",
+        "warning": "수면제·항정신병약·진통제 계열 — 과다복용(음독) 의심 시 기도개방·산소투여, 복용 시각·잔여 알약 수 파악 및 약봉투 지참 이송",
+        "guideline": "📖 2023년 개정 현장표준지침 387p(중독 표준지침), 269p(행동 이상 및 자살)",
+        "bg": "#F5F3FF",
+        "border": "#7C3AED",
+        "title_color": "#6D28D9",
+        "text_color": "#4C1D95",
+        "keywords": [
+            "졸피뎀", "스틸녹스", "로라제팜", "아티반", "디아제팜", "바리움",
+            "알프라졸람", "자낙스", "클로나제팜", "리보트릴", "쿠에티아핀", "쎄로켈",
+            "트라마돌", "트리돌", "펜타닐", "옥시코돈", "코데인", "아세트아미노펜", "타이레놀",
+            "최면진정제", "정신신경용제",
+        ],
+        "exclude": [],
+    },
+]
+
+# 시각적 유사 문자 정규화 헬퍼 (0↔O, 1↔I↔L, 5↔S, 8↔B)
+def to_similar_imprint(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = re.sub(r"[\s\-|]", "", text).upper()
+    trans_table = str.maketrans({
+        "0": "O",
+        "1": "I",
+        "L": "I",
+        "5": "S",
+        "8": "B",
+    })
+    return cleaned.translate(trans_table)
+
+# 개인정보(주민번호, 전화번호, 환자 성명) 출력 차단 이중 마스킹 필터
+def mask_sensitive_info(text: str) -> str:
+    if not text:
+        return ""
+    # 주민등록번호 (하이픈 유무 모두 차단)
+    masked = re.sub(r"\b\d{6}\s*[-–—]\s*[1-4]\d{6}\b", "******-*******", text)
+    masked = re.sub(r"\b\d{6}[1-4]\d{6}\b", "*************", masked)
+    # 휴대전화 및 일반전화 번호 차단
+    masked = re.sub(r"\b01[016789][-\s]?\d{3,4}[-\s]?\d{4}\b", "010-****-****", masked)
+    # 라벨링된 환자 성명 차단
+    masked = re.sub(
+        r"(환자\s*성명|환자\s*이름|수진자\s*성명|수진자명|환자명|성명)\s*[:：]\s*[가-힣]{2,5}",
+        r"\1: [개인정보 보호됨]",
+        masked,
+    )
+    return masked
+
 # 내장 식약처 낱알 DB 로드 및 고속 검색용 인덱스 생성
 @st.cache_resource(show_spinner=False)
 def load_local_pill_db():
@@ -75,6 +193,8 @@ def load_local_pill_db():
         name = str(it.get("ITEM_NAME") or "")
         it["_pf_norm"] = re.sub(r"[\s\-|]", "", pf).upper()
         it["_pb_norm"] = re.sub(r"[\s\-|]", "", pb).upper()
+        it["_pf_sim"] = to_similar_imprint(pf)
+        it["_pb_sim"] = to_similar_imprint(pb)
         it["_name_norm"] = re.sub(r"\s+", "", name).lower()
         it["_c1"] = str(it.get("COLOR_CLASS1") or "")
         it["_c2"] = str(it.get("COLOR_CLASS2") or "")
@@ -94,6 +214,7 @@ for key, default in [
     ("pouch_rotate_deg", 0),
     ("pouch_pills", []),
     ("pill_analysis", ""),
+    ("pill_copy_line", ""),
     ("pill_drug_name", ""),
     ("pill_front", ""),
     ("pill_back", ""),
@@ -105,10 +226,46 @@ for key, default in [
     ("last_rx_file_id", ""),
     ("rx_rotate_deg", 0),
     ("rx_analysis", ""),
+    ("rx_copy_line", ""),
     ("rx_drug_list", ""),
 ]:
     if key not in st.session_state:
         st.session_state[key] = default
+
+# 위험 약물군 탐지 및 컬러 레드플래그 경고창 렌더러
+def render_redflag_alerts(drug_names: list, db_items: list):
+    corpus_parts = [d.lower() for d in drug_names if d]
+    for it in db_items:
+        corpus_parts.append(str(it.get("ITEM_NAME") or "").lower())
+        corpus_parts.append(str(it.get("CLASS_NAME") or "").lower())
+    corpus = " ".join(corpus_parts)
+    if not corpus.strip():
+        return
+
+    triggered = []
+    for rule in REDFLAG_RULES:
+        if any(ex in corpus for ex in rule.get("exclude", [])):
+            continue
+        if any(kw in corpus for kw in rule["keywords"]):
+            triggered.append(rule)
+
+    for r in triggered:
+        st.markdown(
+            f"""
+            <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; padding: 12px 14px; border-radius: 6px; margin-bottom: 10px;">
+              <div style="color: {r['title_color']}; font-weight: 800; font-size: 15px; margin-bottom: 4px;">
+                {r['title']}
+              </div>
+              <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.45;">
+                {r['warning']}
+              </div>
+              <div style="color: #4B5563; font-size: 12.5px; margin-top: 5px; font-weight: 600;">
+                {r['guideline']}
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
 # 버튼형 단일 선택 UI 헬퍼
 def single_chip_selector(label: str, options: list, key: str):
@@ -121,7 +278,7 @@ def single_chip_selector(label: str, options: list, key: str):
         st.session_state[key] = val
         return val
 
-# 촬영 · 업로드 통합 입력 헬퍼 (모바일 OS 카메라 선택창 활성화 + 앱 내 카메라 직접 실행 동시 지원)
+# 촬영 · 업로드 통합 입력 헬퍼
 def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
     mode_key = f"{key_prefix}_input_mode"
     if mode_key not in st.session_state:
@@ -146,7 +303,6 @@ def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
 
     if mode == "📸 앱 내 카메라 바로 켜기":
         return st.camera_input(cam_label, key=f"{key_prefix}_cam")
-    # type 제한을 빼야 안드로이드/iOS에서 Browse files 누를 때 [카메라 / 사진 보관함] 선택창이 함께 뜸
     return st.file_uploader(upload_label, key=f"{key_prefix}_up")
 
 # 용량 및 제형 꼬리표 제거 헬퍼
@@ -348,7 +504,7 @@ def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val) 
 
     return hits
 
-# [기능 A] 내장 식약처 DB에서 각인(앞/뒤) + 식약처 외형 고속 검색
+# [기능 A] 내장 식약처 DB에서 각인(앞/뒤) + 유사문자 보정(0↔O, 1↔I↔L, 5↔S, 8↔B) + 외형 검색
 def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, form_val, line_val):
     if not PILL_DB:
         return [], False
@@ -356,6 +512,11 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
     f_norm = re.sub(r"[\s\-|]", "", front_txt).upper() if front_txt else ""
     b_norm = re.sub(r"[\s\-|]", "", back_txt).upper() if back_txt else ""
     targets = [t for t in [f_norm, b_norm] if t]
+
+    f_sim = to_similar_imprint(front_txt)
+    b_sim = to_similar_imprint(back_txt)
+    sim_targets = [t for t in [f_sim, b_sim] if t]
+
     selected_vis_count = sum(1 for x in [color_val, shape_val, form_val, line_val] if x)
 
     strict_matches = []
@@ -366,23 +527,38 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
         pb = item["_pb_norm"]
         sides = [s for s in [pf, pb] if s]
 
+        pf_s = item["_pf_sim"]
+        pb_s = item["_pb_sim"]
+        sim_sides = [s for s in [pf_s, pb_s] if s]
+
         if targets:
-            if not all(any(t in s for s in sides) for t in targets):
+            exact_sub = all(any(t in s for s in sides) for t in targets)
+            sim_sub = all(any(t in s for s in sim_sides) for t in sim_targets) if not exact_sub else False
+
+            if not exact_sub and not sim_sub:
                 continue
 
-            if (f_norm and b_norm and ((f_norm == pf and b_norm == pb) or (f_norm == pb and b_norm == pf))):
-                rank = 0
-            elif len(targets) == 1 and targets[0] in sides:
-                rank = 0
-            elif all(any(s.startswith(t) for s in sides) for t in targets):
-                rank = 1
+            if exact_sub:
+                if (f_norm and b_norm and ((f_norm == pf and b_norm == pb) or (f_norm == pb and b_norm == pf))):
+                    rank = 0
+                elif len(targets) == 1 and targets[0] in sides:
+                    rank = 0
+                elif all(any(s.startswith(t) for s in sides) for t in targets):
+                    rank = 1
+                else:
+                    rank = 2
             else:
-                rank = 2
+                rank = 3  # 유사문자 보정 매칭
 
             hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, line_val)
             item_copy = dict(item)
+            notes = []
+            if rank == 3:
+                notes.append("유사문자 보정 일치(0↔O/1↔I↔L/5↔S/8↔B)")
             if hits:
-                item_copy["_matched_note"] = f"식약처 조건 일치 ({', '.join(hits)})"
+                notes.append(f"식약처 조건 일치 ({', '.join(hits)})")
+            if notes:
+                item_copy["_matched_note"] = " · ".join(notes)
 
             sort_key = (rank, -len(hits), len(item.get("ITEM_NAME", "")))
             if selected_vis_count > 0 and len(hits) == selected_vis_count:
@@ -479,7 +655,7 @@ with tab_pill:
             if cur_pill_id != st.session_state["last_pill_file_id"]:
                 pill_prompt = """
                 당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
-                첨부된 알약 사진을 보고 대한민국 식약처(MFDS) 낱알식별 기준에 맞춰 판독해 출력하세요.
+                첨부된 알약 사진을 보고 대한민국 식약처(MFDS) 낱알식별 기준 및 「2023년 개정 119구급대원 현장응급처치 표준지침」에 맞춰 출력하세요.
                 보이지 않는 각인은 추측하지 말고 반드시 '없음'으로 적으세요.
 
                 [추정약품명]
@@ -504,16 +680,20 @@ with tab_pill:
                 (식약처 분할선 중 가장 가까운 1개만 정확히 선택: 없음, +형, -형, 기타)
 
                 [현장브리핑]
-                - 판독된 외형·각인 특징 및 추정 약품·구급현장 주의사항 요약
+                - 추정 약품·효능 및 주요 부작용(과다복용 독성 징후 포함)
+                - 현장응급처치 활용방안 (반드시 해당 시 아래 실제 페이지 표기: 2023년 개정 현장표준지침 225p/531p 흉통·NTG금기, 259p/529p 급성저혈당, 249p/107p 뇌졸중·항응고출혈, 230p/236p 서맥·실신, 387p 중독 등)
+
+                [의료지도1줄요약]
+                (복용약물 / 추정질환 / 현장주의사항을 한 줄로 압축)
                 """
                 try:
-                    with st.spinner("⚡ 알약 각인 · 식약처 외형 AI 자동 판독 중..."):
+                    with st.spinner("⚡ 알약 각인 · 표준지침 기반 AI 판독 중..."):
                         p_res = client.models.generate_content(
                             model="gemini-3.5-flash-lite",
                             contents=[pill_prompt, p_proc],
-                            config={"temperature": 0.1, "max_output_tokens": 350},
+                            config={"temperature": 0.1, "max_output_tokens": 450},
                         )
-                        p_text = p_res.text
+                        p_text = mask_sensitive_info(p_res.text)
 
                         def extract_tag(tag_name):
                             if f"[{tag_name}]" in p_text:
@@ -527,7 +707,8 @@ with tab_pill:
                         raw_s = extract_tag("모양")
                         raw_fm = extract_tag("제형")
                         raw_ln = extract_tag("분할선")
-                        brief = p_text.split("[현장브리핑]")[1].strip() if "[현장브리핑]" in p_text else ""
+                        brief = p_text.split("[현장브리핑]")[1].split("[의료지도1줄요약]")[0].strip() if "[현장브리핑]" in p_text else ""
+                        copy_one = extract_tag("의료지도1줄요약")
 
                         st.session_state["last_pill_file_id"] = cur_pill_id
                         st.session_state["pill_drug_name"] = simplify_drug_keyword(raw_drug) if raw_drug not in ["", "없음"] else ""
@@ -538,6 +719,7 @@ with tab_pill:
                         st.session_state["pill_form"] = raw_fm if raw_fm in FORM_OPTIONS else None
                         st.session_state["pill_line"] = raw_ln if raw_ln in LINE_OPTIONS else None
                         st.session_state["pill_analysis"] = brief
+                        st.session_state["pill_copy_line"] = copy_one
                         st.session_state["auto_fill_kpic_from_mfds"] = True
                         st.rerun()
                 except Exception as e:
@@ -619,7 +801,7 @@ with tab_pill:
                             s_val = p_item.get("shape") if p_item.get("shape") in SHAPE_OPTIONS else None
                             fm_val = p_item.get("form") if p_item.get("form") in FORM_OPTIONS else None
                             ln_val = p_item.get("line") if p_item.get("line") in LINE_OPTIONS else None
-                            note_val = str(p_item.get("note") or "").strip()
+                            note_val = mask_sensitive_info(str(p_item.get("note") or "").strip())
 
                             clean_pills.append({
                                 "front": f_txt,
@@ -665,7 +847,7 @@ with tab_pill:
     # 2번 섹션: 식별 표시 (앞 · 뒤) 및 식약처 낱알검색 외형 선택
     st.divider()
     st.subheader("2. 식별 표시 (앞 · 뒤) 및 식약처 외형 선택")
-    st.caption("※ 식약처 의약품안전나라 낱알검색 표준(모양 11종 · 색상 16종 · 제형 · 분할선)과 내장 DB가 1:1로 연동됩니다.")
+    st.caption("※ 유사 문자 자동 보정(0↔O, 1↔I↔L, 5↔S, 8↔B) 및 식약처 표준(모양 11종·색상 16종·제형·분할선)과 1:1 연동됩니다.")
 
     col_f, col_b = st.columns(2)
     with col_f:
@@ -702,9 +884,12 @@ with tab_pill:
         if not st.session_state["pill_drug_name"] and pill_items:
             st.session_state["pill_drug_name"] = simplify_drug_keyword(pill_items[0].get("ITEM_NAME", ""))
 
+    # 0.01초 즉시 컬러 레드플래그 경고 표시 (입력/조회된 약품 기준)
+    render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items[:5])
+
     col_run, col_reset = st.columns([2.2, 1])
     with col_run:
-        run_criteria_ai = st.button("🔍 입력·체크된 조건으로 AI 후보 약품 판별", type="primary", use_container_width=True)
+        run_criteria_ai = st.button("🔍 입력·체크된 조건으로 AI 후보 약품 · 표준지침 판별", type="primary", use_container_width=True)
     with col_reset:
         reset_all = st.button("🔄 초기화", use_container_width=True)
 
@@ -715,6 +900,7 @@ with tab_pill:
         st.session_state["pouch_rotate_deg"] = 0
         st.session_state["pouch_pills"] = []
         st.session_state["pill_analysis"] = ""
+        st.session_state["pill_copy_line"] = ""
         st.session_state["pill_drug_name"] = ""
         st.session_state["pill_front"] = ""
         st.session_state["pill_back"] = ""
@@ -749,7 +935,7 @@ with tab_pill:
 
             criteria_prompt = f"""
             당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
-            구급대원이 입력한 식약처 낱알 조건과 식약처 DB 조회 후보를 바탕으로 유력 약품과 현장 주의사항을 요약하세요.
+            구급대원이 입력한 식약처 낱알 조건과 식약처 DB 조회 후보를 바탕으로 유력 약품과 부작용, 그리고 「2023년 개정 119구급대원 현장응급처치 표준지침」 기반 현장 활용방안을 요약하세요.
 
             [입력된 낱알 조건]
             {', '.join(cond_list)}
@@ -761,27 +947,41 @@ with tab_pill:
             [후보약품명]
             (가장 유력한 한국 의약품 핵심명 1개만 적기. 예: 타이레놀, 아스피린, 노바스크. 특정 불가하면 '없음')
 
-            [유력 후보 약품 및 주의사항]
-            - 해당 각인·외형에 해당하는 국내 유통 의약품명, 성분·약효군, 119 구급현장 주의사항 요약
+            [유력 후보 약품 · 부작용 및 표준지침 활용방안]
+            - 유력 약품명 및 성분·약효군
+            - 주요 부작용 및 과다복용(음독) 시 독성 징후
+            - 현장응급처치 활용방안 (반드시 해당 시 실제 페이지 표기: 2023년 개정 현장표준지침 225p/531p 흉통·NTG금기, 259p/529p 급성저혈당, 249p/107p 뇌졸중·항응고출혈, 230p/236p 서맥·실신, 387p 중독 등)
+
+            [의료지도1줄요약]
+            (추정약품 / 추정질환 / 현장주의사항 한 줄 압축)
             """
             try:
-                with st.spinner("⚡ 식약처 DB 대조 및 AI 후보 약품 분석 중..."):
+                with st.spinner("⚡ 식약처 DB 대조 및 표준지침 활용방안 분석 중..."):
                     c_res = client.models.generate_content(
                         model="gemini-3.5-flash-lite",
                         contents=[criteria_prompt],
-                        config={"temperature": 0.1, "max_output_tokens": 400},
+                        config={"temperature": 0.1, "max_output_tokens": 500},
                     )
-                    c_text = c_res.text
+                    c_text = mask_sensitive_info(c_res.text)
                     raw_cand = ""
                     if "[후보약품명]" in c_text:
                         raw_cand = c_text.split("[후보약품명]")[1].split("[")[0].strip().splitlines()[0].strip()
-                    brief_cand = c_text.split("[유력 후보 약품 및 주의사항]")[1].strip() if "[유력 후보 약품 및 주의사항]" in c_text else c_text
+
+                    if "[유력 후보 약품 · 부작용 및 표준지침 활용방안]" in c_text:
+                        brief_cand = c_text.split("[유력 후보 약품 · 부작용 및 표준지침 활용방안]")[1].split("[의료지도1줄요약]")[0].strip()
+                    else:
+                        brief_cand = c_text
+
+                    copy_cand = ""
+                    if "[의료지도1줄요약]" in c_text:
+                        copy_cand = c_text.split("[의료지도1줄요약]")[1].strip().splitlines()[0].strip()
 
                     if raw_cand and raw_cand != "없음":
                         st.session_state["pill_drug_name"] = simplify_drug_keyword(raw_cand)
                     elif pill_items:
                         st.session_state["pill_drug_name"] = simplify_drug_keyword(pill_items[0].get("ITEM_NAME", ""))
                     st.session_state["pill_analysis"] = brief_cand
+                    st.session_state["pill_copy_line"] = copy_cand
                     st.rerun()
             except Exception as e:
                 st.error(f"후보 약품 판별 오류: {e}")
@@ -790,10 +990,13 @@ with tab_pill:
 
     if st.session_state["pill_analysis"]:
         st.info(st.session_state["pill_analysis"])
+        if st.session_state["pill_copy_line"]:
+            st.caption("📋 수용문의 · 의료지도용 1줄 요약 (오른쪽 위 아이콘 눌러 원터치 복사)")
+            st.code(st.session_state["pill_copy_line"], language="text")
 
     # [별도 섹션 1] 식약처 (MFDS) 낱알식별 DB 결과
     st.divider()
-    st.subheader(f"3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과")
+    st.subheader(f"3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과 (총 {len(PILL_DB):,}건 내장)")
 
     if has_any_input:
         active_conds = []
@@ -815,7 +1018,7 @@ with tab_pill:
             if is_strict_match:
                 st.success(f"선택한 식약처 조건과 정확히 일치하는 의약품 {len(pill_items)}건 매칭됨")
             else:
-                st.info(f"각인 일치 의약품 {len(pill_items)}건 조회됨 (외형 표기 일부 상이 품목 포함)")
+                st.info(f"각인(유사문자 보정 포함) 일치 의약품 {len(pill_items)}건 조회됨")
             render_mfds_cards(pill_items)
         else:
             st.warning("식약처 DB에서 일치하는 항목을 찾지 못했습니다.")
@@ -867,10 +1070,49 @@ with tab_pill:
     if pill_kw:
         render_kpic_drug_button(pill_kw)
 
+    # [시연용 샘플 블록 - 낱알 식별용] (테스트 후 필요 없으면 이 expander 블록만 삭제)
+    st.divider()
+    with st.expander("🧪 발표·시연용 샘플 케이스 불러오기 (낱알 식별)"):
+        sc1, sc2 = st.columns(2)
+        with sc1:
+            if st.button("시연① 타이레놀8시간 (TYNL / 500)", use_container_width=True):
+                st.session_state["pill_front"] = "TYNL"
+                st.session_state["pill_back"] = "500"
+                st.session_state["pill_shape"] = "장방형"
+                st.session_state["pill_color"] = "하양"
+                st.session_state["pill_form"] = "정제"
+                st.session_state["pill_line"] = "없음"
+                st.session_state["pill_drug_name"] = "타이레놀"
+                st.session_state["pill_analysis"] = (
+                    "- **유력 약품:** 타이레놀8시간이알서방정 (아세트아미노펜 650mg)\n"
+                    "- **부작용 · 독성 징후:** 과다복용(음독) 시 급성 간독성·오심·구토 유발, 서방정 특성상 혈중농도 지연 상승 주의\n"
+                    "- **표준지침 활용방안:** 의도적 과다복용 의심 시 복용 시각·복용량(정 수) 파악 및 약포지 지참 이송 (**2023년 개정 현장표준지침 387p 중독, 269p 행동 이상 및 자살**)"
+                )
+                st.session_state["pill_copy_line"] = "복용약물: 타이레놀(아세트아미노펜) / 주의: 과다복용 간독성 주의, 복용시각·정수 확인 이송(지침 387p)"
+                st.rerun()
+        with sc2:
+            if st.button("시연② 흉통 금기약 (비아그라 각인)", use_container_width=True):
+                st.session_state["pill_front"] = "VGR 50"
+                st.session_state["pill_back"] = "PFIZER"
+                st.session_state["pill_shape"] = "마름모"
+                st.session_state["pill_color"] = "파랑"
+                st.session_state["pill_form"] = "정제"
+                st.session_state["pill_line"] = "없음"
+                st.session_state["pill_drug_name"] = "비아그라"
+                st.session_state["pill_analysis"] = (
+                    "- **유력 약품:** 비아그라정50밀리그램 (실데나필)\n"
+                    "- **부작용 · 주의사항:** 혈관확장 작용으로 질산염 제제와 병용 시 치명적 저혈압·쇼크 유발\n"
+                    "- **표준지침 활용방안:** 흉통 호소 시에도 **니트로글리세린(NTG) 설하투여 절대 금기** 및 직접의료지도 시 복용 사실 최우선 보고 (**2023년 개정 현장표준지침 225p 흉통, 531p Nitroglycerin, 21p 체크리스트**)"
+                )
+                st.session_state["pill_copy_line"] = "복용약물: 비아그라(실데나필) / 주의: NTG 투여 절대 금기(지침 225p·531p)"
+                st.rerun()
+
 # ------------------------------------------
 # TAB 2: 처방전 촬영 (다중 약품 동시 추출 및 검색)
 # ------------------------------------------
 with tab_rx:
+    st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (실수로 찍혀도 시스템 필터가 출력 단계에서 자동 마스킹 처리합니다)")
+
     st.subheader("1. 처방전 촬영 · 업로드 (다중 약품 자동 인식)")
     rx_file = render_image_input(
         "📸 처방전 촬영 또는 앨범 선택 (Browse files 누르면 카메라/앨범 선택 가능)",
@@ -897,6 +1139,7 @@ with tab_rx:
             rx_prompt = """
             당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
             첨부된 처방전 이미지를 판독해 아래 양식대로 핵심만 짧게 작성하세요.
+            [개인정보 보호 절대 규칙] 환자의 성명, 주민등록번호, 주소, 전화번호 등 개인식별정보는 절대 읽거나 출력하지 마세요.
             이미지가 90도 또는 180도 회전되어 있더라도 글자 방향에 맞춰 인쇄된 모든 약품을 빠짐없이 읽으세요.
             불확실한 글자는 추측하지 말고 '없음'으로 적으세요.
 
@@ -906,21 +1149,31 @@ with tab_rx:
             [처방 약물 전체 목록 및 추정 기저질환]
             - 식별된 모든 약품명(용량·효능 포함)과 추정 기저질환(질병분류기호 포함) 요약
 
-            [구급현장 핵심 주의사항 (레드플래그)]
-            - 항응고제/항혈소판제(출혈 경향), 혈압/당뇨약(저혈압·저혈당), 스테로이드 장기복용, 니트로글리세린 금기약(PDE5 억제제 등) 최우선 경고
+            [약물 부작용 및 2023년 개정 현장표준지침 활용방안]
+            - 주요 부작용 및 구급현장 핵심 주의사항 (반드시 해당 시 아래 실제 페이지 표기: 2023년 개정 현장표준지침 225p/531p 흉통·NTG금기, 259p/529p 급성저혈당, 249p/107p 뇌졸중·항응고출혈, 230p/236p 서맥·실신, 387p 중독 등)
 
             [수용문의 · 의료지도용 1줄 요약]
-            - 병원 인계 시 바로 읽을 수 있는 한 줄 브리핑
+            (복용약물 / 추정기저질환 / 현장주의사항을 병원 인계·의료지도 시 바로 읽을 수 있게 한 줄로 압축)
             """
             try:
-                with st.spinner("⚡ 처방전 내 모든 약품 AI 자동 판독 중..."):
+                with st.spinner("⚡ 처방전 내 모든 약품 및 표준지침 활용방안 분석 중..."):
                     res = client.models.generate_content(
                         model="gemini-3.5-flash-lite",
                         contents=[rx_prompt, rx_proc],
-                        config={"temperature": 0.1, "max_output_tokens": 800},
+                        config={"temperature": 0.1, "max_output_tokens": 900},
                     )
-                    full_text = res.text
-                    st.session_state["rx_analysis"] = full_text
+                    full_text = mask_sensitive_info(res.text)
+
+                    # 원터치 복사 박스용 1줄 요약 분리
+                    copy_summary = ""
+                    if "[수용문의 · 의료지도용 1줄 요약]" in full_text:
+                        copy_summary = full_text.split("[수용문의 · 의료지도용 1줄 요약]")[1].strip().splitlines()[0].strip().lstrip("- ").strip()
+                        display_brief = full_text.split("[수용문의 · 의료지도용 1줄 요약]")[0].strip()
+                    else:
+                        display_brief = full_text
+
+                    st.session_state["rx_analysis"] = display_brief
+                    st.session_state["rx_copy_line"] = copy_summary
                     st.session_state["last_rx_file_id"] = cur_rx_id
 
                     raw_list_line = ""
@@ -943,20 +1196,8 @@ with tab_rx:
 
         render_rotation_controls("rx_rotate_deg", "last_rx_file_id", "rx")
 
-    if st.session_state["rx_analysis"]:
-        st.divider()
-        st.subheader("AI 현장 브리핑")
-        st.markdown(st.session_state["rx_analysis"])
-
     # 추출된 다중 약품 리스트 파싱
-    st.divider()
-    st.subheader("2. 🏛️ 식약처 (MFDS) 다중 약품 DB 동시 조회")
-    rx_raw_input = st.text_input(
-        "인식된 약품 목록 (쉼표 ',' 로 구분하여 여러 약 동시 검색 / 직접 수정 가능)",
-        key="rx_drug_list",
-        placeholder="예: 아스피린, 플라빅스, 노바스크, 리피토, 글루코파지",
-    ).strip()
-
+    rx_raw_input = mask_sensitive_info(st.session_state.get("rx_drug_list", "")).strip()
     rx_drugs = []
     if rx_raw_input:
         for d_part in rx_raw_input.split(","):
@@ -964,10 +1205,39 @@ with tab_rx:
             if d_clean and d_clean not in rx_drugs:
                 rx_drugs.append(d_clean)
 
+    # 각 약품별 식약처 DB 조회 결과 미리 확보 (레드플래그 자동 탐지 연계)
+    rx_db_map = {}
+    all_rx_db_items = []
+    for d_kw in rx_drugs:
+        matched_items = search_local_drug_by_name(d_kw)
+        rx_db_map[d_kw] = matched_items
+        all_rx_db_items.extend(matched_items)
+
+    # 0.01초 즉시 컬러 레드플래그 경고 표시 (다중 약품 전체 스캔)
+    if rx_drugs:
+        st.divider()
+        render_redflag_alerts(rx_drugs, all_rx_db_items)
+
+    if st.session_state["rx_analysis"]:
+        st.subheader("🩺 AI 현장 브리핑 · 표준지침 활용방안")
+        st.markdown(st.session_state["rx_analysis"])
+        if st.session_state["rx_copy_line"]:
+            st.caption("📋 수용문의 · 의료지도용 1줄 요약 (오른쪽 위 아이콘 눌러 원터치 복사)")
+            st.code(st.session_state["rx_copy_line"], language="text")
+
+    # 추출된 다중 약품 식약처 DB 동시 조회
+    st.divider()
+    st.subheader("2. 🏛️ 식약처 (MFDS) 다중 약품 DB 동시 조회")
+    st.text_input(
+        "인식된 약품 목록 (쉼표 ',' 로 구분하여 여러 약 동시 검색 / 직접 수정 가능)",
+        key="rx_drug_list",
+        placeholder="예: 아스피린, 플라빅스, 노바스크, 리피토, 글루코파지",
+    )
+
     if rx_drugs:
         st.caption(f"🔎 총 **{len(rx_drugs)}개** 약품 동시 조회 결과: {', '.join(rx_drugs)}")
         for idx, drug_kw in enumerate(rx_drugs, start=1):
-            items = search_local_drug_by_name(drug_kw)
+            items = rx_db_map.get(drug_kw, [])
             header_badge = f"✅ {len(items)}건 매칭" if items else "⚠️ 미매칭"
             with st.expander(f"{idx}. {drug_kw} ({header_badge})", expanded=True):
                 if items:
@@ -995,3 +1265,24 @@ with tab_rx:
                     f"https://nedrug.mfds.go.kr/searchDrug?itemName={encoded_rx}",
                     use_container_width=True,
                 )
+
+    # [시연용 샘플 블록 - 다중 처방전용] (테스트 후 필요 없으면 이 expander 블록만 삭제)
+    st.divider()
+    with st.expander("🧪 발표·시연용 샘플 케이스 불러오기 (다중 처방전)"):
+        if st.button("시연③ 심혈관·항혈소판·당뇨 다중 처방 환자 불러오기", use_container_width=True):
+            st.session_state["rx_drug_list"] = "아스피린, 플라빅스, 노바스크, 리피토, 글루코파지"
+            st.session_state["rx_analysis"] = (
+                "### [처방 약물 전체 목록 및 추정 기저질환]\n"
+                "- **아스피린·플라빅스:** 이중 항혈소판제 (협심증·스텐트 시술 후 혈전 예방)\n"
+                "- **노바스크(암로디핀)·리피토(아토르바스타틴):** 고혈압 및 이상지질혈증 치료제\n"
+                "- **글루코파지(메트포르민):** 제2형 당뇨병 혈당강하제\n\n"
+                "### [약물 부작용 및 2023년 개정 현장표준지침 활용방안]\n"
+                "- **출혈 고위험:** 이중 항혈소판제 복용으로 외상·낙상 시 지연성 뇌출혈 위험 증가 (**2023년 개정 현장표준지침 14p·107p 중증외상 항응고·출혈성 질환 평가기준**)\n"
+                "- **저혈당 감별:** 의식변화 시 급성 저혈당(성인 70mg/dL 미만) 우선 감별 후 의료지도 하 포도당 투여 (**2023년 개정 현장표준지침 259p 급성 저혈당 의증, 529p Dextrose**)\n"
+                "- **흉통 시 NTG 기준:** 혈압약 병용 중이므로 NTG 투여 전 수축기혈압 90mmHg 초과 및 서맥(50회 미만) 여부 확인 (**2023년 개정 현장표준지침 225p 흉통, 531p Nitroglycerin**)"
+            )
+            st.session_state["rx_copy_line"] = (
+                "복용약물: 아스피린,플라빅스,노바스크,리피토,글루코파지 / 추정질환: 협심증·고혈압·당뇨 / "
+                "주의: 이중항혈소판 출혈위험(지침 107p), 저혈당 감별(259p), NTG 전 혈압확인(225p)"
+            )
+            st.rerun()
