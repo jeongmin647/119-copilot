@@ -20,7 +20,7 @@ if not gemini_key:
 client = genai.Client(api_key=gemini_key)
 
 # 2. 사진 입력
-st.subheader("1. 약봉투 · 처방전 · 낱알 촬영")
+st.subheader("약봉투 · 처방전 · 낱알 촬영")
 tab1, tab2 = st.tabs(["📁 사진 파일 업로드 (PC/갤러리)", "📸 카메라 바로 촬영 (모바일)"])
 
 img_file = None
@@ -87,7 +87,7 @@ if img_file:
 # 3. 분석 결과 출력
 if "analysis_result" in st.session_state:
     st.divider()
-    st.subheader("2. AI 현장 브리핑 결과")
+    st.subheader("AI 현장 브리핑 결과")
     st.markdown(st.session_state["analysis_result"])
 
     drug_name = st.session_state.get("drug_name", "없음")
@@ -95,7 +95,7 @@ if "analysis_result" in st.session_state:
 
     # 식약처 의약품 낱알식별정보 공공 API 실시간 조회
     if data_key and (drug_name != "없음" or imprint != "없음"):
-        st.subheader("3. 식약처 「의약품 낱알식별정보」 실시간 조회")
+        st.subheader("식약처 「의약품 낱알식별정보」 실시간 조회")
         try:
             url = "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService01/getMdcinGrnIdntfcInfoList01"
             params = {
@@ -131,7 +131,7 @@ if "analysis_result" in st.session_state:
             st.warning("식약처 API 조회 중 일시적 지연이 발생했습니다. 아래 공식 사이트 바로가기를 이용해 주세요.")
 
     # 기존 의약품 식별 사이트 원클릭 딥링크 연결
-    st.subheader("4. 공식 의약품 사이트 원문 교차검증")
+    st.subheader("공식 의약품 사이트 원문 교차검증")
     query_word = drug_name if drug_name != "없음" else (imprint if imprint != "없음" else "")
     encoded_name = urllib.parse.quote(query_word)
     col1, col2 = st.columns(2)
@@ -146,22 +146,3 @@ if "analysis_result" in st.session_state:
             "🔗 약학정보원 낱알검색 이동",
             "https://www.health.kr/searchIdentity/search.asp",
             use_container_width=True
-        )
-
-# 4. 보너스 기능: 응급실 수용 요청용 SBAR 자동 생성
-st.divider()
-st.subheader("5. 응급실 수용 문의 SBAR 자동 생성")
-cc = st.text_input("주증상 및 활력징후 입력", placeholder="예: 68세 남, 30분 전 발생한 흉통, BP 90/60, HR 110, SpO2 94%")
-if st.button("📋 수용 요청 브리핑 문구 생성", use_container_width=True):
-    if cc:
-        drug_summary = st.session_state.get("analysis_result", "복용약 정보 없음")
-        sbar_prompt = f"""
-        구급대원이 응급실에 수용 문의를 할 때 사용할 간결한 SBAR 브리핑을 작성해 줘.
-        - 현장 환자 정보: {cc}
-        - 약물/병력 분석 결과: {drug_summary}
-        형식: [S 상황] / [B 배경·복용약] / [A 평가] / [R 요청사항] 으로 각각 1~2줄씩 핵심만 작성.
-        """
-        sbar_res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=sbar_prompt)
-        st.code(sbar_res.text, language="text")
-    else:
-        st.warning("주증상 및 활력징후를 먼저 입력해 주세요.")
