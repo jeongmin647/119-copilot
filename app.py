@@ -61,7 +61,7 @@ if img_file:
             """
             try:
                 response = client.models.generate_content(
-                    model="gemini-2.5-flash",
+                    model="gemini-3.5-flash-lite",
                     contents=[prompt, image]
                 )
                 result_text = response.text
@@ -161,7 +161,7 @@ if st.button("📋 수용 요청 브리핑 문구 생성", use_container_width=T
         - 약물/병력 분석 결과: {drug_summary}
         형식: [S 상황] / [B 배경·복용약] / [A 평가] / [R 요청사항] 으로 각각 1~2줄씩 핵심만 작성.
         """
-        sbar_res = client.models.generate_content(model="gemini-2.5-flash", contents=sbar_prompt)
+        sbar_res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=sbar_prompt)
         st.code(sbar_res.text, language="text")
     else:
         st.warning("주증상 및 활력징후를 먼저 입력해 주세요.")
