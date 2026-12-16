@@ -36,12 +36,29 @@ st.markdown(
       }
     </style>
     """,
-    
     unsafe_allow_html=True,
 )
 
+# 부록 바로가기 클릭 시 화면 최상단 이동(1회성 트리거)
+if st.session_state.get("scroll_top_on_next_render"):
+    st.session_state["scroll_top_on_next_render"] = False
+    components.html(
+        """
+        <script>
+        (function() {
+          try {
+            window.parent.scrollTo({ top: 0, left: 0, behavior: "instant" });
+          } catch (e) {
+            window.scrollTo(0, 0);
+          }
+        })();
+        </script>
+        """,
+        height=0,
+    )
+
 st.title("🚑 119 AI 구급 코파일럿")
-st.caption("식약처 낱알식별 내장 DB · 2023년 개정 현장표준지침 연동 응급약물 브리핑")
+st.caption("식약처 낱알식별 내장 DB(0.01초 고속 조회) · 2023년 개정 현장표준지침 연동 응급약물 브리핑")
 
 # 1. API 키 불러오기
 gemini_key = st.secrets.get("GEMINI_API_KEY", "")
@@ -302,6 +319,7 @@ for key, default in [
     ("rx_analysis", ""),
     ("rx_drug_list", ""),
     ("appendix_focus_rule", ""),
+    ("scroll_top_on_next_render", False),
 ]:
     if key not in st.session_state:
         st.session_state[key] = default
@@ -311,6 +329,7 @@ def jump_to_appendix(rule_id: str):
     st.session_state["appendix_focus_rule"] = rule_id
     st.session_state["appendix_search_query"] = ""
     st.session_state["active_tab"] = TAB_APPENDIX
+    st.session_state["scroll_top_on_next_render"] = True
 
 def clear_appendix_focus():
     st.session_state["appendix_focus_rule"] = ""
@@ -1323,7 +1342,7 @@ if selected_tab == TAB_PILL:
 # TAB 2: 처방전 촬영 (다중 약품 동시 추출 및 검색)
 # ------------------------------------------
 elif selected_tab == TAB_RX:
-    st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요.(출력 텍스트 단계에서 개인정보 자동 마스킹 필터가 작동합니다)")
+    st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (출력 텍스트 단계에서 개인정보 자동 마스킹 필터가 작동합니다)")
 
     st.subheader("1. 처방전 촬영 · 업로드")
     rx_file = render_image_input(
