@@ -4,17 +4,18 @@ import requests
 import urllib.parse
 import re
 import html
+from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageOps, ImageEnhance
 from google import genai
 
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
 st.title("🚑 119 AI 구급 코파일럿")
-st.caption("식약처 낱알식별 DB 연동 · 각인(앞/뒤) 우선 식별 및 처방전 비전 판독 시스템")
+st.caption("식약처 낱알식별 DB 연동 · 각인(앞/뒤) 우선 식별 및 다중 처방약 비전 판독 시스템")
 
 # 1. API 키 불러오기
-gemini_key = st.secrets.get("GEMINI_API_KEY", "").strip().strip('"').strip("'")
-data_key = st.secrets.get("DATA_GO_KR_KEY", "").strip().strip('"').strip("'")
+gemini_key = st.secrets.get("GEMINI_API_KEY", "")
+data_key = st.secrets.get("DATA_GO_KR_KEY", "")
 
 if not gemini_key:
     st.error("GEMINI_API_KEY가 설정되지 않았습니다. Streamlit Secrets에 키를 입력해 주세요.")
@@ -24,12 +25,6 @@ if not data_key:
     st.warning("DATA_GO_KR_KEY가 설정되지 않았습니다. Streamlit Secrets에 공공데이터 인증키를 입력해 주세요.")
 
 client = genai.Client(api_key=gemini_key)
-
-# 공공데이터포털 WAF 차단 우회용 브라우저 헤더
-BROWSER_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Accept": "application/json, text/xml, */*",
-}
 
 # 옵션 상수 정의 (약학정보원 기준)
 COLOR_OPTIONS = ["하양", "빨강 계열", "초록 계열", "파랑 계열", "보라 계열", "회색", "검정", "투명"]
@@ -61,8 +56,9 @@ for key, default in [
     ("pill_line", None),
     ("auto_fill_kpic_from_mfds", False),
     ("last_rx_file_id", ""),
+    ("rx_rotate_deg", 0),
     ("rx_analysis", ""),
-    ("rx_drug_name", ""),
+    ("rx_drug_list", ""),
     ("mfds_cache", {}),
 ]:
     if key not in st.session_state:
@@ -123,15 +119,17 @@ def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
 
     return cleaned[0], cleaned[1], inferred_line
 
-# 이미지 전처리
-def prepare_image(img_file):
+# 이미지 전처리 (EXIF 보정 + 사용자 수동 회전 + 1280px 리사이징 + 선명도 보정)
+def prepare_image(img_file, rotate_deg: int = 0):
     image = ImageOps.exif_transpose(Image.open(img_file)).convert("RGB")
+    if rotate_deg % 360 != 0:
+        image = image.rotate(-rotate_deg, expand=True)
     image.thumbnail((1280, 1280))
     processed = ImageEnhance.Contrast(image).enhance(1.35)
     processed = ImageEnhance.Sharpness(processed).enhance(1.6)
     return image, processed
 
-# 약학정보원 통합검색 원클릭 버튼 렌더러
+# 약학정보원 단일 통합검색 버튼 렌더러
 def render_kpic_drug_button(query_text: str):
     safe_q = html.escape(query_text, quote=True)
     btn_label = f"💊 약학정보원에서 '{safe_q}' 통합검색 결과 열기" if query_text else "💊 약학정보원 의약품 통합검색 열기"
@@ -147,6 +145,37 @@ def render_kpic_drug_button(query_text: str):
         height=54,
     )
 
+# 약학정보원 다중 약품 원클릭 버튼 그리드 렌더러
+def render_kpic_multi_buttons(drug_list: list):
+    if not drug_list:
+        render_kpic_drug_button("")
+        return
+
+    forms_html = []
+    for drug in drug_list:
+        safe_q = html.escape(drug, quote=True)
+        forms_html.append(
+            f"""
+            <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0;">
+              <input type="hidden" name="search_word" value="{safe_q}" />
+              <button type="submit" style="width: 100%; padding: 10px 8px; background-color: #0066CC; color: white; border: none; border-radius: 8px; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                💊 {safe_q} 검색
+              </button>
+            </form>
+            """
+        )
+
+    rows = (len(drug_list) + 1) // 2
+    grid_height = rows * 48 + 8
+    components.html(
+        f"""
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;">
+          {''.join(forms_html)}
+        </div>
+        """,
+        height=grid_height,
+    )
+
 # 식약처 API 응답 파싱 헬퍼
 def parse_mfds_response(res: requests.Response):
     raw_text = res.text.strip()
@@ -156,9 +185,9 @@ def parse_mfds_response(res: requests.Response):
         auth_m = re.search(r"<returnAuthMsg>(.*?)</returnAuthMsg>", raw_text)
         err_m = re.search(r"<errMsg>(.*?)</errMsg>", raw_text)
         code_m = re.search(r"<returnReasonCode>(.*?)</returnReasonCode>", raw_text)
-        msg = auth_m.group(1) if auth_m else (err_m.group(1) if err_m else raw_text[:150])
+        msg = auth_m.group(1) if auth_m else (err_m.group(1) if err_m else raw_text[:120])
         code = f" (코드 {code_m.group(1)})" if code_m else ""
-        return [], 0, f"HTTP {res.status_code}: {msg}{code}"
+        return [], 0, f"{msg}{code}"
 
     if "OpenAPI_ServiceResponse" in res_json:
         cmm = res_json["OpenAPI_ServiceResponse"].get("cmmMsgHeader", {})
@@ -170,7 +199,7 @@ def parse_mfds_response(res: requests.Response):
     header = root.get("header", {})
     result_code = str(header.get("resultCode", ""))
     if result_code != "00":
-        result_msg = header.get("resultMsg") or str(res_json)[:150]
+        result_msg = header.get("resultMsg") or str(res_json)[:120]
         return [], 0, f"{result_msg} (코드 {result_code})"
 
     body = root.get("body", {})
@@ -291,6 +320,7 @@ def search_mfds_pill_safe(api_key: str, front_txt: str, back_txt: str, color_grp
     clean_key = urllib.parse.unquote(api_key.strip())
     endpoints = [
         "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03",
+        "https://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03",
         "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService02/getMdcinGrnIdntfcInfoList02",
         "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService01/getMdcinGrnIdntfcInfoList01",
     ]
@@ -334,7 +364,7 @@ def search_mfds_pill_safe(api_key: str, front_txt: str, back_txt: str, color_grp
                     "pageNo": 1,
                     **plan,
                 }
-                res = requests.get(url, params=params, headers=BROWSER_HEADERS, timeout=8.0)
+                res = requests.get(url, params=params, timeout=4.0)
                 items, _, err_msg = parse_mfds_response(res)
                 if err_msg:
                     last_err = err_msg
@@ -343,16 +373,10 @@ def search_mfds_pill_safe(api_key: str, front_txt: str, back_txt: str, color_grp
                     if seq not in seen_seqs:
                         seen_seqs.add(seq)
                         collected.append(it)
-            except requests.exceptions.Timeout:
-                last_err = "공공데이터포털 서버 응답 시간 초과 (해외 서버 IP 차단 또는 서버 지연)"
-                break
-            except requests.exceptions.ConnectionError:
-                last_err = "공공데이터포털 연결 거부 (Streamlit 해외 IP 방화벽 차단 가능성 높음)"
-                break
             except Exception as e:
-                last_err = f"요청 예외: {type(e).__name__} - {e}"
+                last_err = str(e)
                 continue
-        if collected or "해외" in last_err:
+        if collected:
             break
 
     if not collected:
@@ -362,15 +386,12 @@ def search_mfds_pill_safe(api_key: str, front_txt: str, back_txt: str, color_grp
     st.session_state["mfds_cache"][cache_key] = sorted_items
     return sorted_items, ""
 
-# [기능 B] 처방전 약품명 기반 식약처 낱알식별정보 실시간 조회
-def search_mfds_by_name(api_key: str, drug_query: str):
-    cache_key = f"name|{drug_query}"
-    if cache_key in st.session_state["mfds_cache"]:
-        return st.session_state["mfds_cache"][cache_key]
-
+# [기능 B] 단일 약품명 기반 식약처 조회 (스레드 안전 순수 함수)
+def _query_mfds_single_drug(api_key: str, drug_query: str):
     clean_key = urllib.parse.unquote(api_key.strip())
     endpoints = [
         ("http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03", "item_name"),
+        ("https://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03", "item_name"),
         ("http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService02/getMdcinGrnIdntfcInfoList02", "item_name"),
         ("http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService01/getMdcinGrnIdntfcInfoList01", "item_name"),
         ("http://apis.data.go.kr/1471000/DrbEasyDrugInfoService/getDrbEasyDrugInfoList", "itemName"),
@@ -387,30 +408,42 @@ def search_mfds_by_name(api_key: str, drug_query: str):
                 params = {
                     "serviceKey": clean_key,
                     "type": "json",
-                    "numOfRows": 10,
+                    "numOfRows": 3,
                     "pageNo": 1,
                     param_key: kw,
                 }
-                res = requests.get(url, params=params, headers=BROWSER_HEADERS, timeout=8.0)
+                res = requests.get(url, params=params, timeout=4.0)
                 items, total, err_msg = parse_mfds_response(res)
                 if err_msg:
                     last_err = err_msg
                 if items:
-                    result_tuple = (items, total, kw, "")
-                    st.session_state["mfds_cache"][cache_key] = result_tuple
-                    return result_tuple
-            except requests.exceptions.Timeout:
-                last_err = "공공데이터포털 서버 응답 시간 초과 (해외 서버 IP 차단 또는 서버 지연)"
-                break
-            except requests.exceptions.ConnectionError:
-                last_err = "공공데이터포털 연결 거부 (Streamlit 해외 IP 방화벽 차단 가능성 높음)"
-                break
+                    return (items, total, kw, "")
             except Exception as e:
-                last_err = f"요청 예외: {type(e).__name__} - {e}"
+                last_err = str(e)
                 continue
-        if "해외" in last_err:
-            break
-    return [], 0, drug_query, last_err
+    return ([], 0, drug_query, last_err)
+
+# 여러 약품을 병렬로 동시에 조회하여 속도 극대화
+def search_mfds_multiple_drugs(api_key: str, drug_list: list):
+    results_map = {}
+    to_fetch = []
+
+    for d in drug_list:
+        c_key = f"multi_name|{d}"
+        if c_key in st.session_state["mfds_cache"]:
+            results_map[d] = st.session_state["mfds_cache"][c_key]
+        else:
+            to_fetch.append(d)
+
+    if to_fetch:
+        with ThreadPoolExecutor(max_workers=min(8, len(to_fetch))) as executor:
+            fetched = list(executor.map(lambda kw: _query_mfds_single_drug(api_key, kw), to_fetch))
+        for d, res_tuple in zip(to_fetch, fetched):
+            results_map[d] = res_tuple
+            if res_tuple[0]:
+                st.session_state["mfds_cache"][f"multi_name|{d}"] = res_tuple
+
+    return results_map
 
 # ==========================================
 # 메인 화면 2개 탭 (1번: 낱알 식별 / 2번: 처방전 스캔)
@@ -544,7 +577,6 @@ with tab_pill:
 
     front_clean, back_clean, effective_line = normalize_imprint_inputs(front_raw, back_raw, sel_line)
 
-    # 식약처 DB 실시간 조회
     has_any_input = any([front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line])
     pill_items, db_err_msg = ([], "")
     if data_key and has_any_input:
@@ -559,7 +591,7 @@ with tab_pill:
 
     col_run, col_reset = st.columns([2.2, 1])
     with col_run:
-        run_criteria_ai = st.button("🔍 입력·체크된 조건으로 조회 및 AI 판별", type="primary", use_container_width=True)
+        run_criteria_ai = st.button("🔍 입력·체크된 조건으로 AI 후보 약품 판별", type="primary", use_container_width=True)
     with col_reset:
         reset_all = st.button("🔄 초기화", use_container_width=True)
 
@@ -660,22 +692,9 @@ with tab_pill:
         else:
             st.warning("식약처 DB에서 일치하는 항목을 찾지 못했습니다.")
             if db_err_msg:
-                st.error(f"식약처 응답 상세: {db_err_msg}")
+                st.caption(f"참고 로그: {db_err_msg}")
     else:
-        st.caption("2번에서 각인(앞·뒤)을 입력하고 위 파란색 조회 버튼을 누르면 식약처 등록 약품 사진과 정보가 즉시 표시됩니다.")
-
-    # 원클릭 식약처 API 연결 상태 진단기
-    with st.expander("🩺 식약처 API 연결 상태 즉시 테스트"):
-        if st.button("테스트 실행 (타이레놀 / ZX 샘플 조회)", key="diag_mfds"):
-            if not data_key:
-                st.error("Secrets에 DATA_GO_KR_KEY가 비어 있습니다.")
-            else:
-                with st.spinner("공공데이터포털 서버 통신 테스트 중..."):
-                    test_items, _, _, test_err = search_mfds_by_name(data_key, "타이레놀")
-                    if test_items:
-                        st.success(f"정상 연결됨! 샘플 {len(test_items)}건 수신 성공 (첫 품목: {test_items[0].get('ITEM_NAME')})")
-                    else:
-                        st.error(f"연결 실패 원인: {test_err}")
+        st.caption("2번에서 각인(앞·뒤)을 입력하면 식약처 등록 약품 사진과 정보가 즉시 표시됩니다.")
 
     # [별도 섹션 2] 약학정보원 (KPIC) 별도 조회
     st.divider()
@@ -728,10 +747,10 @@ with tab_pill:
         render_kpic_drug_button(pill_kw)
 
 # ------------------------------------------
-# TAB 2: 처방전 · 약봉투 촬영
+# TAB 2: 처방전 · 약봉투 촬영 (다중 약품 동시 추출 및 검색)
 # ------------------------------------------
 with tab_rx:
-    st.subheader("1. 처방전 · 약봉투 촬영 (자동 인식)")
+    st.subheader("1. 처방전 · 약봉투 촬영 (다중 약품 자동 인식)")
     rx_mode = st.radio(
         "촬영 방식",
         ["📁 사진 파일 업로드 (갤러리/PC)", "📸 카메라 바로 촬영 (모바일)"],
@@ -742,95 +761,130 @@ with tab_rx:
 
     rx_file = None
     if "카메라" in rx_mode:
-        rx_file = st.camera_input("처방전이나 약봉투를 찍으면 자동으로 검색됩니다", key="rx_cam")
+        rx_file = st.camera_input("처방전이나 약봉투를 찍으면 포함된 모든 약품이 동시에 검색됩니다", key="rx_cam")
     else:
-        rx_file = st.file_uploader("처방전·약봉투 사진을 올리면 자동으로 검색됩니다", type=["jpg", "jpeg", "png"], key="rx_up")
+        rx_file = st.file_uploader("처방전·약봉투 사진을 올리면 포함된 모든 약품이 동시에 검색됩니다", type=["jpg", "jpeg", "png"], key="rx_up")
 
     if rx_file is None:
         st.session_state["last_rx_file_id"] = ""
+        st.session_state["rx_rotate_deg"] = 0
     else:
-        rx_orig, rx_proc = prepare_image(rx_file)
+        rx_orig, rx_proc = prepare_image(rx_file, st.session_state["rx_rotate_deg"])
         st.image(rx_orig, caption="스캔된 처방전·약봉투", use_container_width=True)
 
-        cur_rx_id = f"{rx_file.name}_{rx_file.size}"
+        cur_rx_id = f"{rx_file.name}_{rx_file.size}_{st.session_state['rx_rotate_deg']}"
         if cur_rx_id != st.session_state["last_rx_file_id"]:
             rx_prompt = """
             당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
             첨부된 처방전 또는 약봉투 이미지를 판독해 아래 양식대로 핵심만 짧게 작성하세요.
+            이미지가 90도 또는 180도 회전되어 있더라도 글자 방향에 맞춰 인쇄된 모든 약품을 빠짐없이 읽으세요.
             불확실한 글자는 추측하지 말고 '없음'으로 적으세요.
 
-            [핵심약품명]
-            (검색에 쓸 가장 핵심적인 대표 성분명/제품명 1개만 적기. 뒤에 붙는 '프로텍트정', '장용정', '정', '캡슐', '100mg' 등은 반드시 제거. 예: 아스피린프로텍트정100mg -> 아스피린)
+            [추출약품목록]
+            (처방전/약봉투에 적힌 모든 약품의 핵심 검색어만 쉼표(,)로 구분해 한 줄로 나열. 뒤에 붙는 '프로텍트정', '장용정', '정', '캡슐', '100mg', '4mg', '200mg' 등은 반드시 제거할 것. 예: 이든세파클러, 메디카레바시드, 맥스펜, 코슈, 무코다인, 메프솔)
 
-            [처방 약물 목록 및 추정 기저질환]
-            - 식별된 약품명과 추정 기저질환(질병분류기호 포함) 요약
+            [처방 약물 전체 목록 및 추정 기저질환]
+            - 식별된 모든 약품명(용량·효능 포함)과 추정 기저질환(질병분류기호 포함) 요약
 
             [구급현장 핵심 주의사항 (레드플래그)]
-            - 항응고제/항혈소판제(출혈 경향), 혈압/당뇨약(저혈압·저혈당), 니트로글리세린 금기약(PDE5 억제제 등) 최우선 경고
+            - 항응고제/항혈소판제(출혈 경향), 혈압/당뇨약(저혈압·저혈당), 스테로이드 장기복용, 니트로글리세린 금기약(PDE5 억제제 등) 최우선 경고
 
             [수용문의 · 의료지도용 1줄 요약]
             - 병원 인계 시 바로 읽을 수 있는 한 줄 브리핑
             """
             try:
-                with st.spinner("⚡ 처방전 AI 자동 판독 중..."):
+                with st.spinner("⚡ 처방전 내 모든 약품 AI 자동 판독 중..."):
                     res = client.models.generate_content(
                         model="gemini-3.5-flash-lite",
                         contents=[rx_prompt, rx_proc],
-                        config={"temperature": 0.1, "max_output_tokens": 650},
+                        config={"temperature": 0.1, "max_output_tokens": 800},
                     )
                     full_text = res.text
                     st.session_state["rx_analysis"] = full_text
                     st.session_state["last_rx_file_id"] = cur_rx_id
 
-                    core_kw = "없음"
-                    if "[핵심약품명]" in full_text:
-                        part = full_text.split("[핵심약품명]")[1].split("[")[0].strip()
-                        core_kw = part.splitlines()[0].strip().lstrip("- ").strip()
+                    raw_list_line = ""
+                    if "[추출약품목록]" in full_text:
+                        part = full_text.split("[추출약품목록]")[1].split("[")[0].strip()
+                        raw_list_line = part.splitlines()[0].strip().lstrip("- ").strip()
 
-                    st.session_state["rx_drug_name"] = simplify_drug_keyword(core_kw) if core_kw != "없음" else ""
+                    if raw_list_line and raw_list_line != "없음":
+                        parsed_drugs = []
+                        for item_raw in raw_list_line.split(","):
+                            cleaned_item = simplify_drug_keyword(item_raw.strip())
+                            if cleaned_item and cleaned_item not in parsed_drugs:
+                                parsed_drugs.append(cleaned_item)
+                        st.session_state["rx_drug_list"] = ", ".join(parsed_drugs)
+                    else:
+                        st.session_state["rx_drug_list"] = ""
                     st.rerun()
             except Exception as e:
                 st.error(f"처방전 자동 분석 오류: {e}")
 
-        if st.button("🔄 현재 사진 다시 판독하기", key="re_rx", use_container_width=True):
-            st.session_state["last_rx_file_id"] = ""
-            st.rerun()
+        col_rot, col_re = st.columns(2)
+        with col_rot:
+            if st.button("🔄 사진 90° 회전 후 재판독", key="rot_rx", use_container_width=True):
+                st.session_state["rx_rotate_deg"] = (st.session_state["rx_rotate_deg"] + 90) % 360
+                st.session_state["last_rx_file_id"] = ""
+                st.rerun()
+        with col_re:
+            if st.button("🔁 현재 각도 다시 판독", key="re_rx", use_container_width=True):
+                st.session_state["last_rx_file_id"] = ""
+                st.rerun()
 
     if st.session_state["rx_analysis"]:
         st.divider()
         st.subheader("AI 현장 브리핑")
         st.markdown(st.session_state["rx_analysis"])
 
-    # [별도 섹션 1] 식약처 (MFDS)
+    # 추출된 다중 약품 리스트 파싱
     st.divider()
-    st.subheader("2. 🏛️ 식약처 (MFDS) 의약품 공공DB 결과")
-    rx_query = st.text_input(
-        "약품명 입력 (스캔 시 자동 입력 / 직접 수정 가능)",
-        key="rx_drug_name",
-        placeholder="예: 아스피린, 플라빅스, 노바스크",
+    st.subheader("2. 🏛️ 식약처 (MFDS) 다중 약품 공공DB 동시 조회")
+    rx_raw_input = st.text_input(
+        "인식된 약품 목록 (쉼표 ',' 로 구분하여 여러 약 동시 검색 / 직접 수정 가능)",
+        key="rx_drug_list",
+        placeholder="예: 이든세파클러, 메디카레바시드, 맥스펜, 코슈, 무코다인, 메프솔",
     ).strip()
 
-    if data_key and rx_query:
-        items, total_cnt, used_kw, err_msg = search_mfds_by_name(data_key, rx_query)
-        if items:
-            st.caption(f"🔎 '{used_kw}' 조회 결과: 총 {total_cnt}건 중 상위 {len(items)}건")
-            render_mfds_cards(items)
-        else:
-            st.warning(f"식약처 DB에서 '{rx_query}' 일치 품목이 없습니다.")
-            if err_msg:
-                st.error(f"식약처 응답 상세: {err_msg}")
+    rx_drugs = []
+    if rx_raw_input:
+        for d_part in rx_raw_input.split(","):
+            d_clean = d_part.strip()
+            if d_clean and d_clean not in rx_drugs:
+                rx_drugs.append(d_clean)
+
+    if data_key and rx_drugs:
+        st.caption(f"🔎 총 **{len(rx_drugs)}개** 약품 동시 조회 결과: {', '.join(rx_drugs)}")
+        multi_results = search_mfds_multiple_drugs(data_key, rx_drugs)
+
+        for idx, drug_kw in enumerate(rx_drugs, start=1):
+            items, total_cnt, used_kw, err_msg = multi_results.get(drug_kw, ([], 0, drug_kw, ""))
+            header_badge = f"✅ {len(items)}건 매칭" if items else "⚠️ 미매칭"
+            with st.expander(f"{idx}. {drug_kw} ({header_badge})", expanded=True):
+                if items:
+                    render_mfds_cards(items)
+                else:
+                    st.caption(f"식약처 낱알 DB에서 '{drug_kw}' 일치 항목이 없습니다. 아래 약학정보원 버튼을 이용해 주세요.")
+                    if err_msg:
+                        st.caption(f"참고 로그: {err_msg}")
     else:
-        st.caption("약품명이 입력되면 식약처 공식 품목·낱알 이미지가 이곳에 표시됩니다.")
+        st.caption("처방전·약봉투를 촬영하거나 약품명을 쉼표(,)로 구분해 입력하면 모든 약품의 식약처 정보가 동시에 표시됩니다.")
 
-    # [별도 섹션 2] 약학정보원 (KPIC)
+    # [별도 섹션] 약학정보원 (KPIC) 개별 원클릭 조회
     st.divider()
-    st.subheader("3. 💊 약학정보원 (KPIC) 별도 조회")
-    render_kpic_drug_button(rx_query)
+    st.subheader("3. 💊 약학정보원 (KPIC) 약품별 원클릭 조회")
+    if rx_drugs:
+        st.caption("각 약품 버튼을 누르면 약학정보원 상세 검색 결과가 새 창으로 바로 열립니다.")
+        render_kpic_multi_buttons(rx_drugs)
+    else:
+        render_kpic_drug_button("")
 
-    if rx_query:
-        encoded_rx = urllib.parse.quote(rx_query)
-        st.link_button(
-            "🔗 식약처 의약품안전나라 원문 페이지 열기",
-            f"https://nedrug.mfds.go.kr/searchDrug?itemName={encoded_rx}",
-            use_container_width=True,
-        )
+    if rx_drugs:
+        with st.expander("🔗 식약처 의약품안전나라 약품별 원문 링크"):
+            for d_kw in rx_drugs:
+                encoded_rx = urllib.parse.quote(d_kw)
+                st.link_button(
+                    f"🔗 식약처 의약품안전나라에서 '{d_kw}' 열기",
+                    f"https://nedrug.mfds.go.kr/searchDrug?itemName={encoded_rx}",
+                    use_container_width=True,
+                )
