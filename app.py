@@ -1492,13 +1492,18 @@ elif selected_tab == TAB_RX:
 # TAB 3: 부록) 주의경고사항 모음집
 # ------------------------------------------
 else:
+    st.markdown('<div id="appendix-top"></div>', unsafe_allow_html=True)
     components.html(
         """
         <script>
         (function() {
           try {
             const pDoc = window.parent.document;
-            const mainEl = pDoc.querySelector('section.main') || pDoc.documentElement;
+            const anchor = pDoc.getElementById("appendix-top");
+            if (anchor) {
+              anchor.scrollIntoView({ behavior: "auto", block: "start" });
+            }
+            const mainEl = pDoc.querySelector("section.main") || pDoc.querySelector('[data-testid="stAppViewContainer"]');
             if (mainEl) mainEl.scrollTop = 0;
             if (pDoc.body) pDoc.body.scrollTop = 0;
             if (pDoc.documentElement) pDoc.documentElement.scrollTop = 0;
@@ -1509,7 +1514,6 @@ else:
         """,
         height=0,
     )
-
     st.subheader("📚 부록) 고위험 약물 주의경고 모음")
     st.caption("1·2번 탭에서 자동 레드플래그 경고가 작동하는 5대 고위험 약물군 기준과 「2023년 개정 현장표준지침」 근거 페이지 모음입니다.")
 
