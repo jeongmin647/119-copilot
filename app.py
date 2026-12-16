@@ -44,6 +44,12 @@ def call_gemini_safe(contents, config):
                 raise e
     raise RuntimeError("AI 서버 접속량이 일시적으로 많습니다. 3초 후 다시 눌러주세요.")
 
+# 탭 이름 상수
+TAB_PILL = "💊 1. 낱알 각인 · 외형 식별"
+TAB_RX = "📄 2. 처방전 스캔"
+TAB_APPENDIX = "📚 3. 부록) 주의경고사항 모음집"
+TAB_OPTIONS = [TAB_PILL, TAB_RX, TAB_APPENDIX]
+
 # 옵션 상수 정의 (식약처 의약품안전나라 낱알검색 기준)
 COLOR_OPTIONS = [
     "하양", "노랑", "주황", "분홍",
@@ -171,18 +177,18 @@ REDFLAG_RULES = [
     },
 ]
 
-# 지침 배지 문구 -> 부록 카드 ID 매핑 헬퍼
+# 지침 문구 -> 부록 카드 ID 매핑 헬퍼
 def match_guideline_rule_id(badge_text: str) -> str:
     t = badge_text.lower()
-    if any(k in t for k in ["230", "236", "서맥", "실신", "혈압약"]):
+    if any(k in t for k in ["230", "236", "서맥", "실신", "혈압약", "저혈압"]):
         return "cardio_hypotension"
-    if any(k in t for k in ["225", "531", "흉통", "ntg", "21p"]):
+    if any(k in t for k in ["225", "531", "흉통", "ntg", "21p", "금기"]):
         return "ntg_contra"
-    if any(k in t for k in ["107", "14p", "249", "출혈", "항응고", "뇌졸중"]):
+    if any(k in t for k in ["107", "14p", "249", "출혈", "항응고", "항혈소판", "뇌졸중"]):
         return "bleeding_risk"
-    if any(k in t for k in ["259", "529", "저혈당", "17p", "dextrose"]):
+    if any(k in t for k in ["259", "529", "저혈당", "17p", "dextrose", "포도당", "당뇨"]):
         return "hypoglycemia"
-    if any(k in t for k in ["387", "269", "중독", "자살", "음독"]):
+    if any(k in t for k in ["387", "269", "중독", "자살", "음독", "과다복용", "호흡억제"]):
         return "intoxication_sedation"
     return ""
 
@@ -247,6 +253,7 @@ PILL_DB = load_local_pill_db()
 
 # 세션 상태 초기화
 for key, default in [
+    ("active_tab", TAB_PILL),
     ("last_pill_file_id", ""),
     ("pill_rotate_deg", 0),
     ("last_pouch_file_id", ""),
@@ -267,22 +274,21 @@ for key, default in [
     ("rx_analysis", ""),
     ("rx_drug_list", ""),
     ("appendix_focus_rule", ""),
-    ("trigger_tab_jump", False),
 ]:
     if key not in st.session_state:
         st.session_state[key] = default
 
-# 부록 탭 바로가기 콜백
+# 부록 탭 바로가기 콜백 (Python 상태 직접 변경으로 즉시 전환)
 def jump_to_appendix(rule_id: str):
     st.session_state["appendix_focus_rule"] = rule_id
     st.session_state["appendix_search_query"] = ""
-    st.session_state["trigger_tab_jump"] = True
+    st.session_state["active_tab"] = TAB_APPENDIX
 
 def clear_appendix_focus():
     st.session_state["appendix_focus_rule"] = ""
 
-# 위험 약물군 탐지 및 컬러 레드플래그 경고창 렌더러
-def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False):
+# 위험 약물군 탐지 및 컬러 레드플래그 경고창 렌더러 (하단 부록 바로가기 버튼 포함)
+def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False, prefix: str = "rf"):
     clean_names = [d.strip().lower() for d in drug_names if d and d.strip()]
 
     if is_single_pill_tab:
@@ -318,7 +324,7 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
     for r in triggered:
         st.markdown(
             f"""
-            <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; padding: 12px 14px; border-radius: 8px; margin-bottom: 10px;">
+            <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; padding: 12px 14px; border-radius: 8px; margin-bottom: 6px;">
               <div style="color: {r['title_color']}; font-weight: 800; font-size: 15px; margin-bottom: 4px;">
                 {r['title']}
               </div>
@@ -332,8 +338,14 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
             """,
             unsafe_allow_html=True,
         )
+        st.button(
+            f"📖 {r['guideline']}  ▸ 부록 바로가기",
+            key=f"{prefix}_jump_{r['id']}",
+            on_click=jump_to_appendix,
+            args=(r["id"],),
+        )
 
-# AI 현장 브리핑 가독성 강화 카드 렌더러 (지침 박스 클릭 시 3번 부록 탭으로 즉시 이동)
+# AI 현장 브리핑 가독성 강화 카드 렌더러 (대괄호/소괄호 모든 지침 표기를 클릭 버튼으로 변환)
 def render_structured_briefing(raw_text: str, prefix: str = "brief"):
     if not raw_text:
         return
@@ -365,10 +377,23 @@ def render_structured_briefing(raw_text: str, prefix: str = "brief"):
                 st.markdown(f"#### 📌 {sec_title}")
             for b_idx, b in enumerate(bullets):
                 guide_badge = ""
-                g_match = re.search(r"\[지침\s*[:：]\s*(.+?)\]", b)
+                # [지침: ...], [2023년 개정 ...], (2023년 개정 ...) 형태 모두 탐지
+                g_match = re.search(
+                    r"[\[\(]\s*(?:지침\s*[:：]\s*)?((?:2023년\s*개정|지침)[^\]\)]+)[\]\)]",
+                    b,
+                )
                 if g_match:
                     guide_badge = g_match.group(1).strip()
-                    b = re.sub(r"\s*\[지침\s*[:：]\s*.+?\]", "", b).strip()
+                    b = re.sub(
+                        r"\s*[\[\(]\s*(?:지침\s*[:：]\s*)?(?:2023년\s*개정|지침)[^\]\)]+[\]\)]",
+                        "",
+                        b,
+                    ).strip()
+                elif "2023년 개정" in b:
+                    raw_match = re.search(r"(2023년\s*개정.+)$", b)
+                    if raw_match:
+                        guide_badge = raw_match.group(1).strip()
+                        b = b[:raw_match.start()].rstrip(" :-·")
 
                 escaped_b = html.escape(b)
                 escaped_b = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped_b)
@@ -377,10 +402,12 @@ def render_structured_briefing(raw_text: str, prefix: str = "brief"):
                     if len(head.strip()) <= 28:
                         escaped_b = f"<strong>{head.strip()}</strong> : {rest.strip()}"
 
-                st.markdown(
-                    f"<div style='font-size: 15px; line-height: 1.65; margin-bottom: 6px;'>• {escaped_b}</div>",
-                    unsafe_allow_html=True,
-                )
+                if escaped_b:
+                    st.markdown(
+                        f"<div style='font-size: 15px; line-height: 1.65; margin-bottom: 6px;'>• {escaped_b}</div>",
+                        unsafe_allow_html=True,
+                    )
+
                 if guide_badge:
                     target_rule_id = match_guideline_rule_id(guide_badge)
                     st.button(
@@ -808,18 +835,21 @@ if not PILL_DB:
     st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
 # ==========================================
-# 메인 화면 3개 탭 (1번: 낱알 식별 / 2번: 처방전 스캔 / 3번: 부록)
+# 메인 내비게이션 바 (버튼 클릭 시 Python 상태로 즉시 탭 전환)
 # ==========================================
-tab_pill, tab_rx, tab_appendix = st.tabs([
-    "💊 1. 낱알 각인 · 외형 식별",
-    "📄 2. 처방전 스캔",
-    "📚 3. 부록) 주의경고사항 모음집",
-])
+selected_tab = st.radio(
+    "메뉴 선택",
+    TAB_OPTIONS,
+    horizontal=True,
+    key="active_tab",
+    label_visibility="collapsed",
+)
+st.divider()
 
 # ------------------------------------------
 # TAB 1 (메인): 약 낱알 식별
 # ------------------------------------------
-with tab_pill:
+if selected_tab == TAB_PILL:
     st.info("💡 **현장 판별 팁:** 정확한 식별을 위해서는 **낱개로 식별문자(앞/뒤)를 아래 2번 칸에 직접 입력**하거나 **1정씩 근접 촬영**하는 것이 가장 정확합니다. 여러 알이 섞인 약포지는 아래 **[약포지 여러 알 분리 스캔]** 보조 기능을 이용하세요.")
 
     st.subheader("1. 알약 사진 촬영 · 업로드 (단일 근접 / 약포지 분리)")
@@ -1095,8 +1125,8 @@ with tab_pill:
         if not st.session_state["pill_drug_name"] and pill_items:
             st.session_state["pill_drug_name"] = simplify_drug_keyword(pill_items[0].get("ITEM_NAME", ""))
 
-    # 0.01초 즉시 컬러 레드플래그 경고 표시 (낱알 탭 전용 정밀 모드)
-    render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items, is_single_pill_tab=True)
+    # 0.01초 즉시 컬러 레드플래그 경고 표시 (낱알 탭 전용 정밀 모드 + 부록 바로가기 버튼)
+    render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items, is_single_pill_tab=True, prefix="pill_rf")
 
     col_run, col_reset = st.columns([2.2, 1])
     with col_run:
@@ -1265,7 +1295,7 @@ with tab_pill:
 # ------------------------------------------
 # TAB 2: 처방전 촬영 (다중 약품 동시 추출 및 검색)
 # ------------------------------------------
-with tab_rx:
+elif selected_tab == TAB_RX:
     st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (실수로 찍혀도 시스템 필터가 출력 단계에서 자동 마스킹 처리합니다)")
 
     st.subheader("1. 처방전 촬영 · 업로드 (다중 약품 자동 인식)")
@@ -1357,10 +1387,10 @@ with tab_rx:
         rx_db_map[d_kw] = matched_items
         all_rx_db_items.extend(matched_items)
 
-    # 0.01초 즉시 컬러 레드플래그 경고 표시 (다중 약품 전체 스캔)
+    # 0.01초 즉시 컬러 레드플래그 경고 표시 (다중 약품 전체 스캔 + 부록 바로가기 버튼)
     if rx_drugs:
         st.divider()
-        render_redflag_alerts(rx_drugs, all_rx_db_items, is_single_pill_tab=False)
+        render_redflag_alerts(rx_drugs, all_rx_db_items, is_single_pill_tab=False, prefix="rx_rf")
 
     if st.session_state["rx_analysis"]:
         st.subheader("🩺 AI 현장 브리핑 · 표준지침 활용방안")
@@ -1415,7 +1445,7 @@ with tab_rx:
 # ------------------------------------------
 # TAB 3: 부록) 주의경고사항 모음집
 # ------------------------------------------
-with tab_appendix:
+else:
     st.subheader("📚 부록) 고위험 약물 주의경고사항 모음집")
     st.caption("1·2번 탭에서 자동 레드플래그 경고가 작동하는 5대 고위험 약물군 기준과 「2023년 개정 현장표준지침」 근거 페이지 모음입니다.")
 
@@ -1503,21 +1533,3 @@ with tab_appendix:
                 """,
                 unsafe_allow_html=True,
             )
-
-# 지침 버튼 클릭 시 3번 부록 탭으로 자동 전환 및 상단 스크롤
-if st.session_state.get("trigger_tab_jump"):
-    st.session_state["trigger_tab_jump"] = False
-    components.html(
-        """
-        <script>
-          setTimeout(function() {
-            const tabs = window.parent.document.querySelectorAll('button[data-baseweb="tab"]');
-            if (tabs && tabs.length >= 3) {
-              tabs[2].click();
-              window.parent.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          }, 120);
-        </script>
-        """,
-        height=0,
-    )
