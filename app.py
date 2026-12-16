@@ -793,7 +793,7 @@ with tab_pill:
 
     # [별도 섹션 1] 식약처 (MFDS) 낱알식별 DB 결과
     st.divider()
-    st.subheader(f"3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과 (총 {len(PILL_DB):,}건 내장)")
+    st.subheader(f"3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과")
 
     if has_any_input:
         active_conds = []
