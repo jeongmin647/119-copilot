@@ -415,7 +415,7 @@ tab_pill, tab_rx = st.tabs(["💊 1. 낱알 각인 · 외형 식별", "📄 2. �
 with tab_pill:
     st.info("💡 **현장 판별 팁:** 정확한 식별을 위해서는 **낱개로 식별문자(앞/뒤)를 아래 2번 칸에 직접 입력**하거나 **1정씩 근접 촬영**하는 것이 가장 정확합니다. 여러 알이 섞인 약포지는 아래 **[약포지 여러 알 분리 스캔]** 보조 기능을 이용하세요.")
 
-    st.subheader("1. 알약 사진 촬영 (단일 근접 / 약포지 분리 스캔)")
+    st.subheader("1. 알약 사진 촬영 · 업로드 (단일 근접 / 약포지 분리)")
     scan_target = st.radio(
         "촬영 대상 선택",
         ["💊 낱알 1정 근접 촬영 (권장)", "📦 약포지(여러 알 혼합) 분리 스캔 (보조)"],
@@ -423,23 +423,15 @@ with tab_pill:
         key="pill_scan_target",
     )
 
-    pill_mode = st.radio(
-        "촬영 방식",
-        ["📁 사진 파일 업로드 (갤러리/PC)", "📸 카메라 바로 촬영 (모바일)"],
-        horizontal=True,
-        label_visibility="collapsed",
-        key="pill_mode_radio",
-    )
-
     # --------------------------------------
     # 모드 A: 낱알 1정 근접 촬영 (기본)
     # --------------------------------------
     if "낱알 1정" in scan_target:
-        pill_file = None
-        if "카메라" in pill_mode:
-            pill_file = st.camera_input("알약 1정을 가까이 찍으면 아래 2번 항목이 자동 채워집니다", key="pill_cam")
-        else:
-            pill_file = st.file_uploader("알약 1정 사진을 올리면 아래 2번 항목이 자동 채워집니다", type=["jpg", "jpeg", "png"], key="pill_up")
+        pill_file = st.file_uploader(
+            "📸 알약 1정 촬영 또는 앨범 선택 (모바일에서 누르면 카메라/앨범 선택창이 바로 뜹니다)",
+            type=["jpg", "jpeg", "png"],
+            key="pill_up",
+        )
 
         if pill_file is None:
             st.session_state["last_pill_file_id"] = ""
@@ -525,11 +517,11 @@ with tab_pill:
     # --------------------------------------
     else:
         st.caption("⚠️ 비닐 빛 반사나 뒤집힌 알약은 각인이 안 보일 수 있습니다. 각인이 안 보이면 알약을 뒤집거나 2번 칸에 직접 식별문자를 입력해 주세요.")
-        pouch_file = None
-        if "카메라" in pill_mode:
-            pouch_file = st.camera_input("여러 알이 든 약포지를 평평하게 펴서 찍으세요", key="pouch_cam")
-        else:
-            pouch_file = st.file_uploader("약포지(여러 알 혼합) 사진을 업로드하세요", type=["jpg", "jpeg", "png"], key="pouch_up")
+        pouch_file = st.file_uploader(
+            "📸 약포지(여러 알 혼합) 촬영 또는 앨범 선택",
+            type=["jpg", "jpeg", "png"],
+            key="pouch_up",
+        )
 
         if pouch_file is None:
             st.session_state["last_pouch_file_id"] = ""
@@ -763,7 +755,7 @@ with tab_pill:
 
     # [별도 섹션 1] 식약처 (MFDS) 낱알식별 DB 결과
     st.divider()
-    st.subheader(f"3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과")
+    st.subheader(f"3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과 (총 {len(PILL_DB):,}건 내장)")
 
     if has_any_input:
         active_conds = []
@@ -838,23 +830,15 @@ with tab_pill:
         render_kpic_drug_button(pill_kw)
 
 # ------------------------------------------
-# TAB 2: 처방전 · 약봉투 촬영 (다중 약품 동시 추출 및 검색)
+# TAB 2: 처방전 촬영 (다중 약품 동시 추출 및 검색)
 # ------------------------------------------
 with tab_rx:
-    st.subheader("1. 처방전 · 약봉투 촬영 (다중 약품 자동 인식)")
-    rx_mode = st.radio(
-        "촬영 방식",
-        ["📁 사진 파일 업로드 (갤러리/PC)", "📸 카메라 바로 촬영 (모바일)"],
-        horizontal=True,
-        label_visibility="collapsed",
-        key="rx_mode_radio",
+    st.subheader("1. 처방전 촬영 · 업로드 (다중 약품 자동 인식)")
+    rx_file = st.file_uploader(
+        "📸 처방전 촬영 또는 앨범 선택 (모바일에서 누르면 카메라/앨범 선택창이 바로 뜹니다)",
+        type=["jpg", "jpeg", "png"],
+        key="rx_up",
     )
-
-    rx_file = None
-    if "카메라" in rx_mode:
-        rx_file = st.camera_input("처방전이나 약봉투를 찍으면 포함된 모든 약품이 동시에 검색됩니다", key="rx_cam")
-    else:
-        rx_file = st.file_uploader("처방전·약봉투 사진을 올리면 포함된 모든 약품이 동시에 검색됩니다", type=["jpg", "jpeg", "png"], key="rx_up")
 
     if rx_file is None:
         st.session_state["last_rx_file_id"] = ""
@@ -862,19 +846,19 @@ with tab_rx:
     else:
         cur_rx_deg = st.session_state["rx_rotate_deg"]
         rx_orig, rx_proc = prepare_image(rx_file, cur_rx_deg)
-        rx_cap = f"스캔된 처방전·약봉투 (회전: {cur_rx_deg}°)" if cur_rx_deg else "스캔된 처방전·약봉투"
+        rx_cap = f"스캔된 처방전 (회전: {cur_rx_deg}°)" if cur_rx_deg else "스캔된 처방전"
         st.image(rx_orig, caption=rx_cap, use_container_width=True)
 
         cur_rx_id = f"{rx_file.name}_{rx_file.size}_{cur_rx_deg}"
         if cur_rx_id != st.session_state["last_rx_file_id"]:
             rx_prompt = """
             당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
-            첨부된 처방전 또는 약봉투 이미지를 판독해 아래 양식대로 핵심만 짧게 작성하세요.
+            첨부된 처방전 이미지를 판독해 아래 양식대로 핵심만 짧게 작성하세요.
             이미지가 90도 또는 180도 회전되어 있더라도 글자 방향에 맞춰 인쇄된 모든 약품을 빠짐없이 읽으세요.
             불확실한 글자는 추측하지 말고 '없음'으로 적으세요.
 
             [추출약품목록]
-            (처방전/약봉투에 적힌 모든 약품의 핵심 검색어만 쉼표(,)로 구분해 한 줄로 나열. 뒤에 붙는 '프로텍트정', '장용정', '정', '캡슐', '100mg', '4mg', '200mg' 등은 반드시 제거할 것. 예: 아스피린, 플라빅스, 노바스크, 리피토, 글루코파지)
+            (처방전에 적힌 모든 약품의 핵심 검색어만 쉼표(,)로 구분해 한 줄로 나열. 뒤에 붙는 '프로텍트정', '장용정', '정', '캡슐', '100mg', '4mg', '200mg' 등은 반드시 제거할 것. 예: 아스피린, 플라빅스, 노바스크, 리피토, 글루코파지)
 
             [처방 약물 전체 목록 및 추정 기저질환]
             - 식별된 모든 약품명(용량·효능 포함)과 추정 기저질환(질병분류기호 포함) 요약
@@ -948,7 +932,7 @@ with tab_rx:
                 else:
                     st.caption(f"식약처 낱알 DB에서 '{drug_kw}' 일치 항목이 없습니다. 아래 약학정보원 버튼을 이용해 주세요.")
     else:
-        st.caption("처방전·약봉투를 촬영하거나 약품명을 쉼표(,)로 구분해 입력하면 모든 약품의 식약처 정보가 동시에 표시됩니다.")
+        st.caption("처방전을 촬영하거나 약품명을 쉼표(,)로 구분해 입력하면 모든 약품의 식약처 정보가 동시에 표시됩니다.")
 
     # [별도 섹션] 약학정보원 (KPIC) 개별 원클릭 조회
     st.divider()
