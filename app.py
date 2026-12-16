@@ -12,6 +12,31 @@ from google import genai
 
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
+# 모바일 화면 줄바꿈(어절 단위 유지) 및 제목 한 줄 맞춤 CSS
+st.markdown(
+    """
+    <style>
+      p, div, span, label, button, li {
+        word-break: keep-all;
+        overflow-wrap: break-word;
+      }
+      h1, h2, h3, [data-testid="stHeading"] * {
+        word-break: keep-all !important;
+        line-height: 1.35 !important;
+      }
+      @media (max-width: 640px) {
+        h1 {
+          font-size: 1.5rem !important;
+        }
+        h2, h3, [data-testid="stHeading"] * {
+          font-size: 1.15rem !important;
+        }
+      }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 st.title("🚑 119 AI 구급 코파일럿")
 st.caption("식약처 낱알식별 내장 DB(0.01초 고속 조회) · 2023년 개정 현장표준지침 연동 응급약물 브리핑")
 
@@ -278,7 +303,7 @@ for key, default in [
     if key not in st.session_state:
         st.session_state[key] = default
 
-# 부록 탭 바로가기 콜백 (Python 상태 직접 변경으로 즉시 전환)
+# 부록 탭 바로가기 콜백
 def jump_to_appendix(rule_id: str):
     st.session_state["appendix_focus_rule"] = rule_id
     st.session_state["appendix_search_query"] = ""
@@ -287,7 +312,7 @@ def jump_to_appendix(rule_id: str):
 def clear_appendix_focus():
     st.session_state["appendix_focus_rule"] = ""
 
-# 위험 약물군 탐지 및 컬러 레드플래그 경고창 렌더러 (하단 부록 바로가기 버튼 포함)
+# 위험 약물군 탐지 및 컬러 레드플래그 경고창 렌더러
 def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False, prefix: str = "rf"):
     clean_names = [d.strip().lower() for d in drug_names if d and d.strip()]
 
@@ -328,7 +353,7 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
               <div style="color: {r['title_color']}; font-weight: 800; font-size: 15px; margin-bottom: 4px;">
                 {r['title']}
               </div>
-              <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.45;">
+              <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.5;">
                 {r['warning']}
               </div>
               <div style="color: #4B5563; font-size: 12.5px; margin-top: 6px; font-weight: 600;">
@@ -345,7 +370,7 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
             args=(r["id"],),
         )
 
-# AI 현장 브리핑 가독성 강화 카드 렌더러 (대괄호/소괄호 모든 지침 표기를 클릭 버튼으로 변환)
+# AI 현장 브리핑 가독성 강화 카드 렌더러
 def render_structured_briefing(raw_text: str, prefix: str = "brief"):
     if not raw_text:
         return
@@ -377,7 +402,6 @@ def render_structured_briefing(raw_text: str, prefix: str = "brief"):
                 st.markdown(f"#### 📌 {sec_title}")
             for b_idx, b in enumerate(bullets):
                 guide_badge = ""
-                # [지침: ...], [2023년 개정 ...], (2023년 개정 ...) 형태 모두 탐지
                 g_match = re.search(
                     r"[\[\(]\s*(?:지침\s*[:：]\s*)?((?:2023년\s*개정|지침)[^\]\)]+)[\]\)]",
                     b,
@@ -852,7 +876,7 @@ st.divider()
 if selected_tab == TAB_PILL:
     st.info("💡 **현장 판별 팁:** 정확한 식별을 위해서는 **낱개로 식별문자(앞/뒤)를 아래 2번 칸에 직접 입력**하거나 **1정씩 근접 촬영**하는 것이 가장 정확합니다. 여러 알이 섞인 약포지는 아래 **[약포지 여러 알 분리 스캔]** 보조 기능을 이용하세요.")
 
-    st.subheader("1. 알약 사진 촬영 · 업로드 (단일 근접 / 약포지 분리)")
+    st.subheader("1. 알약 사진 촬영 · 업로드")
     scan_target = st.radio(
         "촬영 대상 선택",
         ["💊 낱알 1정 근접 촬영 (권장)", "📦 약포지(여러 알 혼합) 분리 스캔 (보조)"],
@@ -1080,7 +1104,7 @@ if selected_tab == TAB_PILL:
 
     # 2번 섹션: 식별 표시 (앞 · 뒤) 및 식약처 낱알검색 외형 선택
     st.divider()
-    st.subheader("2. 식별 표시 (앞 · 뒤) 및 식약처 외형 선택")
+    st.subheader("2. 식별문자(앞·뒤) · 외형 선택")
     st.caption("※ 유사 문자 자동 보정(0↔O, 1↔I↔L, 5↔S, 8↔B) 및 식약처 표준(모양 11종·색상 16종·제형·분할선)과 1:1 연동됩니다.")
 
     col_f, col_b = st.columns(2)
@@ -1209,7 +1233,7 @@ if selected_tab == TAB_PILL:
 
     # [별도 섹션 1] 식약처 (MFDS) 낱알식별 DB 결과
     st.divider()
-    st.subheader("3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과")
+    st.subheader("3. 🏛️ 식약처(MFDS) 낱알 DB 결과")
 
     if has_any_input:
         active_conds = []
@@ -1240,7 +1264,7 @@ if selected_tab == TAB_PILL:
 
     # [별도 섹션 2] 식약처 원문 낱알검색 & 약학정보원 보조 조회
     st.divider()
-    st.subheader("4. 🔗 식약처 낱알검색 원문 · 약학정보원 보조 조회")
+    st.subheader("4. 🔗 식약처 원문 · 약학정보원 조회")
 
     mfds_checklist = []
     if front_clean:
@@ -1298,7 +1322,7 @@ if selected_tab == TAB_PILL:
 elif selected_tab == TAB_RX:
     st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (실수로 찍혀도 시스템 필터가 출력 단계에서 자동 마스킹 처리합니다)")
 
-    st.subheader("1. 처방전 촬영 · 업로드 (다중 약품 자동 인식)")
+    st.subheader("1. 처방전 촬영 · 업로드")
     rx_file = render_image_input(
         "📸 처방전 촬영 또는 앨범 선택 (Browse files 누르면 카메라/앨범 선택 가능)",
         "처방전을 카메라로 촬영하세요",
@@ -1393,12 +1417,12 @@ elif selected_tab == TAB_RX:
         render_redflag_alerts(rx_drugs, all_rx_db_items, is_single_pill_tab=False, prefix="rx_rf")
 
     if st.session_state["rx_analysis"]:
-        st.subheader("🩺 AI 현장 브리핑 · 표준지침 활용방안")
+        st.subheader("🩺 AI 현장 브리핑 · 표준지침 활용")
         render_structured_briefing(st.session_state["rx_analysis"], prefix="rx")
 
     # 추출된 다중 약품 식약처 DB 동시 조회
     st.divider()
-    st.subheader("2. 🏛️ 식약처 (MFDS) 다중 약품 DB 동시 조회")
+    st.subheader("2. 🏛️ 식약처(MFDS) 다중 약품 조회")
     st.text_input(
         "인식된 약품 목록 (쉼표 ',' 로 구분하여 여러 약 동시 검색 / 직접 수정 가능)",
         key="rx_drug_list",
@@ -1420,7 +1444,7 @@ elif selected_tab == TAB_RX:
 
     # [별도 섹션] 약학정보원 (KPIC) 개별 원클릭 조회
     st.divider()
-    st.subheader("3. 💊 약학정보원 (KPIC) 약품별 원클릭 조회")
+    st.subheader("3. 💊 약학정보원(KPIC) 원클릭 조회")
     if rx_drugs:
         st.caption("각 약품 버튼을 누르면 약학정보원 상세 검색 결과가 새 창으로 바로 열립니다.")
         render_kpic_multi_buttons(rx_drugs)
@@ -1446,7 +1470,7 @@ elif selected_tab == TAB_RX:
 # TAB 3: 부록) 주의경고사항 모음집
 # ------------------------------------------
 else:
-    st.subheader("📚 부록) 고위험 약물 주의경고사항 모음집")
+    st.subheader("📚 부록) 고위험 약물 주의경고 모음")
     st.caption("1·2번 탭에서 자동 레드플래그 경고가 작동하는 5대 고위험 약물군 기준과 「2023년 개정 현장표준지침」 근거 페이지 모음입니다.")
 
     focus_id = st.session_state.get("appendix_focus_rule", "")
