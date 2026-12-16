@@ -56,6 +56,81 @@ if st.session_state.get("scroll_top_on_next_render"):
         """,
         height=0,
     )
+    
+components.html(
+    """
+    <script>
+    (function() {
+      try {
+        const pDoc = window.parent.document;
+        const pWin = window.parent;
+        if (pDoc.getElementById("copilot-scroll-top-btn")) return;
+
+        const btn = pDoc.createElement("button");
+        btn.id = "copilot-scroll-top-btn";
+        btn.innerHTML = "⬆️";
+        btn.title = "맨 위로 이동";
+        btn.setAttribute("aria-label", "맨 위로 이동");
+
+        Object.assign(btn.style, {
+          position: "fixed",
+          right: "18px",
+          bottom: "22px",
+          width: "46px",
+          height: "46px",
+          borderRadius: "50%",
+          border: "1px solid rgba(255, 255, 255, 0.22)",
+          backgroundColor: "rgba(30, 41, 59, 0.92)",
+          color: "#FFFFFF",
+          fontSize: "20px",
+          lineHeight: "1",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          boxShadow: "0 6px 18px rgba(0, 0, 0, 0.28)",
+          cursor: "pointer",
+          zIndex: "999999",
+          backdropFilter: "blur(6px)",
+          transition: "transform 0.15s ease, opacity 0.2s ease",
+        });
+
+        btn.addEventListener("mouseenter", function() {
+          btn.style.transform = "translateY(-2px) scale(1.04)";
+        });
+        btn.addEventListener("mouseleave", function() {
+          btn.style.transform = "translateY(0) scale(1)";
+        });
+
+        btn.addEventListener("click", function() {
+          const targets = [
+            pDoc.querySelector("section.main"),
+            pDoc.querySelector('[data-testid="stAppViewContainer"]'),
+            pDoc.querySelector('[data-testid="stMain"]'),
+            pDoc.scrollingElement,
+            pDoc.documentElement,
+            pDoc.body,
+          ];
+          targets.forEach(function(el) {
+            if (el && typeof el.scrollTo === "function") {
+              try { el.scrollTo({ top: 0, left: 0, behavior: "smooth" }); } catch (e) { el.scrollTop = 0; }
+            } else if (el) {
+              el.scrollTop = 0;
+            }
+          });
+          try {
+            pWin.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+          } catch (e) {
+            pWin.scrollTo(0, 0);
+          }
+        });
+
+        pDoc.body.appendChild(btn);
+      } catch (e) {}
+    })();
+    </script>
+    """,
+    height=0,
+)
 
 st.title("🚑 119 AI 구급 코파일럿")
 st.caption("식약처 낱알식별 내장 DB(0.01초 고속 조회) · 2023년 개정 현장표준지침 연동 응급약물 브리핑")
