@@ -1,4 +1,5 @@
 import os
+import time
 import gzip
 import json
 import re
@@ -21,6 +22,27 @@ if not gemini_key:
     st.stop()
 
 client = genai.Client(api_key=gemini_key)
+
+# AI 서버 일시 과부하(503/429) 자동 재시도 및 예비 모델 전환 헬퍼
+def call_gemini_safe(contents, config):
+    models = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
+    for idx, m_name in enumerate(models):
+        for _ in range(2):
+            try:
+                return client.models.generate_content(
+                    model=m_name,
+                    contents=contents,
+                    config=config,
+                )
+            except Exception as e:
+                err_msg = str(e)
+                if any(k in err_msg for k in ["503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED"]):
+                    time.sleep(1.2)
+                    continue
+                if idx < len(models) - 1:
+                    break
+                raise e
+    raise RuntimeError("AI 서버 접속량이 일시적으로 많습니다. 3초 후 다시 눌러주세요.")
 
 # 옵션 상수 정의 (식약처 의약품안전나라 낱알검색 기준)
 COLOR_OPTIONS = [
@@ -232,11 +254,8 @@ for key, default in [
 def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False):
     clean_names = [d.strip().lower() for d in drug_names if d and d.strip()]
 
-    # [1번 탭 낱알 식별 전용 정밀 필터]
-    # 여러 알약이 섞여 있는 경우(예: 숫자 '75'만 입력 시 동명이인 20건 조회) 서로 다른 약의 경고가 겹치지 않도록 제어
     if is_single_pill_tab:
         if clean_names:
-            # 확정된 약품명이 있으면 그 약품명 기준으로만 정확히 경고 판정
             corpus = " ".join(clean_names)
         else:
             if not db_items:
@@ -249,7 +268,6 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
                 for it in db_items
             )
     else:
-        # [2번 탭 처방전 전용] 처방된 모든 약품과 매칭 DB를 통합 스캔
         corpus_parts = list(clean_names)
         for it in db_items:
             corpus_parts.append(str(it.get("ITEM_NAME") or "").lower())
@@ -297,7 +315,6 @@ def render_structured_briefing(raw_text: str):
         s = line.strip()
         if not s:
             continue
-        # ### [제목] 또는 [제목] 파싱
         header_match = re.match(r"^(?:#+\s*)?\[(.+?)\]\s*$", s)
         if header_match:
             if cur_title or cur_bullets:
@@ -316,14 +333,12 @@ def render_structured_briefing(raw_text: str):
             if sec_title:
                 st.markdown(f"#### 📌 {sec_title}")
             for b in bullets:
-                # [지침: ...] 태그 분리하여 하단 배지로 표시
                 guide_badge = ""
                 g_match = re.search(r"\[지침\s*[:：]\s*(.+?)\]", b)
                 if g_match:
                     guide_badge = g_match.group(1).strip()
                     b = re.sub(r"\s*\[지침\s*[:：]\s*.+?\]", "", b).strip()
 
-                # "키워드: 설명" 형태 분리 시 키워드 볼드 강조
                 if ":" in b and not b.startswith("**"):
                     head, rest = b.split(":", 1)
                     if len(head.strip()) <= 28:
@@ -836,10 +851,9 @@ with tab_pill:
                 """
                 try:
                     with st.spinner("⚡ 알약 각인 · 표준지침 기반 AI 판독 중..."):
-                        p_res = client.models.generate_content(
-                            model="gemini-3.5-flash-lite",
-                            contents=[pill_prompt, p_proc],
-                            config={"temperature": 0.1, "max_output_tokens": 450},
+                        p_res = call_gemini_safe(
+                            [pill_prompt, p_proc],
+                            {"temperature": 0.1, "max_output_tokens": 450},
                         )
                         p_text = mask_sensitive_info(p_res.text)
 
@@ -928,10 +942,9 @@ with tab_pill:
                 """
                 try:
                     with st.spinner("⚡ 약포지 내 알약 개별 분리 및 식약처 외형 분석 중..."):
-                        po_res = client.models.generate_content(
-                            model="gemini-3.5-flash-lite",
-                            contents=[pouch_prompt, po_proc],
-                            config={
+                        po_res = call_gemini_safe(
+                            [pouch_prompt, po_proc],
+                            {
                                 "temperature": 0.1,
                                 "max_output_tokens": 900,
                                 "response_mime_type": "application/json",
@@ -1097,10 +1110,9 @@ with tab_pill:
             """
             try:
                 with st.spinner("⚡ 식약처 DB 대조 및 표준지침 활용방안 분석 중..."):
-                    c_res = client.models.generate_content(
-                        model="gemini-3.5-flash-lite",
-                        contents=[criteria_prompt],
-                        config={"temperature": 0.1, "max_output_tokens": 500},
+                    c_res = call_gemini_safe(
+                        [criteria_prompt],
+                        {"temperature": 0.1, "max_output_tokens": 500},
                     )
                     c_text = mask_sensitive_info(c_res.text)
                     raw_cand = ""
@@ -1129,7 +1141,7 @@ with tab_pill:
 
     # [별도 섹션 1] 식약처 (MFDS) 낱알식별 DB 결과
     st.divider()
-    st.subheader(f"3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과")
+    st.subheader("3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과")
 
     if has_any_input:
         active_conds = []
@@ -1205,7 +1217,7 @@ with tab_pill:
 
     # [시연용 샘플 블록 - 낱알 식별용]
     st.divider()
-    with st.expander("🧪 발표·시연용 샘플 케이스 불러오기 (낱알 식별)"):
+    with st.expander("🧪 시연용 샘플 케이스 불러오기 (낱알 식별)"):
         sc1, sc2 = st.columns(2)
         with sc1:
             st.button("시연① 타이레놀8시간 (TYNL / 500)", on_click=apply_sample_tylenol, use_container_width=True)
@@ -1259,14 +1271,12 @@ with tab_rx:
             """
             try:
                 with st.spinner("⚡ 처방전 내 모든 약품 및 표준지침 활용방안 분석 중..."):
-                    res = client.models.generate_content(
-                        model="gemini-3.5-flash-lite",
-                        contents=[rx_prompt, rx_proc],
-                        config={"temperature": 0.1, "max_output_tokens": 900},
+                    res = call_gemini_safe(
+                        [rx_prompt, rx_proc],
+                        {"temperature": 0.1, "max_output_tokens": 900},
                     )
                     full_text = mask_sensitive_info(res.text)
 
-                    # [추출약품목록] 라인은 상단 텍스트 박스에 들어가므로 브리핑 카드에서는 제외
                     display_brief = re.sub(r"\[추출약품목록\][\s\S]*?(?=\[처방 약물)", "", full_text).strip()
 
                     st.session_state["rx_analysis"] = display_brief
@@ -1361,5 +1371,5 @@ with tab_rx:
 
     # [시연용 샘플 블록 - 다중 처방전용]
     st.divider()
-    with st.expander("🧪 발표·시연용 샘플 케이스 불러오기 (다중 처방전)"):
+    with st.expander("🧪 시연용 샘플 케이스 불러오기 (다중 처방전)"):
         st.button("시연③ 심혈관·항혈소판·당뇨 다중 처방 환자 불러오기", on_click=apply_sample_rx, use_container_width=True)
