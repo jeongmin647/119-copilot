@@ -7,12 +7,12 @@ import html
 import urllib.parse
 import streamlit as st
 import streamlit.components.v1 as components
-from PIL import Image, ImageOps, ImageEnhance, ImageFilter
+from PIL import Image, ImageOps, ImageEnhance
 from google import genai
 
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
-# PC 기본 크기는 원본 그대로 유지하고, 모바일(640px 이하)에서만 전체적으로 시원하게 확대
+# PC 기본 크기는 원본 그대로 유지하고, 모바일(640px 이하)에서만 대제목 확대 및 어절 줄바꿈 최적화
 st.markdown(
     """
     <style>
@@ -40,7 +40,7 @@ st.markdown(
 )
 
 st.title("🚑 119 AI 구급 코파일럿")
-st.caption("식약처 낱알식별 내장 DB · 2023년 개정 현장표준지침 연동 응급약물 브리핑")
+st.caption("식약처 낱알식별 내장 DB(0.01초 고속 조회) · 2023년 개정 현장표준지침 연동 응급약물 브리핑")
 
 # 1. API 키 불러오기
 gemini_key = st.secrets.get("GEMINI_API_KEY", "")
@@ -246,15 +246,6 @@ def mask_sensitive_info(text: str) -> str:
         masked,
     )
     return masked
-
-# 처방전 표시 이미지 개인정보 영역 블러 마스킹 헬퍼 (성명·주민번호·연락처 촘촘 마스킹)
-def blur_rx_display_image(img: Image.Image) -> Image.Image:
-    w, h = img.size
-    mask_box = (int(w * 0.04), int(h * 0.08), int(w * 0.96), int(h * 0.56))
-    blurred_full = img.filter(ImageFilter.GaussianBlur(radius=22))
-    out = img.copy()
-    out.paste(blurred_full.crop(mask_box), mask_box)
-    return out
 
 # 내장 식약처 낱알 DB 로드 및 고속 검색용 인덱스 생성
 @st.cache_resource(show_spinner=False)
@@ -463,7 +454,7 @@ def single_chip_selector(label: str, options: list, key: str):
         st.session_state[key] = val
         return val
 
-# 촬영 · 업로드 통합 입력 헬퍼 (중복 위젯 없이 깔끔하게 전환)
+# 촬영 · 업로드 통합 입력 헬퍼
 def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
     mode_key = f"{key_prefix}_input_mode"
     if mode_key not in st.session_state:
@@ -1331,7 +1322,7 @@ if selected_tab == TAB_PILL:
 # TAB 2: 처방전 촬영 (다중 약품 동시 추출 및 검색)
 # ------------------------------------------
 elif selected_tab == TAB_RX:
-    st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (업로드·판독 시 화면 이미지와 출력 텍스트 모두 개인정보 마스킹이 적용됩니다)")
+    st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (출력 텍스트 단계에서도 개인정보 자동 마스킹 필터가 작동합니다)")
 
     st.subheader("1. 처방전 촬영 · 업로드")
     rx_file = render_image_input(
@@ -1347,13 +1338,12 @@ elif selected_tab == TAB_RX:
         try:
             cur_rx_deg = st.session_state["rx_rotate_deg"]
             rx_orig, rx_proc = prepare_image(rx_file, cur_rx_deg)
-            rx_masked_disp = blur_rx_display_image(rx_orig)
         except Exception:
             st.error("이미지 파일(JPG/PNG)만 업로드해 주세요.")
             st.stop()
 
-        rx_cap = f"스캔된 처방전 (개인정보 마스킹 적용 · 회전: {cur_rx_deg}°)" if cur_rx_deg else "스캔된 처방전 (개인정보 마스킹 적용)"
-        st.image(rx_masked_disp, caption=rx_cap, use_container_width=True)
+        rx_cap = f"스캔된 처방전 (회전: {cur_rx_deg}°)" if cur_rx_deg else "스캔된 처방전"
+        st.image(rx_orig, caption=rx_cap, use_container_width=True)
 
         cur_rx_id = f"{rx_file.name}_{rx_file.size}_{cur_rx_deg}"
         if cur_rx_id != st.session_state["last_rx_file_id"]:
@@ -1432,7 +1422,7 @@ elif selected_tab == TAB_RX:
         st.subheader("🩺 AI 현장 브리핑 · 표준지침 활용")
         render_structured_briefing(st.session_state["rx_analysis"], prefix="rx")
 
-    # 추출된 다중 약품 식약처 DB 동시 조회
+    # 추출된 다중 약품 식약처 DB 동시 조회 (기본 접힘으로 스크롤 부담 최소화)
     st.divider()
     st.subheader("2. 🏛️ 식약처(MFDS) 다중 약품 조회")
     st.text_input(
@@ -1442,17 +1432,17 @@ elif selected_tab == TAB_RX:
     )
 
     if rx_drugs:
-        st.caption(f"🔎 총 **{len(rx_drugs)}개** 약품 동시 조회 결과: {', '.join(rx_drugs)}")
+        st.caption(f"🔎 총 **{len(rx_drugs)}개** 약품 조회 가능 (눌러서 펼치기): {', '.join(rx_drugs)}")
         for idx, drug_kw in enumerate(rx_drugs, start=1):
             items = rx_db_map.get(drug_kw, [])
             header_badge = f"✅ {len(items)}건 매칭" if items else "⚠️ 미매칭"
-            with st.expander(f"{idx}. {drug_kw} ({header_badge})", expanded=True):
+            with st.expander(f"{idx}. {drug_kw} ({header_badge})", expanded=False):
                 if items:
                     render_mfds_cards(items)
                 else:
                     st.caption(f"식약처 낱알 DB에서 '{drug_kw}' 일치 항목이 없습니다. 아래 약학정보원 버튼을 이용해 주세요.")
     else:
-        st.caption("처방전을 촬영하거나 약품명을 쉼표(,)로 구분해 입력하면 모든 약품의 식약처 정보가 동시에 표시됩니다.")
+        st.caption("처방전을 촬영하거나 약품명을 쉼표(,)로 구분해 입력하면 약품별 식약처 정보를 펼쳐 볼 수 있습니다.")
 
     # [별도 섹션] 약학정보원 (KPIC) 개별 원클릭 조회
     st.divider()
