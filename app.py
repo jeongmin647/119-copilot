@@ -12,7 +12,7 @@ from google import genai
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
 st.title("🚑 119 AI 구급 코파일럿")
-st.caption("식약처 낱알식별 내장 DB(0.01초 고속 조회) · 각인(앞/뒤) 및 다중 처방전 판독 시스템")
+st.caption("식약처 낱알식별 내장 DB(0.01초 고속 조회) · 식약처 표준 외형·각인 및 다중 처방전 판독 시스템")
 
 # 1. API 키 불러오기
 gemini_key = st.secrets.get("GEMINI_API_KEY", "")
@@ -22,20 +22,38 @@ if not gemini_key:
 
 client = genai.Client(api_key=gemini_key)
 
-# 옵션 상수 정의 (약학정보원 기준)
-COLOR_OPTIONS = ["하양", "빨강 계열", "초록 계열", "파랑 계열", "보라 계열", "회색", "검정", "투명"]
-SHAPE_OPTIONS = ["원형", "타원형", "장방형", "삼각형", "사각형", "마름모형", "오각형", "육각형", "팔각형", "기타"]
-FORM_OPTIONS = ["정제", "경질캡슐", "연질캡슐", "기타"]
-LINE_OPTIONS = ["없음", "(+)형", "(-)형", "기타"]
+# 옵션 상수 정의 (식약처 의약품안전나라 낱알검색 기준)
+COLOR_OPTIONS = [
+    "하양", "노랑", "주황", "분홍",
+    "빨강", "갈색", "연두", "초록",
+    "청록", "파랑", "남색", "자주",
+    "보라", "회색", "검정", "투명",
+]
+SHAPE_OPTIONS = [
+    "원형", "타원형", "반원형", "삼각형",
+    "사각형", "마름모", "장방형", "오각형",
+    "육각형", "팔각형", "기타",
+]
+FORM_OPTIONS = ["정제", "경질", "연질", "기타"]
+LINE_OPTIONS = ["없음", "+형", "-형", "기타"]
 
-COLOR_GROUP_MAP = {
+# 식약처 DB 성상(CHART) 표기 보조 매핑
+COLOR_SYNONYM_MAP = {
     "하양": ["하양", "백색"],
-    "빨강 계열": ["빨강", "노랑", "주황", "분홍", "갈색", "미황", "담황"],
-    "초록 계열": ["초록", "연두", "청록"],
-    "파랑 계열": ["파랑", "남색"],
-    "보라 계열": ["보라", "자주"],
+    "노랑": ["노랑", "미황", "담황"],
+    "주황": ["주황", "등색"],
+    "분홍": ["분홍", "담홍"],
+    "빨강": ["빨강", "적색"],
+    "갈색": ["갈색", "다갈"],
+    "연두": ["연두", "담녹"],
+    "초록": ["초록", "녹색"],
+    "청록": ["청록"],
+    "파랑": ["파랑", "청색"],
+    "남색": ["남색", "감청"],
+    "자주": ["자주", "자색"],
+    "보라": ["보라"],
     "회색": ["회색"],
-    "검정": ["검정"],
+    "검정": ["검정", "흑색"],
     "투명": ["투명"],
 }
 
@@ -58,7 +76,9 @@ def load_local_pill_db():
         it["_pf_norm"] = re.sub(r"[\s\-|]", "", pf).upper()
         it["_pb_norm"] = re.sub(r"[\s\-|]", "", pb).upper()
         it["_name_norm"] = re.sub(r"\s+", "", name).lower()
-        it["_color_all"] = f"{it.get('COLOR_CLASS1') or ''} {it.get('COLOR_CLASS2') or ''} {it.get('CHART') or ''}"
+        it["_c1"] = str(it.get("COLOR_CLASS1") or "")
+        it["_c2"] = str(it.get("COLOR_CLASS2") or "")
+        it["_color_all"] = f"{it['_c1']} {it['_c2']} {it.get('CHART') or ''}"
         it["_form_all"] = f"{it.get('FORM_CODE_NAME') or ''} {it.get('CHART') or ''}"
         it["_line_all"] = f"{it.get('LINE_FRONT') or ''} {it.get('LINE_BACK') or ''}"
         indexed.append(it)
@@ -96,8 +116,8 @@ def single_chip_selector(label: str, options: list, key: str):
         return st.pills(label, options, selection_mode="single", key=key)
     else:
         idx = options.index(st.session_state[key]) + 1 if st.session_state.get(key) in options else 0
-        choice = st.radio(label, ["선택안함"] + options, index=idx, horizontal=True)
-        val = None if choice == "선택안함" else choice
+        choice = st.radio(label, ["전체(미선택)"] + options, index=idx, horizontal=True)
+        val = None if choice == "전체(미선택)" else choice
         st.session_state[key] = val
         return val
 
@@ -128,13 +148,13 @@ def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
             cleaned.append("")
             continue
 
-        if val in ["분할선", "분할선있음", "분할선 있음", "일자분할선", "일자", "-"]:
+        if val in ["분할선", "분할선있음", "분할선 있음", "일자분할선", "일자", "-", "-형", "(-)형"]:
             if not inferred_line:
-                inferred_line = "분할선있음" if "분할선" in val else "(-)형"
+                inferred_line = "분할선있음" if "분할선" in val else "-형"
             cleaned.append("")
-        elif val in ["십자분할선", "십자", "+"]:
+        elif val in ["십자분할선", "십자", "+", "+형", "(+)형"]:
             if not inferred_line:
-                inferred_line = "(+)형"
+                inferred_line = "+형"
             cleaned.append("")
         elif val in ["없음", "무", "민무늬", "각인없음"]:
             if not inferred_line:
@@ -145,7 +165,7 @@ def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
 
     return cleaned[0], cleaned[1], inferred_line
 
-# 이미지 전처리 (시계방향 기준: 우90=+90, 좌90=-90(270), 180=+180)
+# 이미지 전처리
 def prepare_image(img_file, rotate_deg: int = 0):
     image = ImageOps.exif_transpose(Image.open(img_file)).convert("RGB")
     deg = rotate_deg % 360
@@ -187,12 +207,12 @@ def render_kpic_drug_button(query_text: str):
         f"""
         <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0;">
           <input type="hidden" name="search_word" value="{safe_q}" />
-          <button type="submit" style="width: 100%; padding: 12px 16px; background-color: #0066CC; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 700; cursor: pointer;">
+          <button type="submit" style="width: 100%; padding: 11px 16px; background-color: #F0F2F6; color: #1F2937; border: 1px solid #D1D5DB; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer;">
             {btn_label}
           </button>
         </form>
         """,
-        height=54,
+        height=52,
     )
 
 # 약학정보원 다중 약품 원클릭 버튼 그리드 렌더러
@@ -251,56 +271,68 @@ def render_mfds_cards(items: list):
                 st.caption(f"약효분류: {class_name}")
 
                 line_info = f"앞({item.get('LINE_FRONT') or '없음'}) / 뒤({item.get('LINE_BACK') or '없음'})"
+                c_disp = item.get("COLOR_CLASS1") or "-"
+                if item.get("COLOR_CLASS2"):
+                    c_disp = f"{c_disp}·{item.get('COLOR_CLASS2')}"
                 st.markdown(
                     f"- **각인:** 앞 `[{item.get('PRINT_FRONT') or '-'}]` / 뒤 `[{item.get('PRINT_BACK') or '-'}]`\n"
-                    f"- **외형:** {item.get('DRUG_SHAPE') or '-'} · {item.get('COLOR_CLASS1') or '-'} · 분할선 {line_info}"
+                    f"- **외형:** {item.get('DRUG_SHAPE') or '-'} · {c_disp} · 분할선 {line_info}"
                 )
 
-# 외형 보너스 점수 계산
-def calc_visual_hits(item: dict, color_grp, shape, form, line) -> list:
+# 식약처 기준 외형 일치 항목 계산
+def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val) -> list:
     hits = []
-    if color_grp:
-        allowed_colors = COLOR_GROUP_MAP.get(color_grp, [color_grp])
-        if any(c in item["_color_all"] for c in allowed_colors):
-            hits.append(color_grp)
+    if color_val:
+        synonyms = COLOR_SYNONYM_MAP.get(color_val, [color_val])
+        if any(s in item["_c1"] or s in item["_c2"] or s in item["_color_all"] for s in synonyms):
+            hits.append(color_val)
 
-    if shape:
+    if shape_val:
         item_shape = str(item.get("DRUG_SHAPE") or "")
-        if shape == item_shape or (shape in ["타원형", "장방형"] and item_shape in ["타원형", "장방형"]):
-            hits.append(item_shape or shape)
+        if shape_val == "마름모" and item_shape in ["마름모", "마름모형"]:
+            hits.append("마름모")
+        elif shape_val == item_shape:
+            hits.append(shape_val)
 
-    if form:
+    if form_val:
         form_text = item["_form_all"]
-        if form == "정제" and ("캡슐" not in form_text):
+        if form_val == "정제" and ("정" in form_text and "캡슐" not in form_text):
             hits.append("정제")
-        elif form == "경질캡슐" and ("경질" in form_text or "캡슐" in form_text):
-            hits.append("경질캡슐")
-        elif form == "연질캡슐" and ("연질" in form_text or "캡슐" in form_text):
-            hits.append("연질캡슐")
+        elif form_val == "경질" and ("경질" in form_text):
+            hits.append("경질")
+        elif form_val == "연질" and ("연질" in form_text):
+            hits.append("연질")
+        elif form_val == "기타" and not any(k in form_text for k in ["정", "경질", "연질"]):
+            hits.append("기타")
 
-    if line:
+    if line_val:
         lines_combined = item["_line_all"]
-        if line == "없음" and ("+" not in lines_combined and "-" not in lines_combined):
+        if line_val == "없음" and ("+" not in lines_combined and "-" not in lines_combined):
             hits.append("분할선없음")
-        elif line == "분할선있음" and ("+" in lines_combined or "-" in lines_combined):
+        elif line_val == "분할선있음" and ("+" in lines_combined or "-" in lines_combined):
             hits.append("분할선")
-        elif line == "(+)형" and ("+" in lines_combined):
-            hits.append("(+)형")
-        elif line == "(-)형" and ("-" in lines_combined):
-            hits.append("(-)형")
+        elif line_val == "+형" and ("+" in lines_combined):
+            hits.append("+형")
+        elif line_val == "-형" and ("-" in lines_combined):
+            hits.append("-형")
+        elif line_val == "기타" and lines_combined.strip() and "+" not in lines_combined and "-" not in lines_combined:
+            hits.append("기타")
 
     return hits
 
-# [기능 A] 내장 식약처 DB에서 각인(앞/뒤) + 외형 고속 검색
-def search_local_pill_db(front_txt: str, back_txt: str, color_grp, shape, form, line):
+# [기능 A] 내장 식약처 DB에서 각인(앞/뒤) + 식약처 외형 고속 검색
+def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, form_val, line_val):
     if not PILL_DB:
-        return []
+        return [], False
 
     f_norm = re.sub(r"[\s\-|]", "", front_txt).upper() if front_txt else ""
     b_norm = re.sub(r"[\s\-|]", "", back_txt).upper() if back_txt else ""
     targets = [t for t in [f_norm, b_norm] if t]
+    selected_vis_count = sum(1 for x in [color_val, shape_val, form_val, line_val] if x)
 
-    scored = []
+    strict_matches = []
+    fallback_matches = []
+
     for item in PILL_DB:
         pf = item["_pf_norm"]
         pb = item["_pb_norm"]
@@ -319,21 +351,30 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_grp, shape, form, 
             else:
                 rank = 2
 
-            hits = calc_visual_hits(item, color_grp, shape, form, line)
+            hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, line_val)
             item_copy = dict(item)
             if hits:
-                item_copy["_matched_note"] = f"선택 조건 일치 ({', '.join(hits)})"
-            scored.append(((rank, -len(hits), len(item.get("ITEM_NAME", ""))), item_copy))
-        else:
-            hits = calc_visual_hits(item, color_grp, shape, form, line)
-            selected_count = sum(1 for x in [color_grp, shape, form, line] if x)
-            if selected_count > 0 and len(hits) == selected_count:
-                item_copy = dict(item)
-                item_copy["_matched_note"] = f"선택 조건 일치 ({', '.join(hits)})"
-                scored.append(((0, -len(hits), len(item.get("ITEM_NAME", ""))), item_copy))
+                item_copy["_matched_note"] = f"식약처 조건 일치 ({', '.join(hits)})"
 
-    scored.sort(key=lambda x: x[0])
-    return [x[1] for x in scored[:20]]
+            sort_key = (rank, -len(hits), len(item.get("ITEM_NAME", "")))
+            if selected_vis_count > 0 and len(hits) == selected_vis_count:
+                strict_matches.append((sort_key, item_copy))
+            fallback_matches.append((sort_key, item_copy))
+        else:
+            if selected_vis_count == 0:
+                continue
+            hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, line_val)
+            if len(hits) == selected_vis_count:
+                item_copy = dict(item)
+                item_copy["_matched_note"] = f"식약처 조건 일치 ({', '.join(hits)})"
+                strict_matches.append(((0, -len(hits), len(item.get("ITEM_NAME", ""))), item_copy))
+
+    if strict_matches:
+        strict_matches.sort(key=lambda x: x[0])
+        return [x[1] for x in strict_matches[:20]], True
+
+    fallback_matches.sort(key=lambda x: x[0])
+    return [x[1] for x in fallback_matches[:20]], False
 
 # [기능 B] 내장 식약처 DB에서 약품명 검색
 def search_local_drug_by_name(drug_query: str):
@@ -413,11 +454,11 @@ with tab_pill:
             if cur_pill_id != st.session_state["last_pill_file_id"]:
                 pill_prompt = """
                 당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
-                첨부된 알약 사진을 보고 아래 항목을 판독해 형식대로 정확히 출력하세요.
+                첨부된 알약 사진을 보고 대한민국 식약처(MFDS) 낱알식별 기준에 맞춰 판독해 출력하세요.
                 보이지 않는 각인은 추측하지 말고 반드시 '없음'으로 적으세요.
 
                 [추정약품명]
-                (각인과 외형으로 추정되는 대표 한국 의약품 핵심명 1개만 적기. 확실치 않으면 '없음')
+                (각인과 외형으로 추정되는 대표 한국 의약품 핵심명 1개만 적기. 예: 타이레놀, 아스피린, 노바스크. 확실치 않으면 '없음')
 
                 [앞면각인]
                 (알약 표면에 새겨진 영어/숫자 각인만 띄어쓰기 없이 대문자로 적기. 없으면 '없음')
@@ -426,22 +467,22 @@ with tab_pill:
                 (반대편 각인이 함께 보이면 대문자로 적고, 한 면만 보이거나 각인 문자가 없으면 '없음')
 
                 [색상]
-                (다음 중 가장 가까운 1개만 정확히 선택: 하양, 빨강 계열, 초록 계열, 파랑 계열, 보라 계열, 회색, 검정, 투명)
+                (식약처 16색 중 가장 가까운 1개만 정확히 선택: 하양, 노랑, 주황, 분홍, 빨강, 갈색, 연두, 초록, 청록, 파랑, 남색, 자주, 보라, 회색, 검정, 투명)
 
                 [모양]
-                (다음 중 가장 가까운 1개만 정확히 선택: 원형, 타원형, 장방형, 삼각형, 사각형, 마름모형, 오각형, 육각형, 팔각형, 기타)
+                (식약처 모양 중 가장 가까운 1개만 정확히 선택: 원형, 타원형, 반원형, 삼각형, 사각형, 마름모, 장방형, 오각형, 육각형, 팔각형, 기타)
 
                 [제형]
-                (다음 중 가장 가까운 1개만 정확히 선택: 정제, 경질캡슐, 연질캡슐, 기타)
+                (식약처 제형 중 가장 가까운 1개만 정확히 선택: 정제, 경질, 연질, 기타)
 
                 [분할선]
-                (다음 중 가장 가까운 1개만 정확히 선택: 없음, (+)형, (-)형, 기타)
+                (식약처 분할선 중 가장 가까운 1개만 정확히 선택: 없음, +형, -형, 기타)
 
                 [현장브리핑]
                 - 판독된 외형·각인 특징 및 추정 약품·구급현장 주의사항 요약
                 """
                 try:
-                    with st.spinner("⚡ 알약 각인 · 외형 AI 자동 판독 중..."):
+                    with st.spinner("⚡ 알약 각인 · 식약처 외형 AI 자동 판독 중..."):
                         p_res = client.models.generate_content(
                             model="gemini-3.5-flash-lite",
                             contents=[pill_prompt, p_proc],
@@ -503,22 +544,22 @@ with tab_pill:
             if cur_pouch_id != st.session_state["last_pouch_file_id"]:
                 pouch_prompt = """
                 당신은 119 구급대원을 보조하는 의약품 외형 분리 AI입니다.
-                사진 속 약포지(또는 한 화면)에 있는 각각의 알약들을 하나씩 분리해 외형과 식별문자를 JSON 배열로만 출력하세요.
+                사진 속 약포지(또는 한 화면)에 있는 각각의 알약들을 하나씩 분리해 식약처(MFDS) 낱알검색 기준으로 JSON 배열로만 출력하세요.
                 무리하게 약품명을 추측하지 말고, 사진에서 실제로 관찰되는 특징만 정확히 적으세요.
 
                 각 객체 형식:
                 {
                   "front": "표면에 보이는 영어/숫자 각인 (대문자, 없으면 빈 문자열 '')",
                   "back": "반대편 각인이 보이면 기재 (없으면 '')",
-                  "color": "다음 중 1개만: 하양, 빨강 계열, 초록 계열, 파랑 계열, 보라 계열, 회색, 검정, 투명",
-                  "shape": "다음 중 1개만: 원형, 타원형, 장방형, 삼각형, 사각형, 마름모형, 오각형, 육각형, 팔각형, 기타",
-                  "form": "다음 중 1개만: 정제, 경질캡슐, 연질캡슐, 기타",
-                  "line": "다음 중 1개만: 없음, (+)형, (-)형, 기타",
+                  "color": "식약처 16색 중 1개만: 하양, 노랑, 주황, 분홍, 빨강, 갈색, 연두, 초록, 청록, 파랑, 남색, 자주, 보라, 회색, 검정, 투명",
+                  "shape": "식약처 모양 중 1개만: 원형, 타원형, 반원형, 삼각형, 사각형, 마름모, 장방형, 오각형, 육각형, 팔각형, 기타",
+                  "form": "식약처 제형 중 1개만: 정제, 경질, 연질, 기타",
+                  "line": "식약처 분할선 중 1개만: 없음, +형, -형, 기타",
                   "note": "각인 유무 또는 뒤집힘 여부 등 1줄 현장 메모"
                 }
                 """
                 try:
-                    with st.spinner("⚡ 약포지 내 알약 개별 분리 및 외형 분석 중..."):
+                    with st.spinner("⚡ 약포지 내 알약 개별 분리 및 식약처 외형 분석 중..."):
                         po_res = client.models.generate_content(
                             model="gemini-3.5-flash-lite",
                             contents=[pouch_prompt, po_proc],
@@ -591,38 +632,40 @@ with tab_pill:
                             st.session_state["auto_fill_kpic_from_mfds"] = True
                             st.rerun()
 
-    # 2번 섹션: 식별 표시 (앞 · 뒤) 및 약학정보원 외형 체크
+    # 2번 섹션: 식별 표시 (앞 · 뒤) 및 식약처 낱알검색 외형 선택
     st.divider()
-    st.subheader("2. 식별 표시 (앞 · 뒤) 및 약학정보원 외형 선택")
-    st.caption("※ 정확한 판별을 위해서는 낱개로 식별문자(앞·뒤)를 직접 입력하는 것을 권장합니다. (예: '2K'만 입력해도 2K 포함 전 품목 즉시 조회)")
+    st.subheader("2. 식별 표시 (앞 · 뒤) 및 식약처 외형 선택")
+    st.caption("※ 식약처 의약품안전나라 낱알검색 표준(모양 11종 · 색상 16종 · 제형 · 분할선)과 내장 DB가 1:1로 연동됩니다.")
 
     col_f, col_b = st.columns(2)
     with col_f:
         front_raw = st.text_input(
             "앞면 식별문자 (앞)",
             key="pill_front",
-            placeholder="예: 2K, ZX, TYNL",
+            placeholder="예: TYNL, 75, AML 5",
         )
     with col_b:
         back_raw = st.text_input(
             "뒷면 식별문자 (뒤)",
             key="pill_back",
-            placeholder="각인 없으면 비우고 아래 분할선 선택",
+            placeholder="예: 500, 1171 (없으면 비움)",
         )
 
-    sel_color = single_chip_selector("색상 (약학정보원 기준)", COLOR_OPTIONS, "pill_color")
-    sel_shape = single_chip_selector("모양 (약학정보원 기준)", SHAPE_OPTIONS, "pill_shape")
+    sel_shape = single_chip_selector("모양선택 (식약처 기준)", SHAPE_OPTIONS, "pill_shape")
+    sel_color = single_chip_selector("색상선택 (식약처 16색 기준)", COLOR_OPTIONS, "pill_color")
 
     col_fm, col_ln = st.columns(2)
     with col_fm:
-        sel_form = single_chip_selector("제형 (약학정보원 기준)", FORM_OPTIONS, "pill_form")
+        sel_form = single_chip_selector("제형선택 (식약처 기준)", FORM_OPTIONS, "pill_form")
     with col_ln:
-        sel_line = single_chip_selector("분할선 (약학정보원 기준)", LINE_OPTIONS, "pill_line")
+        sel_line = single_chip_selector("분할선 (식약처 기준)", LINE_OPTIONS, "pill_line")
 
     front_clean, back_clean, effective_line = normalize_imprint_inputs(front_raw, back_raw, sel_line)
 
     has_any_input = any([front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line])
-    pill_items = search_local_pill_db(front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line) if has_any_input else []
+    pill_items, is_strict_match = search_local_pill_db(
+        front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line
+    ) if has_any_input else ([], False)
 
     if st.session_state["auto_fill_kpic_from_mfds"]:
         st.session_state["auto_fill_kpic_from_mfds"] = False
@@ -658,10 +701,10 @@ with tab_pill:
                 cond_list.append(f"앞면각인:{front_clean}")
             if back_clean:
                 cond_list.append(f"뒷면각인:{back_clean}")
-            if sel_color:
-                cond_list.append(f"색상:{sel_color}")
             if sel_shape:
                 cond_list.append(f"모양:{sel_shape}")
+            if sel_color:
+                cond_list.append(f"색상:{sel_color}")
             if sel_form:
                 cond_list.append(f"제형:{sel_form}")
             if effective_line:
@@ -670,13 +713,13 @@ with tab_pill:
             db_context_lines = []
             for it in pill_items[:10]:
                 db_context_lines.append(
-                    f"- {it.get('ITEM_NAME')} | 각인: 앞[{it.get('PRINT_FRONT') or '-'}] 뒤[{it.get('PRINT_BACK') or '-'}] | 분류: {it.get('CLASS_NAME') or '-'}"
+                    f"- {it.get('ITEM_NAME')} | 각인: 앞[{it.get('PRINT_FRONT') or '-'}] 뒤[{it.get('PRINT_BACK') or '-'}] | 외형: {it.get('DRUG_SHAPE')}/{it.get('COLOR_CLASS1')} | 분류: {it.get('CLASS_NAME') or '-'}"
                 )
             db_context_str = "\n".join(db_context_lines) if db_context_lines else "DB 직접 매칭 결과 없음"
 
             criteria_prompt = f"""
             당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
-            구급대원이 입력한 낱알 조건과 식약처 DB 조회 후보를 바탕으로 유력 약품과 현장 주의사항을 요약하세요.
+            구급대원이 입력한 식약처 낱알 조건과 식약처 DB 조회 후보를 바탕으로 유력 약품과 현장 주의사항을 요약하세요.
 
             [입력된 낱알 조건]
             {', '.join(cond_list)}
@@ -686,7 +729,7 @@ with tab_pill:
 
             아래 양식대로 간결하게 작성하세요 (DB 조회 후보가 있으면 반드시 그 목록을 최우선 근거로 설명할 것):
             [후보약품명]
-            (가장 유력한 한국 의약품 핵심명 1개만 적기. 예: 건스모틴, 산도스졸피뎀. 특정 불가하면 '없음')
+            (가장 유력한 한국 의약품 핵심명 1개만 적기. 예: 타이레놀, 아스피린, 노바스크. 특정 불가하면 '없음')
 
             [유력 후보 약품 및 주의사항]
             - 해당 각인·외형에 해당하는 국내 유통 의약품명, 성분·약효군, 119 구급현장 주의사항 요약
@@ -713,60 +756,67 @@ with tab_pill:
             except Exception as e:
                 st.error(f"후보 약품 판별 오류: {e}")
         else:
-            st.warning("앞·뒤 각인이나 색상·모양·제형·분할선 중 하나 이상을 먼저 입력/선택해 주세요.")
+            st.warning("앞·뒤 각인이나 모양·색상·제형·분할선 중 하나 이상을 먼저 입력/선택해 주세요.")
 
     if st.session_state["pill_analysis"]:
         st.info(st.session_state["pill_analysis"])
 
     # [별도 섹션 1] 식약처 (MFDS) 낱알식별 DB 결과
     st.divider()
-    st.subheader(f"3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과")
+    st.subheader(f"3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과 (총 {len(PILL_DB):,}건 내장)")
 
     if has_any_input:
-        if front_clean or back_clean:
-            imprint_label = f"앞[{front_clean or '-'}] / 뒤[{back_clean or '-'}]"
-            st.caption(f"🔎 식약처 각인 기준 조회: {imprint_label}")
-        else:
-            st.caption("🔎 각인 미입력 상태 — 선택한 외형 조건 일치 항목 조회")
+        active_conds = []
+        if front_clean:
+            active_conds.append(f"앞[{front_clean}]")
+        if back_clean:
+            active_conds.append(f"뒤[{back_clean}]")
+        if sel_shape:
+            active_conds.append(f"모양:{sel_shape}")
+        if sel_color:
+            active_conds.append(f"색상:{sel_color}")
+        if sel_form:
+            active_conds.append(f"제형:{sel_form}")
+        if effective_line:
+            active_conds.append(f"분할선:{effective_line}")
+        st.caption("🔎 적용된 식약처 검색 조건: " + " · ".join(active_conds))
 
         if pill_items:
-            st.success(f"식약처 등록 의약품 {len(pill_items)}건 매칭됨")
+            if is_strict_match:
+                st.success(f"선택한 식약처 조건과 정확히 일치하는 의약품 {len(pill_items)}건 매칭됨")
+            else:
+                st.info(f"각인 일치 의약품 {len(pill_items)}건 조회됨 (외형 표기 일부 상이 품목 포함)")
             render_mfds_cards(pill_items)
         else:
             st.warning("식약처 DB에서 일치하는 항목을 찾지 못했습니다.")
     else:
-        st.caption("2번에서 각인(앞·뒤)을 입력하면 식약처 등록 약품 사진과 정보가 즉시 표시됩니다.")
+        st.caption("2번에서 각인(앞·뒤) 또는 식약처 외형 버튼을 선택하면 식약처 등록 약품 사진과 정보가 즉시 표시됩니다.")
 
-    # [별도 섹션 2] 약학정보원 (KPIC) 별도 조회
+    # [별도 섹션 2] 식약처 원문 낱알검색 & 약학정보원 보조 조회
     st.divider()
-    st.subheader("4. 💊 약학정보원 (KPIC) 별도 조회")
+    st.subheader("4. 🔗 식약처 낱알검색 원문 · 약학정보원 보조 조회")
 
-    kpic_checklist = []
+    mfds_checklist = []
     if front_clean:
-        kpic_checklist.append(f"앞: **{front_clean}**")
+        mfds_checklist.append(f"앞: **{front_clean}**")
     if back_clean:
-        kpic_checklist.append(f"뒤: **{back_clean}**")
-    if sel_color:
-        kpic_checklist.append(f"색상: **{sel_color}**")
+        mfds_checklist.append(f"뒤: **{back_clean}**")
     if sel_shape:
-        kpic_checklist.append(f"모양: **{sel_shape}**")
+        mfds_checklist.append(f"모양: **{sel_shape}**")
+    if sel_color:
+        mfds_checklist.append(f"색상: **{sel_color}**")
     if sel_form:
-        kpic_checklist.append(f"제형: **{sel_form}**")
+        mfds_checklist.append(f"제형: **{sel_form}**")
     if sel_line:
-        kpic_checklist.append(f"분할선: **{sel_line}**")
+        mfds_checklist.append(f"분할선: **{sel_line}**")
 
-    if kpic_checklist:
-        st.info("📋 약학정보원 낱알검색 대조용 체크 요약: " + " ｜ ".join(kpic_checklist))
+    if mfds_checklist:
+        st.info("📋 식약처 낱알검색 대조용 체크 요약: " + " ｜ ".join(mfds_checklist))
 
-    components.html(
-        """
-        <a href="https://www.health.kr/searchIdentity/search.asp" target="_blank" style="text-decoration: none;">
-          <button type="button" style="width: 100%; padding: 12px 16px; background-color: #0066CC; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 700; cursor: pointer;">
-            🔍 약학정보원 낱알식별 검색창 바로 열기 (위 체크 조건 입력용)
-          </button>
-        </a>
-        """,
-        height=54,
+    st.link_button(
+        "🏛️ 식약처 의약품안전나라 낱알검색 페이지 바로 열기 (도안·장축/단축 상세검색용)",
+        "https://nedrug.mfds.go.kr/searchDrug",
+        use_container_width=True,
     )
 
     if front_clean or back_clean:
@@ -779,9 +829,9 @@ with tab_pill:
             st.code(back_clean if back_clean else "-", language="text")
 
     pill_kw = st.text_input(
-        "후보 약품명으로 약학정보원 통합검색 열기",
+        "후보 약품명으로 약학정보원(KPIC) 상세정보 열기",
         key="pill_drug_name",
-        placeholder="예: 건스모틴, 산도스졸피뎀, 타이레놀",
+        placeholder="예: 타이레놀, 아스피린, 노바스크",
     ).strip()
 
     if pill_kw:
@@ -824,7 +874,7 @@ with tab_rx:
             불확실한 글자는 추측하지 말고 '없음'으로 적으세요.
 
             [추출약품목록]
-            (처방전/약봉투에 적힌 모든 약품의 핵심 검색어만 쉼표(,)로 구분해 한 줄로 나열. 뒤에 붙는 '프로텍트정', '장용정', '정', '캡슐', '100mg', '4mg', '200mg' 등은 반드시 제거할 것. 예: 이든세파클러, 메디카레바시드, 맥스펜, 코슈, 무코다인, 메프솔)
+            (처방전/약봉투에 적힌 모든 약품의 핵심 검색어만 쉼표(,)로 구분해 한 줄로 나열. 뒤에 붙는 '프로텍트정', '장용정', '정', '캡슐', '100mg', '4mg', '200mg' 등은 반드시 제거할 것. 예: 아스피린, 플라빅스, 노바스크, 리피토, 글루코파지)
 
             [처방 약물 전체 목록 및 추정 기저질환]
             - 식별된 모든 약품명(용량·효능 포함)과 추정 기저질환(질병분류기호 포함) 요약
@@ -877,7 +927,7 @@ with tab_rx:
     rx_raw_input = st.text_input(
         "인식된 약품 목록 (쉼표 ',' 로 구분하여 여러 약 동시 검색 / 직접 수정 가능)",
         key="rx_drug_list",
-        placeholder="예: 이든세파클러, 메디카레바시드, 맥스펜, 코슈, 무코다인, 메프솔",
+        placeholder="예: 아스피린, 플라빅스, 노바스크, 리피토, 글루코파지",
     ).strip()
 
     rx_drugs = []
