@@ -256,11 +256,11 @@ def mask_sensitive_info(text: str) -> str:
     )
     return masked
 
-# 처방전 표시 이미지 개인정보 영역 블러 마스킹 헬퍼 (상단~중단 개인정보 구간만 정밀 블러)
+# 처방전 표시 이미지 개인정보 영역 블러 마스킹 헬퍼 (성명·주민번호·연락처 촘촘 마스킹)
 def blur_rx_display_image(img: Image.Image) -> Image.Image:
     w, h = img.size
-    mask_box = (int(w * 0.05), int(h * 0.16), int(w * 0.95), int(h * 0.56))
-    blurred_full = img.filter(ImageFilter.GaussianBlur(radius=14))
+    mask_box = (int(w * 0.04), int(h * 0.08), int(w * 0.96), int(h * 0.56))
+    blurred_full = img.filter(ImageFilter.GaussianBlur(radius=22))
     out = img.copy()
     out.paste(blurred_full.crop(mask_box), mask_box)
     return out
