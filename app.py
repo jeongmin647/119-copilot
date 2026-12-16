@@ -1098,7 +1098,7 @@ with tab_pill:
 
     # [시연용 샘플 블록 - 낱알 식별용]
     st.divider()
-    with st.expander("🧪 발표·시연용 샘플 케이스 불러오기 (낱알 식별)"):
+    with st.expander("🧪 시연용 샘플 케이스 불러오기 (낱알 식별)"):
         sc1, sc2 = st.columns(2)
         with sc1:
             st.button("시연① 타이레놀8시간 (TYNL / 500)", on_click=apply_sample_tylenol, use_container_width=True)
@@ -1251,5 +1251,5 @@ with tab_rx:
 
     # [시연용 샘플 블록 - 다중 처방전용]
     st.divider()
-    with st.expander("🧪 발표·시연용 샘플 케이스 불러오기 (다중 처방전)"):
+    with st.expander("🧪 시연용 샘플 케이스 불러오기 (다중 처방전)"):
         st.button("시연③ 심혈관·항혈소판·당뇨 다중 처방 환자 불러오기", on_click=apply_sample_rx, use_container_width=True)
