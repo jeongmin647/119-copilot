@@ -1,3 +1,4 @@
+import io
 import os
 import time
 import gzip
@@ -7,7 +8,7 @@ import html
 import urllib.parse
 import streamlit as st
 import streamlit.components.v1 as components
-from PIL import Image, ImageOps, ImageEnhance
+from PIL import Image, ImageOps, ImageEnhance, ImageFilter
 from google import genai
 
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
@@ -256,6 +257,16 @@ def mask_sensitive_info(text: str) -> str:
     )
     return masked
 
+# 처방전 표시 이미지 개인정보 영역 블러 마스킹 헬퍼
+def blur_rx_display_image(img: Image.Image) -> Image.Image:
+    w, h = img.size
+    # 상단~중단 개인정보 기재 영역(성명·주민번호·연락처 위치)을 강하게 블러 처리
+    top_box = (0, 0, w, int(h * 0.62))
+    blurred_full = img.filter(ImageFilter.GaussianBlur(radius=18))
+    out = img.copy()
+    out.paste(blurred_full.crop(top_box), top_box)
+    return out
+
 # 내장 식약처 낱알 DB 로드 및 고속 검색용 인덱스 생성
 @st.cache_resource(show_spinner=False)
 def load_local_pill_db():
@@ -463,7 +474,7 @@ def single_chip_selector(label: str, options: list, key: str):
         st.session_state[key] = val
         return val
 
-# 촬영 · 업로드 통합 입력 헬퍼
+# 촬영 · 업로드 통합 입력 헬퍼 (후면 카메라 우선 지원)
 def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
     mode_key = f"{key_prefix}_input_mode"
     if mode_key not in st.session_state:
@@ -487,6 +498,14 @@ def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
         )
 
     if mode == "📸 앱 내 카메라 바로 켜기":
+        # 모바일 브라우저에서 후면 카메라(environment)를 직접 열도록 안내 및 파일 선택 연동
+        st.caption("📷 모바일에서 전면(셀피) 카메라가 고정될 때는 아래 **[후면 카메라 촬영]** 버튼 또는 파일 업로드를 이용하세요.")
+        uploaded = st.file_uploader(
+            f"📷 후면 카메라 촬영 ({cam_label})",
+            key=f"{key_prefix}_rear_up",
+        )
+        if uploaded is not None:
+            return uploaded
         return st.camera_input(cam_label, key=f"{key_prefix}_cam")
     return st.file_uploader(upload_label, key=f"{key_prefix}_up")
 
@@ -1331,7 +1350,7 @@ if selected_tab == TAB_PILL:
 # TAB 2: 처방전 촬영 (다중 약품 동시 추출 및 검색)
 # ------------------------------------------
 elif selected_tab == TAB_RX:
-    st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (실수로 찍혀도 시스템 필터가 출력 단계에서 자동 마스킹 처리합니다)")
+    st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (업로드·판독 시 화면 이미지와 출력 텍스트 모두 개인정보 마스킹이 적용됩니다)")
 
     st.subheader("1. 처방전 촬영 · 업로드")
     rx_file = render_image_input(
@@ -1347,12 +1366,13 @@ elif selected_tab == TAB_RX:
         try:
             cur_rx_deg = st.session_state["rx_rotate_deg"]
             rx_orig, rx_proc = prepare_image(rx_file, cur_rx_deg)
+            rx_masked_disp = blur_rx_display_image(rx_orig)
         except Exception:
             st.error("이미지 파일(JPG/PNG)만 업로드해 주세요.")
             st.stop()
 
-        rx_cap = f"스캔된 처방전 (회전: {cur_rx_deg}°)" if cur_rx_deg else "스캔된 처방전"
-        st.image(rx_orig, caption=rx_cap, use_container_width=True)
+        rx_cap = f"스캔된 처방전 (개인정보 마스킹 적용 · 회전: {cur_rx_deg}°)" if cur_rx_deg else "스캔된 처방전 (개인정보 마스킹 적용)"
+        st.image(rx_masked_disp, caption=rx_cap, use_container_width=True)
 
         cur_rx_id = f"{rx_file.name}_{rx_file.size}_{cur_rx_deg}"
         if cur_rx_id != st.session_state["last_rx_file_id"]:
