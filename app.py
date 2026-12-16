@@ -162,12 +162,9 @@ def to_similar_imprint(text: str) -> str:
 def mask_sensitive_info(text: str) -> str:
     if not text:
         return ""
-    # 주민등록번호 (하이픈 유무 모두 차단)
     masked = re.sub(r"\b\d{6}\s*[-–—]\s*[1-4]\d{6}\b", "******-*******", text)
     masked = re.sub(r"\b\d{6}[1-4]\d{6}\b", "*************", masked)
-    # 휴대전화 및 일반전화 번호 차단
     masked = re.sub(r"\b01[016789][-\s]?\d{3,4}[-\s]?\d{4}\b", "010-****-****", masked)
-    # 라벨링된 환자 성명 차단
     masked = re.sub(
         r"(환자\s*성명|환자\s*이름|수진자\s*성명|수진자명|환자명|성명)\s*[:：]\s*[가-힣]{2,5}",
         r"\1: [개인정보 보호됨]",
@@ -214,7 +211,6 @@ for key, default in [
     ("pouch_rotate_deg", 0),
     ("pouch_pills", []),
     ("pill_analysis", ""),
-    ("pill_copy_line", ""),
     ("pill_drug_name", ""),
     ("pill_front", ""),
     ("pill_back", ""),
@@ -226,7 +222,6 @@ for key, default in [
     ("last_rx_file_id", ""),
     ("rx_rotate_deg", 0),
     ("rx_analysis", ""),
-    ("rx_copy_line", ""),
     ("rx_drug_list", ""),
 ]:
     if key not in st.session_state:
@@ -548,7 +543,7 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
                 else:
                     rank = 2
             else:
-                rank = 3  # 유사문자 보정 매칭
+                rank = 3
 
             hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, line_val)
             item_copy = dict(item)
@@ -603,6 +598,73 @@ def search_local_drug_by_name(drug_query: str):
 
     matched.sort(key=lambda x: x[0])
     return [x[1] for x in matched[:4]]
+
+# 콜백 함수들 (위젯 렌더링 이후 세션 상태 변경 에러 방지용)
+def apply_pouch_pill(p_obj: dict):
+    st.session_state["pill_front"] = p_obj["front"]
+    st.session_state["pill_back"] = p_obj["back"]
+    st.session_state["pill_color"] = p_obj["color"]
+    st.session_state["pill_shape"] = p_obj["shape"]
+    st.session_state["pill_form"] = p_obj["form"]
+    st.session_state["pill_line"] = p_obj["line"]
+    st.session_state["pill_drug_name"] = ""
+    st.session_state["auto_fill_kpic_from_mfds"] = True
+
+def reset_pill_form():
+    st.session_state["last_pill_file_id"] = ""
+    st.session_state["pill_rotate_deg"] = 0
+    st.session_state["last_pouch_file_id"] = ""
+    st.session_state["pouch_rotate_deg"] = 0
+    st.session_state["pouch_pills"] = []
+    st.session_state["pill_analysis"] = ""
+    st.session_state["pill_drug_name"] = ""
+    st.session_state["pill_front"] = ""
+    st.session_state["pill_back"] = ""
+    st.session_state["pill_color"] = None
+    st.session_state["pill_shape"] = None
+    st.session_state["pill_form"] = None
+    st.session_state["pill_line"] = None
+
+def apply_sample_tylenol():
+    st.session_state["pill_front"] = "TYNL"
+    st.session_state["pill_back"] = "500"
+    st.session_state["pill_shape"] = "장방형"
+    st.session_state["pill_color"] = "하양"
+    st.session_state["pill_form"] = "정제"
+    st.session_state["pill_line"] = "없음"
+    st.session_state["pill_drug_name"] = "타이레놀"
+    st.session_state["pill_analysis"] = (
+        "- **유력 약품:** 타이레놀8시간이알서방정 (아세트아미노펜 650mg)\n"
+        "- **부작용 · 독성 징후:** 과다복용(음독) 시 급성 간독성·오심·구토 유발, 서방정 특성상 혈중농도 지연 상승 주의\n"
+        "- **표준지침 활용방안:** 의도적 과다복용 의심 시 복용 시각·복용량(정 수) 파악 및 약포지 지참 이송 (**2023년 개정 현장표준지침 387p 중독, 269p 행동 이상 및 자살**)"
+    )
+
+def apply_sample_viagra():
+    st.session_state["pill_front"] = "VGR 50"
+    st.session_state["pill_back"] = "PFIZER"
+    st.session_state["pill_shape"] = "마름모"
+    st.session_state["pill_color"] = "파랑"
+    st.session_state["pill_form"] = "정제"
+    st.session_state["pill_line"] = "없음"
+    st.session_state["pill_drug_name"] = "비아그라"
+    st.session_state["pill_analysis"] = (
+        "- **유력 약품:** 비아그라정50밀리그램 (실데나필)\n"
+        "- **부작용 · 주의사항:** 혈관확장 작용으로 질산염 제제와 병용 시 치명적 저혈압·쇼크 유발\n"
+        "- **표준지침 활용방안:** 흉통 호소 시에도 **니트로글리세린(NTG) 설하투여 절대 금기** 및 직접의료지도 시 복용 사실 최우선 보고 (**2023년 개정 현장표준지침 225p 흉통, 531p Nitroglycerin, 21p 체크리스트**)"
+    )
+
+def apply_sample_rx():
+    st.session_state["rx_drug_list"] = "아스피린, 플라빅스, 노바스크, 리피토, 글루코파지"
+    st.session_state["rx_analysis"] = (
+        "### [처방 약물 전체 목록 및 추정 기저질환]\n"
+        "- **아스피린·플라빅스:** 이중 항혈소판제 (협심증·스텐트 시술 후 혈전 예방)\n"
+        "- **노바스크(암로디핀)·리피토(아토르바스타틴):** 고혈압 및 이상지질혈증 치료제\n"
+        "- **글루코파지(메트포르민):** 제2형 당뇨병 혈당강하제\n\n"
+        "### [약물 부작용 및 2023년 개정 현장표준지침 활용방안]\n"
+        "- **출혈 고위험:** 이중 항혈소판제 복용으로 외상·낙상 시 지연성 뇌출혈 위험 증가 (**2023년 개정 현장표준지침 14p·107p 중증외상 항응고·출혈성 질환 평가기준**)\n"
+        "- **저혈당 감별:** 의식변화 시 급성 저혈당(성인 70mg/dL 미만) 우선 감별 후 의료지도 하 포도당 투여 (**2023년 개정 현장표준지침 259p 급성 저혈당 의증, 529p Dextrose**)\n"
+        "- **흉통 시 NTG 기준:** 혈압약 병용 중이므로 NTG 투여 전 수축기혈압 90mmHg 초과 및 서맥(50회 미만) 여부 확인 (**2023년 개정 현장표준지침 225p 흉통, 531p Nitroglycerin**)"
+    )
 
 # DB 파일 상태 배너
 if not PILL_DB:
@@ -682,9 +744,6 @@ with tab_pill:
                 [현장브리핑]
                 - 추정 약품·효능 및 주요 부작용(과다복용 독성 징후 포함)
                 - 현장응급처치 활용방안 (반드시 해당 시 아래 실제 페이지 표기: 2023년 개정 현장표준지침 225p/531p 흉통·NTG금기, 259p/529p 급성저혈당, 249p/107p 뇌졸중·항응고출혈, 230p/236p 서맥·실신, 387p 중독 등)
-
-                [의료지도1줄요약]
-                (복용약물 / 추정질환 / 현장주의사항을 한 줄로 압축)
                 """
                 try:
                     with st.spinner("⚡ 알약 각인 · 표준지침 기반 AI 판독 중..."):
@@ -707,8 +766,7 @@ with tab_pill:
                         raw_s = extract_tag("모양")
                         raw_fm = extract_tag("제형")
                         raw_ln = extract_tag("분할선")
-                        brief = p_text.split("[현장브리핑]")[1].split("[의료지도1줄요약]")[0].strip() if "[현장브리핑]" in p_text else ""
-                        copy_one = extract_tag("의료지도1줄요약")
+                        brief = p_text.split("[현장브리핑]")[1].strip() if "[현장브리핑]" in p_text else ""
 
                         st.session_state["last_pill_file_id"] = cur_pill_id
                         st.session_state["pill_drug_name"] = simplify_drug_keyword(raw_drug) if raw_drug not in ["", "없음"] else ""
@@ -719,7 +777,6 @@ with tab_pill:
                         st.session_state["pill_form"] = raw_fm if raw_fm in FORM_OPTIONS else None
                         st.session_state["pill_line"] = raw_ln if raw_ln in LINE_OPTIONS else None
                         st.session_state["pill_analysis"] = brief
-                        st.session_state["pill_copy_line"] = copy_one
                         st.session_state["auto_fill_kpic_from_mfds"] = True
                         st.rerun()
                 except Exception as e:
@@ -833,16 +890,13 @@ with tab_pill:
                         st.markdown(f"**{idx}번 알약** — 각인 `{imp_str}`")
                         st.caption(f"외형: {vis_str or '미상'} | {p_obj['note']}")
                     with c_btn:
-                        if st.button(f"🔍 {idx}번 조건 적용", key=f"apply_pouch_{idx}", use_container_width=True):
-                            st.session_state["pill_front"] = p_obj["front"]
-                            st.session_state["pill_back"] = p_obj["back"]
-                            st.session_state["pill_color"] = p_obj["color"]
-                            st.session_state["pill_shape"] = p_obj["shape"]
-                            st.session_state["pill_form"] = p_obj["form"]
-                            st.session_state["pill_line"] = p_obj["line"]
-                            st.session_state["pill_drug_name"] = ""
-                            st.session_state["auto_fill_kpic_from_mfds"] = True
-                            st.rerun()
+                        st.button(
+                            f"🔍 {idx}번 조건 적용",
+                            key=f"apply_pouch_{idx}",
+                            on_click=apply_pouch_pill,
+                            args=(p_obj,),
+                            use_container_width=True,
+                        )
 
     # 2번 섹션: 식별 표시 (앞 · 뒤) 및 식약처 낱알검색 외형 선택
     st.divider()
@@ -884,31 +938,14 @@ with tab_pill:
         if not st.session_state["pill_drug_name"] and pill_items:
             st.session_state["pill_drug_name"] = simplify_drug_keyword(pill_items[0].get("ITEM_NAME", ""))
 
-    # 0.01초 즉시 컬러 레드플래그 경고 표시 (입력/조회된 약품 기준)
+    # 0.01초 즉시 컬러 레드플래그 경고 표시
     render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items[:5])
 
     col_run, col_reset = st.columns([2.2, 1])
     with col_run:
         run_criteria_ai = st.button("🔍 입력·체크된 조건으로 AI 후보 약품 · 표준지침 판별", type="primary", use_container_width=True)
     with col_reset:
-        reset_all = st.button("🔄 초기화", use_container_width=True)
-
-    if reset_all:
-        st.session_state["last_pill_file_id"] = ""
-        st.session_state["pill_rotate_deg"] = 0
-        st.session_state["last_pouch_file_id"] = ""
-        st.session_state["pouch_rotate_deg"] = 0
-        st.session_state["pouch_pills"] = []
-        st.session_state["pill_analysis"] = ""
-        st.session_state["pill_copy_line"] = ""
-        st.session_state["pill_drug_name"] = ""
-        st.session_state["pill_front"] = ""
-        st.session_state["pill_back"] = ""
-        st.session_state["pill_color"] = None
-        st.session_state["pill_shape"] = None
-        st.session_state["pill_form"] = None
-        st.session_state["pill_line"] = None
-        st.rerun()
+        st.button("🔄 초기화", on_click=reset_pill_form, use_container_width=True)
 
     if run_criteria_ai:
         if has_any_input:
@@ -951,9 +988,6 @@ with tab_pill:
             - 유력 약품명 및 성분·약효군
             - 주요 부작용 및 과다복용(음독) 시 독성 징후
             - 현장응급처치 활용방안 (반드시 해당 시 실제 페이지 표기: 2023년 개정 현장표준지침 225p/531p 흉통·NTG금기, 259p/529p 급성저혈당, 249p/107p 뇌졸중·항응고출혈, 230p/236p 서맥·실신, 387p 중독 등)
-
-            [의료지도1줄요약]
-            (추정약품 / 추정질환 / 현장주의사항 한 줄 압축)
             """
             try:
                 with st.spinner("⚡ 식약처 DB 대조 및 표준지침 활용방안 분석 중..."):
@@ -968,20 +1002,15 @@ with tab_pill:
                         raw_cand = c_text.split("[후보약품명]")[1].split("[")[0].strip().splitlines()[0].strip()
 
                     if "[유력 후보 약품 · 부작용 및 표준지침 활용방안]" in c_text:
-                        brief_cand = c_text.split("[유력 후보 약품 · 부작용 및 표준지침 활용방안]")[1].split("[의료지도1줄요약]")[0].strip()
+                        brief_cand = c_text.split("[유력 후보 약품 · 부작용 및 표준지침 활용방안]")[1].strip()
                     else:
                         brief_cand = c_text
-
-                    copy_cand = ""
-                    if "[의료지도1줄요약]" in c_text:
-                        copy_cand = c_text.split("[의료지도1줄요약]")[1].strip().splitlines()[0].strip()
 
                     if raw_cand and raw_cand != "없음":
                         st.session_state["pill_drug_name"] = simplify_drug_keyword(raw_cand)
                     elif pill_items:
                         st.session_state["pill_drug_name"] = simplify_drug_keyword(pill_items[0].get("ITEM_NAME", ""))
                     st.session_state["pill_analysis"] = brief_cand
-                    st.session_state["pill_copy_line"] = copy_cand
                     st.rerun()
             except Exception as e:
                 st.error(f"후보 약품 판별 오류: {e}")
@@ -990,9 +1019,6 @@ with tab_pill:
 
     if st.session_state["pill_analysis"]:
         st.info(st.session_state["pill_analysis"])
-        if st.session_state["pill_copy_line"]:
-            st.caption("📋 수용문의 · 의료지도용 1줄 요약 (오른쪽 위 아이콘 눌러 원터치 복사)")
-            st.code(st.session_state["pill_copy_line"], language="text")
 
     # [별도 섹션 1] 식약처 (MFDS) 낱알식별 DB 결과
     st.divider()
@@ -1070,42 +1096,14 @@ with tab_pill:
     if pill_kw:
         render_kpic_drug_button(pill_kw)
 
-    # [시연용 샘플 블록 - 낱알 식별용] (테스트 후 필요 없으면 이 expander 블록만 삭제)
+    # [시연용 샘플 블록 - 낱알 식별용]
     st.divider()
     with st.expander("🧪 발표·시연용 샘플 케이스 불러오기 (낱알 식별)"):
         sc1, sc2 = st.columns(2)
         with sc1:
-            if st.button("시연① 타이레놀8시간 (TYNL / 500)", use_container_width=True):
-                st.session_state["pill_front"] = "TYNL"
-                st.session_state["pill_back"] = "500"
-                st.session_state["pill_shape"] = "장방형"
-                st.session_state["pill_color"] = "하양"
-                st.session_state["pill_form"] = "정제"
-                st.session_state["pill_line"] = "없음"
-                st.session_state["pill_drug_name"] = "타이레놀"
-                st.session_state["pill_analysis"] = (
-                    "- **유력 약품:** 타이레놀8시간이알서방정 (아세트아미노펜 650mg)\n"
-                    "- **부작용 · 독성 징후:** 과다복용(음독) 시 급성 간독성·오심·구토 유발, 서방정 특성상 혈중농도 지연 상승 주의\n"
-                    "- **표준지침 활용방안:** 의도적 과다복용 의심 시 복용 시각·복용량(정 수) 파악 및 약포지 지참 이송 (**2023년 개정 현장표준지침 387p 중독, 269p 행동 이상 및 자살**)"
-                )
-                st.session_state["pill_copy_line"] = "복용약물: 타이레놀(아세트아미노펜) / 주의: 과다복용 간독성 주의, 복용시각·정수 확인 이송(지침 387p)"
-                st.rerun()
+            st.button("시연① 타이레놀8시간 (TYNL / 500)", on_click=apply_sample_tylenol, use_container_width=True)
         with sc2:
-            if st.button("시연② 흉통 금기약 (비아그라 각인)", use_container_width=True):
-                st.session_state["pill_front"] = "VGR 50"
-                st.session_state["pill_back"] = "PFIZER"
-                st.session_state["pill_shape"] = "마름모"
-                st.session_state["pill_color"] = "파랑"
-                st.session_state["pill_form"] = "정제"
-                st.session_state["pill_line"] = "없음"
-                st.session_state["pill_drug_name"] = "비아그라"
-                st.session_state["pill_analysis"] = (
-                    "- **유력 약품:** 비아그라정50밀리그램 (실데나필)\n"
-                    "- **부작용 · 주의사항:** 혈관확장 작용으로 질산염 제제와 병용 시 치명적 저혈압·쇼크 유발\n"
-                    "- **표준지침 활용방안:** 흉통 호소 시에도 **니트로글리세린(NTG) 설하투여 절대 금기** 및 직접의료지도 시 복용 사실 최우선 보고 (**2023년 개정 현장표준지침 225p 흉통, 531p Nitroglycerin, 21p 체크리스트**)"
-                )
-                st.session_state["pill_copy_line"] = "복용약물: 비아그라(실데나필) / 주의: NTG 투여 절대 금기(지침 225p·531p)"
-                st.rerun()
+            st.button("시연② 흉통 금기약 (비아그라 각인)", on_click=apply_sample_viagra, use_container_width=True)
 
 # ------------------------------------------
 # TAB 2: 처방전 촬영 (다중 약품 동시 추출 및 검색)
@@ -1151,9 +1149,6 @@ with tab_rx:
 
             [약물 부작용 및 2023년 개정 현장표준지침 활용방안]
             - 주요 부작용 및 구급현장 핵심 주의사항 (반드시 해당 시 아래 실제 페이지 표기: 2023년 개정 현장표준지침 225p/531p 흉통·NTG금기, 259p/529p 급성저혈당, 249p/107p 뇌졸중·항응고출혈, 230p/236p 서맥·실신, 387p 중독 등)
-
-            [수용문의 · 의료지도용 1줄 요약]
-            (복용약물 / 추정기저질환 / 현장주의사항을 병원 인계·의료지도 시 바로 읽을 수 있게 한 줄로 압축)
             """
             try:
                 with st.spinner("⚡ 처방전 내 모든 약품 및 표준지침 활용방안 분석 중..."):
@@ -1164,16 +1159,7 @@ with tab_rx:
                     )
                     full_text = mask_sensitive_info(res.text)
 
-                    # 원터치 복사 박스용 1줄 요약 분리
-                    copy_summary = ""
-                    if "[수용문의 · 의료지도용 1줄 요약]" in full_text:
-                        copy_summary = full_text.split("[수용문의 · 의료지도용 1줄 요약]")[1].strip().splitlines()[0].strip().lstrip("- ").strip()
-                        display_brief = full_text.split("[수용문의 · 의료지도용 1줄 요약]")[0].strip()
-                    else:
-                        display_brief = full_text
-
-                    st.session_state["rx_analysis"] = display_brief
-                    st.session_state["rx_copy_line"] = copy_summary
+                    st.session_state["rx_analysis"] = full_text
                     st.session_state["last_rx_file_id"] = cur_rx_id
 
                     raw_list_line = ""
@@ -1221,9 +1207,6 @@ with tab_rx:
     if st.session_state["rx_analysis"]:
         st.subheader("🩺 AI 현장 브리핑 · 표준지침 활용방안")
         st.markdown(st.session_state["rx_analysis"])
-        if st.session_state["rx_copy_line"]:
-            st.caption("📋 수용문의 · 의료지도용 1줄 요약 (오른쪽 위 아이콘 눌러 원터치 복사)")
-            st.code(st.session_state["rx_copy_line"], language="text")
 
     # 추출된 다중 약품 식약처 DB 동시 조회
     st.divider()
@@ -1266,23 +1249,7 @@ with tab_rx:
                     use_container_width=True,
                 )
 
-    # [시연용 샘플 블록 - 다중 처방전용] (테스트 후 필요 없으면 이 expander 블록만 삭제)
+    # [시연용 샘플 블록 - 다중 처방전용]
     st.divider()
     with st.expander("🧪 발표·시연용 샘플 케이스 불러오기 (다중 처방전)"):
-        if st.button("시연③ 심혈관·항혈소판·당뇨 다중 처방 환자 불러오기", use_container_width=True):
-            st.session_state["rx_drug_list"] = "아스피린, 플라빅스, 노바스크, 리피토, 글루코파지"
-            st.session_state["rx_analysis"] = (
-                "### [처방 약물 전체 목록 및 추정 기저질환]\n"
-                "- **아스피린·플라빅스:** 이중 항혈소판제 (협심증·스텐트 시술 후 혈전 예방)\n"
-                "- **노바스크(암로디핀)·리피토(아토르바스타틴):** 고혈압 및 이상지질혈증 치료제\n"
-                "- **글루코파지(메트포르민):** 제2형 당뇨병 혈당강하제\n\n"
-                "### [약물 부작용 및 2023년 개정 현장표준지침 활용방안]\n"
-                "- **출혈 고위험:** 이중 항혈소판제 복용으로 외상·낙상 시 지연성 뇌출혈 위험 증가 (**2023년 개정 현장표준지침 14p·107p 중증외상 항응고·출혈성 질환 평가기준**)\n"
-                "- **저혈당 감별:** 의식변화 시 급성 저혈당(성인 70mg/dL 미만) 우선 감별 후 의료지도 하 포도당 투여 (**2023년 개정 현장표준지침 259p 급성 저혈당 의증, 529p Dextrose**)\n"
-                "- **흉통 시 NTG 기준:** 혈압약 병용 중이므로 NTG 투여 전 수축기혈압 90mmHg 초과 및 서맥(50회 미만) 여부 확인 (**2023년 개정 현장표준지침 225p 흉통, 531p Nitroglycerin**)"
-            )
-            st.session_state["rx_copy_line"] = (
-                "복용약물: 아스피린,플라빅스,노바스크,리피토,글루코파지 / 추정질환: 협심증·고혈압·당뇨 / "
-                "주의: 이중항혈소판 출혈위험(지침 107p), 저혈당 감별(259p), NTG 전 혈압확인(225p)"
-            )
-            st.rerun()
+        st.button("시연③ 심혈관·항혈소판·당뇨 다중 처방 환자 불러오기", on_click=apply_sample_rx, use_container_width=True)
