@@ -40,58 +40,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 가로 스와이프(슬라이드)로 이전/다음 챕터 이동 (샌드박스 제한 시 기존 탭 버튼으로 조작 가능)
-components.html(
-    """
-    <script>
-    (function() {
-      const parentDoc = window.parent.document;
-      if (parentDoc.__copilotSwipeBound) return;
-      parentDoc.__copilotSwipeBound = true;
-
-      let startX = 0;
-      let startY = 0;
-
-      parentDoc.addEventListener("touchstart", function(e) {
-        if (!e.touches || e.touches.length !== 1) return;
-        startX = e.touches[0].clientX;
-        startY = e.touches[0].clientY;
-      }, { passive: true });
-
-      parentDoc.addEventListener("touchend", function(e) {
-        if (!e.changedTouches || e.changedTouches.length !== 1) return;
-        const endX = e.changedTouches[0].clientX;
-        const endY = e.changedTouches[0].clientY;
-        const dx = endX - startX;
-        const dy = endY - startY;
-
-        // 세로 스크롤보다 가로 이동이 확실히 클 때만 반응 (오작동 방지)
-        if (Math.abs(dx) < 85 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-
-        const radios = Array.from(parentDoc.querySelectorAll('div[role="radiogroup"] label'));
-        if (!radios.length) return;
-
-        const checkedIdx = radios.findIndex(lbl => {
-          const inp = lbl.querySelector('input[type="radio"]');
-          return inp && inp.checked;
-        });
-        if (checkedIdx === -1) return;
-
-        // 왼쪽으로 밀면(dx < 0) 다음 탭, 오른쪽으로 밀면(dx > 0) 이전 탭
-        const nextIdx = dx < 0
-          ? Math.min(radios.length - 1, checkedIdx + 1)
-          : Math.max(0, checkedIdx - 1);
-
-        if (nextIdx !== checkedIdx) {
-          radios[nextIdx].click();
-        }
-      }, { passive: true });
-    })();
-    </script>
-    """,
-    height=0,
-)
-
 st.title("🚑 119 AI 구급 코파일럿")
 st.caption("식약처 낱알식별 내장 DB · 2023년 개정 현장표준지침 연동 응급약물 브리핑")
 
