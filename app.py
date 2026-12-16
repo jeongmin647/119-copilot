@@ -29,19 +29,19 @@ st.markdown(
       }
       @media (max-width: 640px) {
         h1, h1 *, [data-testid="stHeading"] h1 {
-          font-size: 2.55rem !important;
-          letter-spacing: -0.025em !important;
-          line-height: 1.25 !important;
+          font-size: 3.25rem !important;
+          letter-spacing: -0.03em !important;
+          line-height: 1.2 !important;
         }
         .stMarkdown p, .stMarkdown li, label p, [data-testid="stWidgetLabel"] p {
-          font-size: 1.02rem !important;
+          font-size: 1.1rem !important;
           line-height: 1.55 !important;
         }
         button p, [data-baseweb="radio"] label div {
-          font-size: 0.98rem !important;
+          font-size: 1.05rem !important;
         }
         [data-testid="stCaptionContainer"] p {
-          font-size: 0.86rem !important;
+          font-size: 0.92rem !important;
           line-height: 1.45 !important;
         }
       }
