@@ -86,6 +86,7 @@ REDFLAG_RULES = [
         "title": "🚨 NTG(니트로글리세린) 투여 절대 금기 약물",
         "warning": "발기부전치료제(PDE5 억제제) · 폐동맥고혈압약 복용 — 흉통 시에도 NTG 설하투여 절대 금기 (치명적 저혈압 유발)",
         "guideline": "2023년 개정 현장표준지침 225p(흉통) · 531p(Nitroglycerin) · 21p(체크리스트)",
+        "sample_imprint": "비아그라정 50mg → 앞 [VGR 50] / 뒤 [PFIZER] · 마름모 · 파랑",
         "bg": "#FEF2F2",
         "border": "#DC2626",
         "title_color": "#B91C1C",
@@ -102,6 +103,7 @@ REDFLAG_RULES = [
         "title": "🩸 출혈 · 지연성 뇌출혈 고위험 (항응고 · 항혈소판제)",
         "warning": "항응고 · 항혈소판제 복용 — 경미한 두부외상 · 낙상에도 두개내 출혈 위험 높음 (중증외상 평가기준 해당, 상급병원 이송 고려)",
         "guideline": "2023년 개정 현장표준지침 14p · 107p(중증외상 항응고 기준) · 249p(급성 뇌졸중의증)",
+        "sample_imprint": "플라빅스정 75mg → 앞 [75] / 뒤 [1171] · 원형 · 분홍",
         "bg": "#FFF7ED",
         "border": "#EA580C",
         "title_color": "#C2410C",
@@ -119,6 +121,7 @@ REDFLAG_RULES = [
         "title": "🍬 급성 저혈당 쇼크 주의 (인슐린 · 혈당강하제)",
         "warning": "혈당강하제 복용 — 의식저하 · 식은땀 · 경련 시 즉시 혈당 측정 (성인 70mg/dL, 소아 60mg/dL 미만 시 의료지도 하 포도당 투여)",
         "guideline": "2023년 개정 현장표준지침 259p(급성 저혈당 의증) · 529p(Dextrose) · 17p(체크리스트)",
+        "sample_imprint": "포시가정 10mg → 앞 [10] / 뒤 [1428] · 마름모 · 노랑",
         "bg": "#FFFBEB",
         "border": "#D97706",
         "title_color": "#B45309",
@@ -135,6 +138,7 @@ REDFLAG_RULES = [
         "title": "💓 저혈압 · 서맥 · 실신 감별 주의 (혈압약 · 심혈관약)",
         "warning": "강압제 · 베타차단제 · 항부정맥제 복용 — 실신 시 약물 유발 서맥 · 저혈압 확인, NTG 투여 전 수축기혈압(90mmHg 이하) · 맥박(50회 미만) 확인 필수",
         "guideline": "2023년 개정 현장표준지침 230p(서맥) · 236p(실신) · 225p · 531p(NTG 활력징후 기준)",
+        "sample_imprint": "노바스크정 5mg → 앞 [AML 5] / 뒤 없음 · 팔각형 · 하양",
         "bg": "#EFF6FF",
         "border": "#2563EB",
         "title_color": "#1D4ED8",
@@ -152,6 +156,7 @@ REDFLAG_RULES = [
         "title": "⚠️ 중독 · 의식저하 · 호흡억제 주의 (수면진정 · 진통약물)",
         "warning": "수면제 · 항정신병약 · 진통제 계열 — 과다복용(음독) 의심 시 기도개방 · 산소투여, 복용 시각 · 잔여 알약 수 파악 및 약봉투 지참 이송",
         "guideline": "2023년 개정 현장표준지침 387p(중독 표준지침) · 269p(행동 이상 및 자살)",
+        "sample_imprint": "스틸녹스정 10mg → 앞 [SN 10] / 뒤 없음 · 장방형 · 하양 · -형",
         "bg": "#F5F3FF",
         "border": "#7C3AED",
         "title_color": "#6D28D9",
@@ -165,6 +170,21 @@ REDFLAG_RULES = [
         "exclude": [],
     },
 ]
+
+# 지침 배지 문구 -> 부록 카드 ID 매핑 헬퍼
+def match_guideline_rule_id(badge_text: str) -> str:
+    t = badge_text.lower()
+    if any(k in t for k in ["230", "236", "서맥", "실신", "혈압약"]):
+        return "cardio_hypotension"
+    if any(k in t for k in ["225", "531", "흉통", "ntg", "21p"]):
+        return "ntg_contra"
+    if any(k in t for k in ["107", "14p", "249", "출혈", "항응고", "뇌졸중"]):
+        return "bleeding_risk"
+    if any(k in t for k in ["259", "529", "저혈당", "17p", "dextrose"]):
+        return "hypoglycemia"
+    if any(k in t for k in ["387", "269", "중독", "자살", "음독"]):
+        return "intoxication_sedation"
+    return ""
 
 # 시각적 유사 문자 정규화 헬퍼 (0↔O, 1↔I↔L, 5↔S, 8↔B)
 def to_similar_imprint(text: str) -> str:
@@ -246,9 +266,20 @@ for key, default in [
     ("rx_rotate_deg", 0),
     ("rx_analysis", ""),
     ("rx_drug_list", ""),
+    ("appendix_focus_rule", ""),
+    ("trigger_tab_jump", False),
 ]:
     if key not in st.session_state:
         st.session_state[key] = default
+
+# 부록 탭 바로가기 콜백
+def jump_to_appendix(rule_id: str):
+    st.session_state["appendix_focus_rule"] = rule_id
+    st.session_state["appendix_search_query"] = ""
+    st.session_state["trigger_tab_jump"] = True
+
+def clear_appendix_focus():
+    st.session_state["appendix_focus_rule"] = ""
 
 # 위험 약물군 탐지 및 컬러 레드플래그 경고창 렌더러
 def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False):
@@ -302,8 +333,8 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
             unsafe_allow_html=True,
         )
 
-# AI 현장 브리핑 가독성 강화 카드 렌더러
-def render_structured_briefing(raw_text: str):
+# AI 현장 브리핑 가독성 강화 카드 렌더러 (지침 박스 클릭 시 3번 부록 탭으로 즉시 이동)
+def render_structured_briefing(raw_text: str, prefix: str = "brief"):
     if not raw_text:
         return
 
@@ -328,32 +359,35 @@ def render_structured_briefing(raw_text: str):
     if cur_title or cur_bullets:
         sections.append((cur_title, cur_bullets))
 
-    for sec_title, bullets in sections:
+    for sec_idx, (sec_title, bullets) in enumerate(sections):
         with st.container(border=True):
             if sec_title:
                 st.markdown(f"#### 📌 {sec_title}")
-            for b in bullets:
+            for b_idx, b in enumerate(bullets):
                 guide_badge = ""
                 g_match = re.search(r"\[지침\s*[:：]\s*(.+?)\]", b)
                 if g_match:
                     guide_badge = g_match.group(1).strip()
                     b = re.sub(r"\s*\[지침\s*[:：]\s*.+?\]", "", b).strip()
 
-                if ":" in b and not b.startswith("**"):
-                    head, rest = b.split(":", 1)
+                escaped_b = html.escape(b)
+                escaped_b = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped_b)
+                if ":" in escaped_b and "<strong>" not in escaped_b:
+                    head, rest = escaped_b.split(":", 1)
                     if len(head.strip()) <= 28:
-                        b = f"**{head.strip()}** : {rest.strip()}"
+                        escaped_b = f"<strong>{head.strip()}</strong> : {rest.strip()}"
 
                 st.markdown(
-                    f"<div style='font-size: 15px; line-height: 1.65; margin-bottom: 6px;'>• {b}</div>",
+                    f"<div style='font-size: 15px; line-height: 1.65; margin-bottom: 6px;'>• {escaped_b}</div>",
                     unsafe_allow_html=True,
                 )
                 if guide_badge:
-                    st.markdown(
-                        f"<div style='display: inline-block; background-color: rgba(59, 130, 246, 0.14); color: #60A5FA; "
-                        f"border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 6px; padding: 3px 9px; "
-                        f"font-size: 12.5px; font-weight: 700; margin: 0 0 10px 12px;'>📖 {html.escape(guide_badge)}</div>",
-                        unsafe_allow_html=True,
+                    target_rule_id = match_guideline_rule_id(guide_badge)
+                    st.button(
+                        f"📖 {guide_badge}  ▸ 부록 바로가기",
+                        key=f"{prefix}_guide_btn_{sec_idx}_{b_idx}",
+                        on_click=jump_to_appendix,
+                        args=(target_rule_id,),
                     )
 
 # 버튼형 단일 선택 UI 헬퍼
@@ -774,9 +808,13 @@ if not PILL_DB:
     st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
 # ==========================================
-# 메인 화면 2개 탭 (1번: 낱알 식별 / 2번: 처방전 스캔)
+# 메인 화면 3개 탭 (1번: 낱알 식별 / 2번: 처방전 스캔 / 3번: 부록)
 # ==========================================
-tab_pill, tab_rx = st.tabs(["💊 1. 낱알 각인 · 외형 식별", "📄 2. 처방전 스캔"])
+tab_pill, tab_rx, tab_appendix = st.tabs([
+    "💊 1. 낱알 각인 · 외형 식별",
+    "📄 2. 처방전 스캔",
+    "📚 3. 부록) 주의경고사항 모음집",
+])
 
 # ------------------------------------------
 # TAB 1 (메인): 약 낱알 식별
@@ -1137,7 +1175,7 @@ with tab_pill:
             st.warning("앞·뒤 각인이나 모양·색상·제형·분할선 중 하나 이상을 먼저 입력/선택해 주세요.")
 
     if st.session_state["pill_analysis"]:
-        render_structured_briefing(st.session_state["pill_analysis"])
+        render_structured_briefing(st.session_state["pill_analysis"], prefix="pill")
 
     # [별도 섹션 1] 식약처 (MFDS) 낱알식별 DB 결과
     st.divider()
@@ -1326,7 +1364,7 @@ with tab_rx:
 
     if st.session_state["rx_analysis"]:
         st.subheader("🩺 AI 현장 브리핑 · 표준지침 활용방안")
-        render_structured_briefing(st.session_state["rx_analysis"])
+        render_structured_briefing(st.session_state["rx_analysis"], prefix="rx")
 
     # 추출된 다중 약품 식약처 DB 동시 조회
     st.divider()
@@ -1373,3 +1411,113 @@ with tab_rx:
     st.divider()
     with st.expander("🧪 시연용 샘플 케이스 불러오기 (다중 처방전)"):
         st.button("시연③ 심혈관·항혈소판·당뇨 다중 처방 환자 불러오기", on_click=apply_sample_rx, use_container_width=True)
+
+# ------------------------------------------
+# TAB 3: 부록) 주의경고사항 모음집
+# ------------------------------------------
+with tab_appendix:
+    st.subheader("📚 부록) 고위험 약물 주의경고사항 모음집")
+    st.caption("1·2번 탭에서 자동 레드플래그 경고가 작동하는 5대 고위험 약물군 기준과 「2023년 개정 현장표준지침」 근거 페이지 모음입니다.")
+
+    focus_id = st.session_state.get("appendix_focus_rule", "")
+    if focus_id:
+        c_msg, c_clr = st.columns([3, 1])
+        with c_msg:
+            st.success("📍 선택한 지침 항목이 맨 위에 강조 표시되었습니다.")
+        with c_clr:
+            st.button("기본 순서 복원", on_click=clear_appendix_focus, use_container_width=True)
+
+    app_query = st.text_input(
+        "🔎 부록 내 약품명 · 성분 · 증상 키워드 검색",
+        key="appendix_search_query",
+        placeholder="예: 실데나필, 아스피린, 저혈당, 서맥, 졸피뎀",
+    ).strip().lower()
+
+    matched_rules = []
+    for r in REDFLAG_RULES:
+        if not app_query:
+            matched_rules.append(r)
+        else:
+            searchable = " ".join([
+                r["title"],
+                r["warning"],
+                r["guideline"],
+                r.get("sample_imprint", ""),
+                " ".join(r["keywords"]),
+            ]).lower()
+            if app_query in searchable:
+                matched_rules.append(r)
+
+    # 지침 버튼으로 넘어온 경우 해당 항목을 맨 위로 정렬
+    if focus_id and matched_rules:
+        matched_rules.sort(key=lambda x: 0 if x["id"] == focus_id else 1)
+
+    if not matched_rules:
+        st.warning(f"'{app_query}'에 해당하는 주의경고 항목이 없습니다.")
+    else:
+        for idx, r in enumerate(matched_rules, start=1):
+            is_focused = (r["id"] == focus_id)
+            focus_badge = (
+                "<span style='display:inline-block; background-color:#DC2626; color:#FFFFFF; "
+                "border-radius:4px; padding:2px 8px; font-size:12px; font-weight:800; margin-left:8px;'>"
+                "방금 선택한 지침</span>"
+                if is_focused else ""
+            )
+            box_shadow = "box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);" if is_focused else ""
+
+            kw_badges = " ".join([
+                f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937; "
+                f"border:1px solid rgba(0,0,0,0.12); border-radius:4px; padding:2px 7px; "
+                f"font-size:12px; font-weight:600; margin:2px 3px 2px 0;'>{html.escape(kw)}</span>"
+                for kw in r["keywords"]
+            ])
+            excl_html = ""
+            if r.get("exclude"):
+                excl_txt = ", ".join(r["exclude"])
+                excl_html = (
+                    f"<div style='color:#6B7280; font-size:12px; margin-top:4px;'>"
+                    f"※ 오탐 방지 제외 품목: {html.escape(excl_txt)}</div>"
+                )
+
+            st.markdown(
+                f"""
+                <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; {box_shadow} padding: 14px 16px; border-radius: 8px; margin-bottom: 14px;">
+                  <div style="color: {r['title_color']}; font-weight: 800; font-size: 16px; margin-bottom: 6px;">
+                    {idx}. {r['title']} {focus_badge}
+                  </div>
+                  <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.5; margin-bottom: 8px;">
+                    {r['warning']}
+                  </div>
+                  <div style="color: #374151; font-size: 13px; font-weight: 700; margin-bottom: 6px;">
+                    📖 근거 지침 : {r['guideline']}
+                  </div>
+                  <div style="color: #1F2937; font-size: 13px; font-weight: 600; margin-bottom: 8px;">
+                    💊 대표 각인 예시 : {html.escape(r.get('sample_imprint', '-'))}
+                  </div>
+                  <div style="margin-top: 6px;">
+                    <div style="color: #4B5563; font-size: 12px; font-weight: 700; margin-bottom: 3px;">등록된 성분 · 제품명 · 약효분류 키워드:</div>
+                    {kw_badges}
+                  </div>
+                  {excl_html}
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+# 지침 버튼 클릭 시 3번 부록 탭으로 자동 전환 및 상단 스크롤
+if st.session_state.get("trigger_tab_jump"):
+    st.session_state["trigger_tab_jump"] = False
+    components.html(
+        """
+        <script>
+          setTimeout(function() {
+            const tabs = window.parent.document.querySelectorAll('button[data-baseweb="tab"]');
+            if (tabs && tabs.length >= 3) {
+              tabs[2].click();
+              window.parent.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }, 120);
+        </script>
+        """,
+        height=0,
+    )
