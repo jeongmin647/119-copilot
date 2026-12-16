@@ -1,14 +1,16 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import requests
 import urllib.parse
 import re
+import html
 from PIL import Image, ImageOps, ImageEnhance
 from google import genai
 
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
 st.title("🚑 119 AI 구급 코파일럿")
-st.caption("약봉투·낱알 비전 스캔 및 식약처 낱알식별 공공DB 연계 시스템")
+st.caption("약봉투·낱알 비전 스캔 및 약학정보원·식약처 연계 시스템")
 
 # 1. API 키 불러오기
 gemini_key = st.secrets.get("GEMINI_API_KEY", "")
@@ -23,14 +25,12 @@ client = genai.Client(api_key=gemini_key)
 # 용량 및 제형 꼬리표 제거 헬퍼 (예: '아스피린프로텍트정100mg' -> '아스피린')
 def simplify_drug_keyword(name: str) -> str:
     name = name.split("(")[0].strip()
-    # 용량 제거
     name = re.sub(
         r"\s*[0-9.]+\s*(밀리그램|밀리그람|그램|그람|밀리리터|마이크로그램|mg|g|ml|mcg).*$",
         "",
         name,
         flags=re.IGNORECASE,
     ).strip()
-    # 흔한 제형/브랜드 수식어 제거 (남는 글자가 2글자 이상일 때만 적용)
     shortened = re.sub(
         r"(프로텍트정|장용정|이알서방정|서방정|구강붕해정|츄어블정|연질캡슐|경질캡슐|정|캡슐|산|액)$",
         "",
@@ -38,52 +38,69 @@ def simplify_drug_keyword(name: str) -> str:
     ).strip()
     return shortened if len(shortened) >= 2 else name
 
-# 식약처 API 캐싱 조회 (부분 일치 + 긴 이름 자동 축약 재검색)
+# 식약처 보조 API 캐싱 조회 (Service03/02/01 버전 자동 호환)
 @st.cache_data(ttl=3600, show_spinner=False)
 def fetch_mfds_pill_info(api_key: str, query_str: str):
-    url = "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService01/getMdcinGrnIdntfcInfoList01"
-
-    if re.search("[가-힣]", query_str):
-        # 1차: 입력된 키워드 그대로 부분 일치 검색 (예: '아스피린' 입력 시 아스피린 포함 품목 최대 5건 조회)
-        candidates = [query_str]
+    versions = ["03", "02", "01"]
+    is_korean = bool(re.search("[가-힣]", query_str))
+    candidates = [query_str]
+    if is_korean:
         short_kw = simplify_drug_keyword(query_str)
         if short_kw != query_str:
             candidates.append(short_kw)
 
-        for kw in candidates:
-            params = {
-                "serviceKey": api_key,
-                "type": "json",
-                "numOfRows": 5,
-                "pageNo": 1,
-                "item_name": kw,
-            }
-            res = requests.get(url, params=params, timeout=2.5).json()
-            body = res.get("body", {})
-            items = body.get("items", [])
-            if isinstance(items, dict):
-                items = [items]
-            if items:
-                return items, body.get("totalCount", len(items)), kw
-        return [], 0, query_str
-    else:
-        # 영문/숫자 각인 검색 (앞면 -> 뒷면 순차 조회)
-        for field in ["print_front", "print_back"]:
-            params = {
-                "serviceKey": api_key,
-                "type": "json",
-                "numOfRows": 5,
-                "pageNo": 1,
-                field: query_str,
-            }
-            res = requests.get(url, params=params, timeout=2.5).json()
-            body = res.get("body", {})
-            items = body.get("items", [])
-            if isinstance(items, dict):
-                items = [items]
-            if items:
-                return items, body.get("totalCount", len(items)), query_str
-        return [], 0, query_str
+    for ver in versions:
+        url = f"http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService{ver}/getMdcinGrnIdntfcInfoList{ver}"
+        try:
+            if is_korean:
+                for kw in candidates:
+                    params = {
+                        "serviceKey": api_key,
+                        "type": "json",
+                        "numOfRows": 5,
+                        "pageNo": 1,
+                        "item_name": kw,
+                    }
+                    res = requests.get(url, params=params, timeout=2.5).json()
+                    if res.get("header", {}).get("resultCode") == "00":
+                        body = res.get("body", {})
+                        raw_items = body.get("items", [])
+                        if isinstance(raw_items, dict):
+                            items = raw_items.get("item", [raw_items])
+                            if isinstance(items, dict):
+                                items = [items]
+                        elif isinstance(raw_items, list):
+                            items = raw_items
+                        else:
+                            items = []
+                        if items:
+                            return items, body.get("totalCount", len(items)), kw
+            else:
+                for field in ["print_front", "print_back"]:
+                    params = {
+                        "serviceKey": api_key,
+                        "type": "json",
+                        "numOfRows": 5,
+                        "pageNo": 1,
+                        field: query_str,
+                    }
+                    res = requests.get(url, params=params, timeout=2.5).json()
+                    if res.get("header", {}).get("resultCode") == "00":
+                        body = res.get("body", {})
+                        raw_items = body.get("items", [])
+                        if isinstance(raw_items, dict):
+                            items = raw_items.get("item", [raw_items])
+                            if isinstance(items, dict):
+                                items = [items]
+                        elif isinstance(raw_items, list):
+                            items = raw_items
+                        else:
+                            items = []
+                        if items:
+                            return items, body.get("totalCount", len(items)), query_str
+        except Exception:
+            continue
+    return [], 0, query_str
 
 # 2. 사진 입력
 st.subheader("약봉투 · 처방전 · 낱알 촬영")
@@ -115,7 +132,7 @@ if img_file:
         불확실하면 추측하지 말고 '없음'으로 적으세요.
 
         [핵심검색어]
-        (식약처 DB 부분검색에 쓸 가장 짧은 대표 성분명 또는 브랜드 핵심어 1개만 적기. 뒤에 붙는 '프로텍트정', '장용정', '정', '캡슐', '100mg' 등은 반드시 떼어낼 것. 예: 아스피린프로텍트정100mg -> 아스피린 / 플라빅스정75mg -> 플라빅스 / 타이레놀정500mg -> 타이레놀. 알약만 있어서 이름을 모르면 '없음')
+        (약학정보원 검색에 쓸 가장 짧은 대표 성분명 또는 브랜드 핵심어 1개만 적기. 뒤에 붙는 '프로텍트정', '장용정', '정', '캡슐', '100mg' 등은 반드시 떼어낼 것. 예: 아스피린프로텍트정100mg -> 아스피린 / 플라빅스정75mg -> 플라빅스. 알약만 있어서 이름을 모르면 '없음')
 
         [알약각인문자]
         (알약 표면 영어/숫자 각인만 띄어쓰기 없이 적기. 예: TYLENOL 또는 JH. 없으면 '없음')
@@ -150,13 +167,11 @@ if img_file:
             st.session_state["analysis_result"] = full_text
             st.session_state["just_streamed"] = True
 
-            # 핵심검색어 추출
             core_kw = "없음"
             if "[핵심검색어]" in full_text:
                 part = full_text.split("[핵심검색어]")[1].split("[")[0].strip()
                 core_kw = part.splitlines()[0].strip().lstrip("- ").strip()
 
-            # 알약각인문자 추출
             imprint = "없음"
             if "[알약각인문자]" in full_text:
                 part2 = full_text.split("[알약각인문자]")[1].split("[")[0].strip()
@@ -174,25 +189,51 @@ if "analysis_result" in st.session_state and not st.session_state.pop("just_stre
     st.subheader("AI 현장 브리핑 결과")
     st.markdown(st.session_state["analysis_result"])
 
-# 4. 식약처 의약품 낱알식별정보 실시간 조회 (사진 분석 후 자동 입력 + 직접 검색 가능)
+# 4. [메인] 약학정보원 (KPIC) 즉시 검색 및 낱알식별 연동
 st.divider()
-st.subheader("식약처 「의약품 낱알식별정보」 실시간 조회")
+st.subheader("💊 약학정보원 (KPIC) 메인 검색")
 
 if "db_search_input" not in st.session_state:
     st.session_state["db_search_input"] = ""
 
 manual_query = st.text_input(
-    "약품 핵심어 또는 알약 각인 입력 (예: 아스피린, 플라빅스, TYLENOL)",
+    "약품명 또는 알약 각인 (자동 입력 / 직접 수정 가능)",
     key="db_search_input",
-    placeholder="짧은 이름만 입력해도 포함되는 품목이 모두 검색됩니다",
+    placeholder="예: 아스피린, 플라빅스, TYLENOL",
 )
 
-if data_key and manual_query.strip():
-    query_str = manual_query.strip()
-    try:
+query_str = manual_query.strip()
+safe_kw = html.escape(query_str, quote=True)
+btn_label = f"💊 약학정보원에서 '{safe_kw}' 검색 결과 바로 열기" if query_str else "💊 약학정보원 의약품 통합검색 열기"
+
+# 약학정보원 검색어를 POST 폼으로 즉시 전송하는 원클릭 메인 버튼
+kpic_html = f"""
+<div style="font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif; display: flex; flex-direction: column; gap: 8px;">
+  <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0;">
+    <input type="hidden" name="search_word" value="{safe_kw}" />
+    <button type="submit" style="width: 100%; padding: 12px 16px; background-color: #0066CC; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 700; cursor: pointer;">
+      {btn_label}
+    </button>
+  </form>
+  <a href="https://www.health.kr/searchIdentity/search.asp" target="_blank" style="text-decoration: none;">
+    <button type="button" style="width: 100%; padding: 10px 16px; background-color: #F0F2F6; color: #1F2937; border: 1px solid #D1D5DB; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;">
+      🔍 약학정보원 낱알식별 검색창 바로가기 (각인·모양 검색)
+    </button>
+  </a>
+</div>
+"""
+components.html(kpic_html, height=105)
+
+if query_str:
+    st.caption("📋 낱알식별창에서 바로 붙여넣기 하려면 아래 오른쪽 복사 아이콘을 누르세요:")
+    st.code(query_str, language="text")
+
+# 5. [보조] 식약처 공공DB 실시간 요약 조회
+with st.expander("📂 식약처 「의약품 낱알식별정보」 공공DB 자동 요약 보기", expanded=True):
+    if data_key and query_str:
         items, total_count, used_kw = fetch_mfds_pill_info(data_key, query_str)
         if items:
-            st.caption(f"🔎 '{used_kw}' 검색 결과: 총 {total_count}건 중 상위 {len(items)}건 표시")
+            st.caption(f"🔎 '{used_kw}' 조회 결과: 총 {total_count}건 중 상위 {len(items)}건")
             for item in items:
                 st.info(
                     f"**공식 품목명:** {item.get('ITEM_NAME', '-')}\n\n"
@@ -201,23 +242,13 @@ if data_key and manual_query.strip():
                     f"**식별 각인:** 앞 [{item.get('PRINT_FRONT') or '-'}] / 뒤 [{item.get('PRINT_BACK') or '-'}]"
                 )
         else:
-            st.warning(f"식약처 낱알 DB에서 '{query_str}' 포함 품목이 조회되지 않았습니다. 아래 공식 사이트에서 확인하세요.")
-    except Exception:
-        st.warning("식약처 API 응답이 지연되고 있습니다. 아래 공식 사이트 바로가기를 이용해 주세요.")
+            st.caption(f"식약처 낱알 DB에 '{query_str}' 일치 항목이 없습니다. 위 약학정보원 버튼을 이용해 주세요.")
+    else:
+        st.caption("약품명이나 각인을 입력하면 식약처 공공DB 요약이 이곳에 자동으로 표시됩니다.")
 
-# 5. 기존 의약품 식별 사이트 원클릭 딥링크 연결
-st.subheader("공식 의약품 사이트 원문 교차검증")
-encoded_name = urllib.parse.quote(manual_query.strip())
-col1, col2 = st.columns(2)
-with col1:
+    encoded_name = urllib.parse.quote(query_str)
     st.link_button(
-        "🔗 식약처 의약품안전나라 이동",
+        "🔗 식약처 의약품안전나라 원문 페이지 이동",
         f"https://nedrug.mfds.go.kr/searchDrug?itemName={encoded_name}",
-        use_container_width=True,
-    )
-with col2:
-    st.link_button(
-        "🔗 약학정보원 낱알검색 이동",
-        "https://www.health.kr/searchIdentity/search.asp",
         use_container_width=True,
     )
