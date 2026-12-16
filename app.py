@@ -51,7 +51,7 @@ st.markdown(
 )
 
 st.title("🚑 119 AI 구급 코파일럿")
-st.caption("식약처 낱알식별 내장 DB(0.01초 고속 조회) · 2023년 개정 현장표준지침 연동 응급약물 브리핑")
+st.caption("식약처 낱알식별 내장 DB · 2023년 개정 현장표준지침 연동 응급약물 브리핑")
 
 # 1. API 키 불러오기
 gemini_key = st.secrets.get("GEMINI_API_KEY", "")
