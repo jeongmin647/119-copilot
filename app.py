@@ -12,7 +12,7 @@ from google import genai
 
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
-# 모바일 화면 줄바꿈(어절 단위 유지) 및 제목 한 줄 맞춤 CSS
+# PC·모바일 공통 시원한 제목 크기 유지 + 한글 자간/어절 줄바꿈 최적화 CSS
 st.markdown(
     """
     <style>
@@ -22,15 +22,14 @@ st.markdown(
       }
       h1, h2, h3, [data-testid="stHeading"] * {
         word-break: keep-all !important;
-        line-height: 1.35 !important;
+        letter-spacing: -0.025em !important;
+        line-height: 1.3 !important;
       }
-      @media (max-width: 640px) {
-        h1 {
-          font-size: 1.5rem !important;
-        }
-        h2, h3, [data-testid="stHeading"] * {
-          font-size: 1.15rem !important;
-        }
+      h1 {
+        font-size: clamp(1.7rem, 6vw, 2.25rem) !important;
+      }
+      h2, h3, [data-testid="stHeading"] * {
+        font-size: clamp(1.35rem, 4.8vw, 1.7rem) !important;
       }
     </style>
     """,
