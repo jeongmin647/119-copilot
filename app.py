@@ -39,7 +39,7 @@ COLOR_GROUP_MAP = {
     "투명": ["투명"],
 }
 
-# 내장 식약처 낱알 DB 로드 및 고속 검색용 인덱스 생성 (해외 IP 차단 완벽 우회)
+# 내장 식약처 낱알 DB 로드 및 고속 검색용 인덱스 생성
 @st.cache_resource(show_spinner=False)
 def load_local_pill_db():
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -69,6 +69,10 @@ PILL_DB = load_local_pill_db()
 # 세션 상태 초기화
 for key, default in [
     ("last_pill_file_id", ""),
+    ("pill_rotate_deg", 0),
+    ("last_pouch_file_id", ""),
+    ("pouch_rotate_deg", 0),
+    ("pouch_pills", []),
     ("pill_analysis", ""),
     ("pill_drug_name", ""),
     ("pill_front", ""),
@@ -141,15 +145,39 @@ def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
 
     return cleaned[0], cleaned[1], inferred_line
 
-# 이미지 전처리
+# 이미지 전처리 (시계방향 기준: 우90=+90, 좌90=-90(270), 180=+180)
 def prepare_image(img_file, rotate_deg: int = 0):
     image = ImageOps.exif_transpose(Image.open(img_file)).convert("RGB")
-    if rotate_deg % 360 != 0:
-        image = image.rotate(-rotate_deg, expand=True)
+    deg = rotate_deg % 360
+    if deg != 0:
+        image = image.rotate(-deg, expand=True)
     image.thumbnail((1280, 1280))
     processed = ImageEnhance.Contrast(image).enhance(1.35)
     processed = ImageEnhance.Sharpness(processed).enhance(1.6)
     return image, processed
+
+# 3방향 회전 버튼(좌 90° / 우 90° / 180°) + 재판독 버튼 공통 UI
+def render_rotation_controls(deg_key: str, file_id_key: str, prefix: str):
+    c_l, c_r, c_180 = st.columns(3)
+    with c_l:
+        if st.button("↺ 좌 90°", key=f"{prefix}_rot_l", use_container_width=True):
+            st.session_state[deg_key] = (st.session_state[deg_key] - 90) % 360
+            st.session_state[file_id_key] = ""
+            st.rerun()
+    with c_r:
+        if st.button("↻ 우 90°", key=f"{prefix}_rot_r", use_container_width=True):
+            st.session_state[deg_key] = (st.session_state[deg_key] + 90) % 360
+            st.session_state[file_id_key] = ""
+            st.rerun()
+    with c_180:
+        if st.button("🔄 180°", key=f"{prefix}_rot_180", use_container_width=True):
+            st.session_state[deg_key] = (st.session_state[deg_key] + 180) % 360
+            st.session_state[file_id_key] = ""
+            st.rerun()
+
+    if st.button("🔁 현재 각도 다시 판독하기", key=f"{prefix}_re_scan", use_container_width=True):
+        st.session_state[file_id_key] = ""
+        st.rerun()
 
 # 약학정보원 단일 통합검색 버튼 렌더러
 def render_kpic_drug_button(query_text: str):
@@ -228,7 +256,7 @@ def render_mfds_cards(items: list):
                     f"- **외형:** {item.get('DRUG_SHAPE') or '-'} · {item.get('COLOR_CLASS1') or '-'} · 분할선 {line_info}"
                 )
 
-# 외형 보너스 점수 계산 (제외하지 않고 상단 정렬용)
+# 외형 보너스 점수 계산
 def calc_visual_hits(item: dict, color_grp, shape, form, line) -> list:
     hits = []
     if color_grp:
@@ -279,11 +307,9 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_grp, shape, form, 
         sides = [s for s in [pf, pb] if s]
 
         if targets:
-            # 모든 입력 각인이 각각 앞/뒤 어느 한쪽에 포함되는지 확인
             if not all(any(t in s for s in sides) for t in targets):
                 continue
 
-            # 일치도 순위 (0: 완전일치, 1: 시작일치, 2: 포함일치)
             if (f_norm and b_norm and ((f_norm == pf and b_norm == pb) or (f_norm == pb and b_norm == pf))):
                 rank = 0
             elif len(targets) == 1 and targets[0] in sides:
@@ -299,7 +325,6 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_grp, shape, form, 
                 item_copy["_matched_note"] = f"선택 조건 일치 ({', '.join(hits)})"
             scored.append(((rank, -len(hits), len(item.get("ITEM_NAME", ""))), item_copy))
         else:
-            # 각인 미입력 시 선택한 외형 조건이 모두 맞는 항목만 추출
             hits = calc_visual_hits(item, color_grp, shape, form, line)
             selected_count = sum(1 for x in [color_grp, shape, form, line] if x)
             if selected_count > 0 and len(hits) == selected_count:
@@ -347,103 +372,229 @@ tab_pill, tab_rx = st.tabs(["💊 1. 낱알 각인 · 외형 식별", "📄 2. �
 # TAB 1 (메인): 약 낱알 식별
 # ------------------------------------------
 with tab_pill:
-    st.subheader("1. 알약 사진 촬영 (자동 각인·외형 입력)")
+    st.info("💡 **현장 판별 팁:** 정확한 식별을 위해서는 **낱개로 식별문자(앞/뒤)를 아래 2번 칸에 직접 입력**하거나 **1정씩 근접 촬영**하는 것이 가장 정확합니다. 여러 알이 섞인 약포지는 아래 **[약포지 여러 알 분리 스캔]** 보조 기능을 이용하세요.")
+
+    st.subheader("1. 알약 사진 촬영 (단일 근접 / 약포지 분리 스캔)")
+    scan_target = st.radio(
+        "촬영 대상 선택",
+        ["💊 낱알 1정 근접 촬영 (권장)", "📦 약포지(여러 알 혼합) 분리 스캔 (보조)"],
+        horizontal=True,
+        key="pill_scan_target",
+    )
+
     pill_mode = st.radio(
         "촬영 방식",
-        ["📁 알약 사진 업로드 (갤러리/PC)", "📸 알약 카메라 촬영 (모바일)"],
+        ["📁 사진 파일 업로드 (갤러리/PC)", "📸 카메라 바로 촬영 (모바일)"],
         horizontal=True,
         label_visibility="collapsed",
         key="pill_mode_radio",
     )
 
-    pill_file = None
-    if "카메라" in pill_mode:
-        pill_file = st.camera_input("알약을 가까이 찍으면 아래 2번 항목이 자동 채워집니다", key="pill_cam")
-    else:
-        pill_file = st.file_uploader("알약 사진을 올리면 아래 2번 항목이 자동 채워집니다", type=["jpg", "jpeg", "png"], key="pill_up")
+    # --------------------------------------
+    # 모드 A: 낱알 1정 근접 촬영 (기본)
+    # --------------------------------------
+    if "낱알 1정" in scan_target:
+        pill_file = None
+        if "카메라" in pill_mode:
+            pill_file = st.camera_input("알약 1정을 가까이 찍으면 아래 2번 항목이 자동 채워집니다", key="pill_cam")
+        else:
+            pill_file = st.file_uploader("알약 1정 사진을 올리면 아래 2번 항목이 자동 채워집니다", type=["jpg", "jpeg", "png"], key="pill_up")
 
-    if pill_file is None:
-        st.session_state["last_pill_file_id"] = ""
-    else:
-        p_orig, p_proc = prepare_image(pill_file)
-        st.image(p_orig, caption="스캔된 알약 이미지", width=260)
-
-        cur_pill_id = f"{pill_file.name}_{pill_file.size}"
-        if cur_pill_id != st.session_state["last_pill_file_id"]:
-            pill_prompt = """
-            당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
-            첨부된 알약 사진을 보고 아래 항목을 판독해 형식대로 정확히 출력하세요.
-            보이지 않는 각인은 추측하지 말고 반드시 '없음'으로 적으세요.
-
-            [추정약품명]
-            (각인과 외형으로 추정되는 대표 한국 의약품 핵심명 1개만 적기. 확실치 않으면 '없음')
-
-            [앞면각인]
-            (알약 표면에 새겨진 영어/숫자 각인만 띄어쓰기 없이 대문자로 적기. 없으면 '없음')
-
-            [뒷면각인]
-            (반대편 각인이 함께 보이면 대문자로 적고, 한 면만 보이거나 각인 문자가 없으면 '없음')
-
-            [색상]
-            (다음 중 가장 가까운 1개만 정확히 선택: 하양, 빨강 계열, 초록 계열, 파랑 계열, 보라 계열, 회색, 검정, 투명)
-
-            [모양]
-            (다음 중 가장 가까운 1개만 정확히 선택: 원형, 타원형, 장방형, 삼각형, 사각형, 마름모형, 오각형, 육각형, 팔각형, 기타)
-
-            [제형]
-            (다음 중 가장 가까운 1개만 정확히 선택: 정제, 경질캡슐, 연질캡슐, 기타)
-
-            [분할선]
-            (다음 중 가장 가까운 1개만 정확히 선택: 없음, (+)형, (-)형, 기타)
-
-            [현장브리핑]
-            - 판독된 외형·각인 특징 및 추정 약품·구급현장 주의사항 요약
-            """
-            try:
-                with st.spinner("⚡ 알약 각인 · 외형 AI 자동 판독 중..."):
-                    p_res = client.models.generate_content(
-                        model="gemini-3.5-flash-lite",
-                        contents=[pill_prompt, p_proc],
-                        config={"temperature": 0.1, "max_output_tokens": 350},
-                    )
-                    p_text = p_res.text
-
-                    def extract_tag(tag_name):
-                        if f"[{tag_name}]" in p_text:
-                            return p_text.split(f"[{tag_name}]")[1].split("[")[0].strip().splitlines()[0].strip()
-                        return ""
-
-                    raw_drug = extract_tag("추정약품명")
-                    raw_f = extract_tag("앞면각인")
-                    raw_b = extract_tag("뒷면각인")
-                    raw_c = extract_tag("색상")
-                    raw_s = extract_tag("모양")
-                    raw_fm = extract_tag("제형")
-                    raw_ln = extract_tag("분할선")
-                    brief = p_text.split("[현장브리핑]")[1].strip() if "[현장브리핑]" in p_text else ""
-
-                    st.session_state["last_pill_file_id"] = cur_pill_id
-                    st.session_state["pill_drug_name"] = simplify_drug_keyword(raw_drug) if raw_drug not in ["", "없음"] else ""
-                    st.session_state["pill_front"] = "" if raw_f in ["", "없음"] else raw_f.upper()
-                    st.session_state["pill_back"] = "" if raw_b in ["", "없음"] else raw_b.upper()
-                    st.session_state["pill_color"] = raw_c if raw_c in COLOR_OPTIONS else None
-                    st.session_state["pill_shape"] = raw_s if raw_s in SHAPE_OPTIONS else None
-                    st.session_state["pill_form"] = raw_fm if raw_fm in FORM_OPTIONS else None
-                    st.session_state["pill_line"] = raw_ln if raw_ln in LINE_OPTIONS else None
-                    st.session_state["pill_analysis"] = brief
-                    st.session_state["auto_fill_kpic_from_mfds"] = True
-                    st.rerun()
-            except Exception as e:
-                st.error(f"알약 자동 판독 오류: {e}")
-
-        if st.button("🔄 현재 알약 사진 다시 판독하기", key="re_pill", use_container_width=True):
+        if pill_file is None:
             st.session_state["last_pill_file_id"] = ""
-            st.rerun()
+            st.session_state["pill_rotate_deg"] = 0
+        else:
+            cur_deg = st.session_state["pill_rotate_deg"]
+            p_orig, p_proc = prepare_image(pill_file, cur_deg)
+            cap_txt = f"스캔된 알약 이미지 (회전: {cur_deg}°)" if cur_deg else "스캔된 알약 이미지"
+            st.image(p_orig, caption=cap_txt, width=260)
+
+            cur_pill_id = f"{pill_file.name}_{pill_file.size}_{cur_deg}"
+            if cur_pill_id != st.session_state["last_pill_file_id"]:
+                pill_prompt = """
+                당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
+                첨부된 알약 사진을 보고 아래 항목을 판독해 형식대로 정확히 출력하세요.
+                보이지 않는 각인은 추측하지 말고 반드시 '없음'으로 적으세요.
+
+                [추정약품명]
+                (각인과 외형으로 추정되는 대표 한국 의약품 핵심명 1개만 적기. 확실치 않으면 '없음')
+
+                [앞면각인]
+                (알약 표면에 새겨진 영어/숫자 각인만 띄어쓰기 없이 대문자로 적기. 없으면 '없음')
+
+                [뒷면각인]
+                (반대편 각인이 함께 보이면 대문자로 적고, 한 면만 보이거나 각인 문자가 없으면 '없음')
+
+                [색상]
+                (다음 중 가장 가까운 1개만 정확히 선택: 하양, 빨강 계열, 초록 계열, 파랑 계열, 보라 계열, 회색, 검정, 투명)
+
+                [모양]
+                (다음 중 가장 가까운 1개만 정확히 선택: 원형, 타원형, 장방형, 삼각형, 사각형, 마름모형, 오각형, 육각형, 팔각형, 기타)
+
+                [제형]
+                (다음 중 가장 가까운 1개만 정확히 선택: 정제, 경질캡슐, 연질캡슐, 기타)
+
+                [분할선]
+                (다음 중 가장 가까운 1개만 정확히 선택: 없음, (+)형, (-)형, 기타)
+
+                [현장브리핑]
+                - 판독된 외형·각인 특징 및 추정 약품·구급현장 주의사항 요약
+                """
+                try:
+                    with st.spinner("⚡ 알약 각인 · 외형 AI 자동 판독 중..."):
+                        p_res = client.models.generate_content(
+                            model="gemini-3.5-flash-lite",
+                            contents=[pill_prompt, p_proc],
+                            config={"temperature": 0.1, "max_output_tokens": 350},
+                        )
+                        p_text = p_res.text
+
+                        def extract_tag(tag_name):
+                            if f"[{tag_name}]" in p_text:
+                                return p_text.split(f"[{tag_name}]")[1].split("[")[0].strip().splitlines()[0].strip()
+                            return ""
+
+                        raw_drug = extract_tag("추정약품명")
+                        raw_f = extract_tag("앞면각인")
+                        raw_b = extract_tag("뒷면각인")
+                        raw_c = extract_tag("색상")
+                        raw_s = extract_tag("모양")
+                        raw_fm = extract_tag("제형")
+                        raw_ln = extract_tag("분할선")
+                        brief = p_text.split("[현장브리핑]")[1].strip() if "[현장브리핑]" in p_text else ""
+
+                        st.session_state["last_pill_file_id"] = cur_pill_id
+                        st.session_state["pill_drug_name"] = simplify_drug_keyword(raw_drug) if raw_drug not in ["", "없음"] else ""
+                        st.session_state["pill_front"] = "" if raw_f in ["", "없음"] else raw_f.upper()
+                        st.session_state["pill_back"] = "" if raw_b in ["", "없음"] else raw_b.upper()
+                        st.session_state["pill_color"] = raw_c if raw_c in COLOR_OPTIONS else None
+                        st.session_state["pill_shape"] = raw_s if raw_s in SHAPE_OPTIONS else None
+                        st.session_state["pill_form"] = raw_fm if raw_fm in FORM_OPTIONS else None
+                        st.session_state["pill_line"] = raw_ln if raw_ln in LINE_OPTIONS else None
+                        st.session_state["pill_analysis"] = brief
+                        st.session_state["auto_fill_kpic_from_mfds"] = True
+                        st.rerun()
+                except Exception as e:
+                    st.error(f"알약 자동 판독 오류: {e}")
+
+            render_rotation_controls("pill_rotate_deg", "last_pill_file_id", "pill")
+
+    # --------------------------------------
+    # 모드 B: 약포지(여러 알 혼합) 분리 스캔 (보조)
+    # --------------------------------------
+    else:
+        st.caption("⚠️ 비닐 빛 반사나 뒤집힌 알약은 각인이 안 보일 수 있습니다. 각인이 안 보이면 알약을 뒤집거나 2번 칸에 직접 식별문자를 입력해 주세요.")
+        pouch_file = None
+        if "카메라" in pill_mode:
+            pouch_file = st.camera_input("여러 알이 든 약포지를 평평하게 펴서 찍으세요", key="pouch_cam")
+        else:
+            pouch_file = st.file_uploader("약포지(여러 알 혼합) 사진을 업로드하세요", type=["jpg", "jpeg", "png"], key="pouch_up")
+
+        if pouch_file is None:
+            st.session_state["last_pouch_file_id"] = ""
+            st.session_state["pouch_rotate_deg"] = 0
+        else:
+            cur_p_deg = st.session_state["pouch_rotate_deg"]
+            po_orig, po_proc = prepare_image(pouch_file, cur_p_deg)
+            p_cap = f"스캔된 약포지 이미지 (회전: {cur_p_deg}°)" if cur_p_deg else "스캔된 약포지 이미지"
+            st.image(po_orig, caption=p_cap, use_container_width=True)
+
+            cur_pouch_id = f"{pouch_file.name}_{pouch_file.size}_{cur_p_deg}"
+            if cur_pouch_id != st.session_state["last_pouch_file_id"]:
+                pouch_prompt = """
+                당신은 119 구급대원을 보조하는 의약품 외형 분리 AI입니다.
+                사진 속 약포지(또는 한 화면)에 있는 각각의 알약들을 하나씩 분리해 외형과 식별문자를 JSON 배열로만 출력하세요.
+                무리하게 약품명을 추측하지 말고, 사진에서 실제로 관찰되는 특징만 정확히 적으세요.
+
+                각 객체 형식:
+                {
+                  "front": "표면에 보이는 영어/숫자 각인 (대문자, 없으면 빈 문자열 '')",
+                  "back": "반대편 각인이 보이면 기재 (없으면 '')",
+                  "color": "다음 중 1개만: 하양, 빨강 계열, 초록 계열, 파랑 계열, 보라 계열, 회색, 검정, 투명",
+                  "shape": "다음 중 1개만: 원형, 타원형, 장방형, 삼각형, 사각형, 마름모형, 오각형, 육각형, 팔각형, 기타",
+                  "form": "다음 중 1개만: 정제, 경질캡슐, 연질캡슐, 기타",
+                  "line": "다음 중 1개만: 없음, (+)형, (-)형, 기타",
+                  "note": "각인 유무 또는 뒤집힘 여부 등 1줄 현장 메모"
+                }
+                """
+                try:
+                    with st.spinner("⚡ 약포지 내 알약 개별 분리 및 외형 분석 중..."):
+                        po_res = client.models.generate_content(
+                            model="gemini-3.5-flash-lite",
+                            contents=[pouch_prompt, po_proc],
+                            config={
+                                "temperature": 0.1,
+                                "max_output_tokens": 900,
+                                "response_mime_type": "application/json",
+                            },
+                        )
+                        raw_json_str = po_res.text.strip()
+                        raw_json_str = re.sub(r"^```json\s*|\s*```$", "", raw_json_str).strip()
+                        parsed_list = json.loads(raw_json_str)
+                        if isinstance(parsed_list, dict):
+                            parsed_list = parsed_list.get("pills", [parsed_list])
+
+                        clean_pills = []
+                        for p_item in parsed_list:
+                            if not isinstance(p_item, dict):
+                                continue
+                            f_txt = str(p_item.get("front") or "").strip().upper()
+                            b_txt = str(p_item.get("back") or "").strip().upper()
+                            if f_txt in ["없음", "NONE", "NULL"]:
+                                f_txt = ""
+                            if b_txt in ["없음", "NONE", "NULL"]:
+                                b_txt = ""
+                            c_val = p_item.get("color") if p_item.get("color") in COLOR_OPTIONS else None
+                            s_val = p_item.get("shape") if p_item.get("shape") in SHAPE_OPTIONS else None
+                            fm_val = p_item.get("form") if p_item.get("form") in FORM_OPTIONS else None
+                            ln_val = p_item.get("line") if p_item.get("line") in LINE_OPTIONS else None
+                            note_val = str(p_item.get("note") or "").strip()
+
+                            clean_pills.append({
+                                "front": f_txt,
+                                "back": b_txt,
+                                "color": c_val,
+                                "shape": s_val,
+                                "form": fm_val,
+                                "line": ln_val,
+                                "note": note_val,
+                            })
+
+                        st.session_state["last_pouch_file_id"] = cur_pouch_id
+                        st.session_state["pouch_pills"] = clean_pills
+                        st.rerun()
+                except Exception as e:
+                    st.error(f"약포지 분리 분석 오류: {e}")
+
+            render_rotation_controls("pouch_rotate_deg", "last_pouch_file_id", "pouch")
+
+        # 감지된 알약 개별 리스트 출력 및 원클릭 조건 적용
+        if st.session_state["pouch_pills"]:
+            st.success(f"📦 총 **{len(st.session_state['pouch_pills'])}개**의 알약이 감지되었습니다. 조회할 알약 버튼을 누르세요.")
+            for idx, p_obj in enumerate(st.session_state["pouch_pills"], start=1):
+                imp_str = f"앞[{p_obj['front'] or '-'}] / 뒤[{p_obj['back'] or '-'}]"
+                vis_str = " · ".join([x for x in [p_obj["color"], p_obj["shape"], p_obj["form"], p_obj["line"]] if x])
+                with st.container(border=True):
+                    c_info, c_btn = st.columns([2.2, 1])
+                    with c_info:
+                        st.markdown(f"**{idx}번 알약** — 각인 `{imp_str}`")
+                        st.caption(f"외형: {vis_str or '미상'} | {p_obj['note']}")
+                    with c_btn:
+                        if st.button(f"🔍 {idx}번 조건 적용", key=f"apply_pouch_{idx}", use_container_width=True):
+                            st.session_state["pill_front"] = p_obj["front"]
+                            st.session_state["pill_back"] = p_obj["back"]
+                            st.session_state["pill_color"] = p_obj["color"]
+                            st.session_state["pill_shape"] = p_obj["shape"]
+                            st.session_state["pill_form"] = p_obj["form"]
+                            st.session_state["pill_line"] = p_obj["line"]
+                            st.session_state["pill_drug_name"] = ""
+                            st.session_state["auto_fill_kpic_from_mfds"] = True
+                            st.rerun()
 
     # 2번 섹션: 식별 표시 (앞 · 뒤) 및 약학정보원 외형 체크
     st.divider()
     st.subheader("2. 식별 표시 (앞 · 뒤) 및 약학정보원 외형 선택")
-    st.caption("예: '2K'만 입력해도 2K, 2K5, 2K C1, 2|K 등 2K가 포함된 모든 식약처 등록 약품이 0.01초 만에 조회됩니다.")
+    st.caption("※ 정확한 판별을 위해서는 낱개로 식별문자(앞·뒤)를 직접 입력하는 것을 권장합니다. (예: '2K'만 입력해도 2K 포함 전 품목 즉시 조회)")
 
     col_f, col_b = st.columns(2)
     with col_f:
@@ -486,6 +637,10 @@ with tab_pill:
 
     if reset_all:
         st.session_state["last_pill_file_id"] = ""
+        st.session_state["pill_rotate_deg"] = 0
+        st.session_state["last_pouch_file_id"] = ""
+        st.session_state["pouch_rotate_deg"] = 0
+        st.session_state["pouch_pills"] = []
         st.session_state["pill_analysis"] = ""
         st.session_state["pill_drug_name"] = ""
         st.session_state["pill_front"] = ""
@@ -655,10 +810,12 @@ with tab_rx:
         st.session_state["last_rx_file_id"] = ""
         st.session_state["rx_rotate_deg"] = 0
     else:
-        rx_orig, rx_proc = prepare_image(rx_file, st.session_state["rx_rotate_deg"])
-        st.image(rx_orig, caption="스캔된 처방전·약봉투", use_container_width=True)
+        cur_rx_deg = st.session_state["rx_rotate_deg"]
+        rx_orig, rx_proc = prepare_image(rx_file, cur_rx_deg)
+        rx_cap = f"스캔된 처방전·약봉투 (회전: {cur_rx_deg}°)" if cur_rx_deg else "스캔된 처방전·약봉투"
+        st.image(rx_orig, caption=rx_cap, use_container_width=True)
 
-        cur_rx_id = f"{rx_file.name}_{rx_file.size}_{st.session_state['rx_rotate_deg']}"
+        cur_rx_id = f"{rx_file.name}_{rx_file.size}_{cur_rx_deg}"
         if cur_rx_id != st.session_state["last_rx_file_id"]:
             rx_prompt = """
             당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
@@ -707,16 +864,7 @@ with tab_rx:
             except Exception as e:
                 st.error(f"처방전 자동 분석 오류: {e}")
 
-        col_rot, col_re = st.columns(2)
-        with col_rot:
-            if st.button("🔄 사진 90° 회전 후 재판독", key="rot_rx", use_container_width=True):
-                st.session_state["rx_rotate_deg"] = (st.session_state["rx_rotate_deg"] + 90) % 360
-                st.session_state["last_rx_file_id"] = ""
-                st.rerun()
-        with col_re:
-            if st.button("🔁 현재 각도 다시 판독", key="re_rx", use_container_width=True):
-                st.session_state["last_rx_file_id"] = ""
-                st.rerun()
+        render_rotation_controls("rx_rotate_deg", "last_rx_file_id", "rx")
 
     if st.session_state["rx_analysis"]:
         st.divider()
