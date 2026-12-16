@@ -220,3 +220,4 @@ with col2:
         "🔗 약학정보원 낱알검색 이동",
         "https://www.health.kr/searchIdentity/search.asp",
         use_container_width=True,
+    )
