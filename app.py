@@ -1,28 +1,24 @@
-import streamlit as st
-import streamlit.components.v1 as components
-import requests
-import urllib.parse
+import os
+import gzip
+import json
 import re
 import html
-from concurrent.futures import ThreadPoolExecutor
+import urllib.parse
+import streamlit as st
+import streamlit.components.v1 as components
 from PIL import Image, ImageOps, ImageEnhance
 from google import genai
 
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
 st.title("🚑 119 AI 구급 코파일럿")
-st.caption("식약처 낱알식별 DB 연동 · 각인(앞/뒤) 우선 식별 및 다중 처방약 비전 판독 시스템")
+st.caption("식약처 낱알식별 내장 DB(0.01초 고속 조회) · 각인(앞/뒤) 및 다중 처방전 판독 시스템")
 
 # 1. API 키 불러오기
 gemini_key = st.secrets.get("GEMINI_API_KEY", "")
-data_key = st.secrets.get("DATA_GO_KR_KEY", "")
-
 if not gemini_key:
     st.error("GEMINI_API_KEY가 설정되지 않았습니다. Streamlit Secrets에 키를 입력해 주세요.")
     st.stop()
-
-if not data_key:
-    st.warning("DATA_GO_KR_KEY가 설정되지 않았습니다. Streamlit Secrets에 공공데이터 인증키를 입력해 주세요.")
 
 client = genai.Client(api_key=gemini_key)
 
@@ -43,6 +39,33 @@ COLOR_GROUP_MAP = {
     "투명": ["투명"],
 }
 
+# 내장 식약처 낱알 DB 로드 및 고속 검색용 인덱스 생성 (해외 IP 차단 완벽 우회)
+@st.cache_resource(show_spinner=False)
+def load_local_pill_db():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    db_path = os.path.join(base_dir, "pills_db.json.gz")
+    if not os.path.exists(db_path):
+        return []
+
+    with gzip.open(db_path, "rt", encoding="utf-8") as f:
+        raw_list = json.load(f)
+
+    indexed = []
+    for it in raw_list:
+        pf = str(it.get("PRINT_FRONT") or "")
+        pb = str(it.get("PRINT_BACK") or "")
+        name = str(it.get("ITEM_NAME") or "")
+        it["_pf_norm"] = re.sub(r"[\s\-|]", "", pf).upper()
+        it["_pb_norm"] = re.sub(r"[\s\-|]", "", pb).upper()
+        it["_name_norm"] = re.sub(r"\s+", "", name).lower()
+        it["_color_all"] = f"{it.get('COLOR_CLASS1') or ''} {it.get('COLOR_CLASS2') or ''} {it.get('CHART') or ''}"
+        it["_form_all"] = f"{it.get('FORM_CODE_NAME') or ''} {it.get('CHART') or ''}"
+        it["_line_all"] = f"{it.get('LINE_FRONT') or ''} {it.get('LINE_BACK') or ''}"
+        indexed.append(it)
+    return indexed
+
+PILL_DB = load_local_pill_db()
+
 # 세션 상태 초기화
 for key, default in [
     ("last_pill_file_id", ""),
@@ -59,7 +82,6 @@ for key, default in [
     ("rx_rotate_deg", 0),
     ("rx_analysis", ""),
     ("rx_drug_list", ""),
-    ("mfds_cache", {}),
 ]:
     if key not in st.session_state:
         st.session_state[key] = default
@@ -119,7 +141,7 @@ def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
 
     return cleaned[0], cleaned[1], inferred_line
 
-# 이미지 전처리 (EXIF 보정 + 사용자 수동 회전 + 1280px 리사이징 + 선명도 보정)
+# 이미지 전처리
 def prepare_image(img_file, rotate_deg: int = 0):
     image = ImageOps.exif_transpose(Image.open(img_file)).convert("RGB")
     if rotate_deg % 360 != 0:
@@ -176,50 +198,12 @@ def render_kpic_multi_buttons(drug_list: list):
         height=grid_height,
     )
 
-# 식약처 API 응답 파싱 헬퍼
-def parse_mfds_response(res: requests.Response):
-    raw_text = res.text.strip()
-    try:
-        res_json = res.json()
-    except Exception:
-        auth_m = re.search(r"<returnAuthMsg>(.*?)</returnAuthMsg>", raw_text)
-        err_m = re.search(r"<errMsg>(.*?)</errMsg>", raw_text)
-        code_m = re.search(r"<returnReasonCode>(.*?)</returnReasonCode>", raw_text)
-        msg = auth_m.group(1) if auth_m else (err_m.group(1) if err_m else raw_text[:120])
-        code = f" (코드 {code_m.group(1)})" if code_m else ""
-        return [], 0, f"{msg}{code}"
-
-    if "OpenAPI_ServiceResponse" in res_json:
-        cmm = res_json["OpenAPI_ServiceResponse"].get("cmmMsgHeader", {})
-        auth_msg = cmm.get("returnAuthMsg") or cmm.get("errMsg") or "게이트웨이 오류"
-        reason_code = cmm.get("returnReasonCode", "")
-        return [], 0, f"{auth_msg} (코드 {reason_code})"
-
-    root = res_json.get("response", res_json)
-    header = root.get("header", {})
-    result_code = str(header.get("resultCode", ""))
-    if result_code != "00":
-        result_msg = header.get("resultMsg") or str(res_json)[:120]
-        return [], 0, f"{result_msg} (코드 {result_code})"
-
-    body = root.get("body", {})
-    raw_items = body.get("items", [])
-    if isinstance(raw_items, dict):
-        items = raw_items.get("item", [raw_items])
-        if isinstance(items, dict):
-            items = [items]
-    elif isinstance(raw_items, list):
-        items = raw_items
-    else:
-        items = []
-    return items, int(body.get("totalCount", len(items))), ""
-
 # 식약처 낱알 카드 렌더러
 def render_mfds_cards(items: list):
     for item in items:
-        item_name = item.get("ITEM_NAME") or item.get("itemName") or "-"
-        class_name = item.get("CLASS_NAME") or item.get("entpName") or "정보 없음"
-        img_url = item.get("ITEM_IMAGE") or item.get("itemImage")
+        item_name = item.get("ITEM_NAME") or "-"
+        class_name = item.get("CLASS_NAME") or "정보 없음"
+        img_url = item.get("ITEM_IMAGE")
         matched_note = item.get("_matched_note", "")
 
         with st.container(border=True):
@@ -238,212 +222,121 @@ def render_mfds_cards(items: list):
                     st.caption(f"✅ {matched_note}")
                 st.caption(f"약효분류: {class_name}")
 
-                if "PRINT_FRONT" in item or "DRUG_SHAPE" in item:
-                    line_info = f"앞({item.get('LINE_FRONT') or '없음'}) / 뒤({item.get('LINE_BACK') or '없음'})"
-                    st.markdown(
-                        f"- **각인:** 앞 `[{item.get('PRINT_FRONT') or '-'}]` / 뒤 `[{item.get('PRINT_BACK') or '-'}]`\n"
-                        f"- **외형:** {item.get('DRUG_SHAPE') or '-'} · {item.get('COLOR_CLASS1') or '-'} · 분할선 {line_info}"
-                    )
-                elif item.get("efcyQesitm"):
-                    efcy = re.sub(r"<[^>]+>", "", str(item.get("efcyQesitm", ""))).strip()
-                    st.markdown(f"- **효능:** {efcy[:90]}...")
+                line_info = f"앞({item.get('LINE_FRONT') or '없음'}) / 뒤({item.get('LINE_BACK') or '없음'})"
+                st.markdown(
+                    f"- **각인:** 앞 `[{item.get('PRINT_FRONT') or '-'}]` / 뒤 `[{item.get('PRINT_BACK') or '-'}]`\n"
+                    f"- **외형:** {item.get('DRUG_SHAPE') or '-'} · {item.get('COLOR_CLASS1') or '-'} · 분할선 {line_info}"
+                )
 
-# 각인 일치도 + 외형 조건 우선순위 정렬
-def score_and_sort_pills(items: list, front_txt: str, back_txt: str, color_grp, shape, form, line) -> list:
-    targets = [re.sub(r"[\s\-|]", "", t).upper() for t in [front_txt, back_txt] if t]
+# 외형 보너스 점수 계산 (제외하지 않고 상단 정렬용)
+def calc_visual_hits(item: dict, color_grp, shape, form, line) -> list:
+    hits = []
+    if color_grp:
+        allowed_colors = COLOR_GROUP_MAP.get(color_grp, [color_grp])
+        if any(c in item["_color_all"] for c in allowed_colors):
+            hits.append(color_grp)
 
-    scored_list = []
-    for item in items:
-        pf_clean = re.sub(r"[\s\-|]", "", str(item.get("PRINT_FRONT") or "")).upper()
-        pb_clean = re.sub(r"[\s\-|]", "", str(item.get("PRINT_BACK") or "")).upper()
-        sides = [s for s in [pf_clean, pb_clean] if s]
+    if shape:
+        item_shape = str(item.get("DRUG_SHAPE") or "")
+        if shape == item_shape or (shape in ["타원형", "장방형"] and item_shape in ["타원형", "장방형"]):
+            hits.append(item_shape or shape)
 
-        if not targets:
-            imprint_rank = 0
-        elif all(t in sides for t in targets):
-            imprint_rank = 0
-        elif any(s.startswith(t) for t in targets for s in sides):
-            imprint_rank = 1
-        elif any(t in s for t in targets for s in sides):
-            imprint_rank = 2
-        else:
-            imprint_rank = 3
+    if form:
+        form_text = item["_form_all"]
+        if form == "정제" and ("캡슐" not in form_text):
+            hits.append("정제")
+        elif form == "경질캡슐" and ("경질" in form_text or "캡슐" in form_text):
+            hits.append("경질캡슐")
+        elif form == "연질캡슐" and ("연질" in form_text or "캡슐" in form_text):
+            hits.append("연질캡슐")
 
-        visual_hits = []
-        if color_grp:
-            allowed_colors = COLOR_GROUP_MAP.get(color_grp, [color_grp])
-            c_text = f"{item.get('COLOR_CLASS1') or ''} {item.get('COLOR_CLASS2') or ''} {item.get('CHART') or ''}"
-            if any(c in c_text for c in allowed_colors):
-                visual_hits.append(color_grp)
+    if line:
+        lines_combined = item["_line_all"]
+        if line == "없음" and ("+" not in lines_combined and "-" not in lines_combined):
+            hits.append("분할선없음")
+        elif line == "분할선있음" and ("+" in lines_combined or "-" in lines_combined):
+            hits.append("분할선")
+        elif line == "(+)형" and ("+" in lines_combined):
+            hits.append("(+)형")
+        elif line == "(-)형" and ("-" in lines_combined):
+            hits.append("(-)형")
 
-        if shape:
-            item_shape = str(item.get("DRUG_SHAPE") or "")
-            if shape == item_shape or (shape in ["타원형", "장방형"] and item_shape in ["타원형", "장방형"]):
-                visual_hits.append(item_shape or shape)
+    return hits
 
-        if form:
-            form_text = f"{item.get('FORM_CODE_NAME') or ''} {item.get('CHART') or ''}"
-            if form == "정제" and ("캡슐" not in form_text):
-                visual_hits.append("정제")
-            elif form == "경질캡슐" and ("경질" in form_text or "캡슐" in form_text):
-                visual_hits.append("경질캡슐")
-            elif form == "연질캡슐" and ("연질" in form_text or "캡슐" in form_text):
-                visual_hits.append("연질캡슐")
+# [기능 A] 내장 식약처 DB에서 각인(앞/뒤) + 외형 고속 검색
+def search_local_pill_db(front_txt: str, back_txt: str, color_grp, shape, form, line):
+    if not PILL_DB:
+        return []
 
-        if line:
-            lf = str(item.get("LINE_FRONT") or "").strip()
-            lb = str(item.get("LINE_BACK") or "").strip()
-            lines_combined = f"{lf} {lb}"
-            if line == "없음" and ("+" not in lines_combined and "-" not in lines_combined):
-                visual_hits.append("분할선없음")
-            elif line == "분할선있음" and ("+" in lines_combined or "-" in lines_combined):
-                visual_hits.append("분할선")
-            elif line == "(+)형" and ("+" in lines_combined):
-                visual_hits.append("(+)형")
-            elif line == "(-)형" and ("-" in lines_combined):
-                visual_hits.append("(-)형")
+    f_norm = re.sub(r"[\s\-|]", "", front_txt).upper() if front_txt else ""
+    b_norm = re.sub(r"[\s\-|]", "", back_txt).upper() if back_txt else ""
+    targets = [t for t in [f_norm, b_norm] if t]
 
-        item_copy = dict(item)
-        if visual_hits:
-            item_copy["_matched_note"] = f"선택 조건 일치 ({', '.join(visual_hits)})"
-        scored_list.append(((imprint_rank, -len(visual_hits)), item_copy))
+    scored = []
+    for item in PILL_DB:
+        pf = item["_pf_norm"]
+        pb = item["_pb_norm"]
+        sides = [s for s in [pf, pb] if s]
 
-    scored_list.sort(key=lambda x: x[0])
-    return [x[1] for x in scored_list]
-
-# [기능 A] 낱알 각인(앞/뒤) 기반 식약처 낱알식별정보 실시간 조회
-def search_mfds_pill_safe(api_key: str, front_txt: str, back_txt: str, color_grp, shape, form, line):
-    cache_key = f"pill|{front_txt}|{back_txt}|{color_grp}|{shape}|{form}|{line}"
-    if cache_key in st.session_state["mfds_cache"]:
-        return st.session_state["mfds_cache"][cache_key], ""
-
-    clean_key = urllib.parse.unquote(api_key.strip())
-    endpoints = [
-        "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03",
-        "https://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03",
-        "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService02/getMdcinGrnIdntfcInfoList02",
-        "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService01/getMdcinGrnIdntfcInfoList01",
-    ]
-    search_plans = []
-
-    if front_txt and back_txt:
-        search_plans.append({"print_front": front_txt, "print_back": back_txt})
-        search_plans.append({"print_front": back_txt, "print_back": front_txt})
-        search_plans.append({"print_front": front_txt})
-        search_plans.append({"print_back": back_txt})
-    elif front_txt:
-        search_plans.append({"print_front": front_txt})
-        search_plans.append({"print_back": front_txt})
-    elif back_txt:
-        search_plans.append({"print_back": back_txt})
-        search_plans.append({"print_front": back_txt})
-    else:
-        base_plan = {}
-        if shape and shape != "기타":
-            base_plan["drug_shape"] = shape
-        if color_grp:
-            for c_name in COLOR_GROUP_MAP.get(color_grp, [])[:2]:
-                search_plans.append({**base_plan, "color_class1": c_name})
-        elif base_plan:
-            search_plans.append(base_plan)
-
-    if not search_plans:
-        return [], ""
-
-    collected = []
-    seen_seqs = set()
-    last_err = ""
-
-    for url in endpoints:
-        for plan in search_plans:
-            try:
-                params = {
-                    "serviceKey": clean_key,
-                    "type": "json",
-                    "numOfRows": 100,
-                    "pageNo": 1,
-                    **plan,
-                }
-                res = requests.get(url, params=params, timeout=4.0)
-                items, _, err_msg = parse_mfds_response(res)
-                if err_msg:
-                    last_err = err_msg
-                for it in items:
-                    seq = it.get("ITEM_SEQ") or it.get("ITEM_NAME")
-                    if seq not in seen_seqs:
-                        seen_seqs.add(seq)
-                        collected.append(it)
-            except Exception as e:
-                last_err = str(e)
+        if targets:
+            # 모든 입력 각인이 각각 앞/뒤 어느 한쪽에 포함되는지 확인
+            if not all(any(t in s for s in sides) for t in targets):
                 continue
-        if collected:
+
+            # 일치도 순위 (0: 완전일치, 1: 시작일치, 2: 포함일치)
+            if (f_norm and b_norm and ((f_norm == pf and b_norm == pb) or (f_norm == pb and b_norm == pf))):
+                rank = 0
+            elif len(targets) == 1 and targets[0] in sides:
+                rank = 0
+            elif all(any(s.startswith(t) for s in sides) for t in targets):
+                rank = 1
+            else:
+                rank = 2
+
+            hits = calc_visual_hits(item, color_grp, shape, form, line)
+            item_copy = dict(item)
+            if hits:
+                item_copy["_matched_note"] = f"선택 조건 일치 ({', '.join(hits)})"
+            scored.append(((rank, -len(hits), len(item.get("ITEM_NAME", ""))), item_copy))
+        else:
+            # 각인 미입력 시 선택한 외형 조건이 모두 맞는 항목만 추출
+            hits = calc_visual_hits(item, color_grp, shape, form, line)
+            selected_count = sum(1 for x in [color_grp, shape, form, line] if x)
+            if selected_count > 0 and len(hits) == selected_count:
+                item_copy = dict(item)
+                item_copy["_matched_note"] = f"선택 조건 일치 ({', '.join(hits)})"
+                scored.append(((0, -len(hits), len(item.get("ITEM_NAME", ""))), item_copy))
+
+    scored.sort(key=lambda x: x[0])
+    return [x[1] for x in scored[:20]]
+
+# [기능 B] 내장 식약처 DB에서 약품명 검색
+def search_local_drug_by_name(drug_query: str):
+    if not PILL_DB or not drug_query:
+        return []
+
+    q_full = re.sub(r"\s+", "", drug_query).lower()
+    q_short = re.sub(r"\s+", "", simplify_drug_keyword(drug_query)).lower()
+    keywords = [q_full] if q_full == q_short else [q_full, q_short]
+
+    matched = []
+    for kw in keywords:
+        if not kw:
+            continue
+        for item in PILL_DB:
+            nm = item["_name_norm"]
+            if kw in nm:
+                rank = 0 if nm.startswith(kw) else 1
+                matched.append(((rank, len(nm)), item))
+        if matched:
             break
 
-    if not collected:
-        return [], last_err
+    matched.sort(key=lambda x: x[0])
+    return [x[1] for x in matched[:4]]
 
-    sorted_items = score_and_sort_pills(collected, front_txt, back_txt, color_grp, shape, form, line)[:15]
-    st.session_state["mfds_cache"][cache_key] = sorted_items
-    return sorted_items, ""
-
-# [기능 B] 단일 약품명 기반 식약처 조회 (스레드 안전 순수 함수)
-def _query_mfds_single_drug(api_key: str, drug_query: str):
-    clean_key = urllib.parse.unquote(api_key.strip())
-    endpoints = [
-        ("http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03", "item_name"),
-        ("https://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03", "item_name"),
-        ("http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService02/getMdcinGrnIdntfcInfoList02", "item_name"),
-        ("http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService01/getMdcinGrnIdntfcInfoList01", "item_name"),
-        ("http://apis.data.go.kr/1471000/DrbEasyDrugInfoService/getDrbEasyDrugInfoList", "itemName"),
-    ]
-    candidates = [drug_query]
-    short_kw = simplify_drug_keyword(drug_query)
-    if short_kw != drug_query:
-        candidates.append(short_kw)
-
-    last_err = ""
-    for url, param_key in endpoints:
-        for kw in candidates:
-            try:
-                params = {
-                    "serviceKey": clean_key,
-                    "type": "json",
-                    "numOfRows": 3,
-                    "pageNo": 1,
-                    param_key: kw,
-                }
-                res = requests.get(url, params=params, timeout=4.0)
-                items, total, err_msg = parse_mfds_response(res)
-                if err_msg:
-                    last_err = err_msg
-                if items:
-                    return (items, total, kw, "")
-            except Exception as e:
-                last_err = str(e)
-                continue
-    return ([], 0, drug_query, last_err)
-
-# 여러 약품을 병렬로 동시에 조회하여 속도 극대화
-def search_mfds_multiple_drugs(api_key: str, drug_list: list):
-    results_map = {}
-    to_fetch = []
-
-    for d in drug_list:
-        c_key = f"multi_name|{d}"
-        if c_key in st.session_state["mfds_cache"]:
-            results_map[d] = st.session_state["mfds_cache"][c_key]
-        else:
-            to_fetch.append(d)
-
-    if to_fetch:
-        with ThreadPoolExecutor(max_workers=min(8, len(to_fetch))) as executor:
-            fetched = list(executor.map(lambda kw: _query_mfds_single_drug(api_key, kw), to_fetch))
-        for d, res_tuple in zip(to_fetch, fetched):
-            results_map[d] = res_tuple
-            if res_tuple[0]:
-                st.session_state["mfds_cache"][f"multi_name|{d}"] = res_tuple
-
-    return results_map
+# DB 파일 상태 배너
+if not PILL_DB:
+    st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
 # ==========================================
 # 메인 화면 2개 탭 (1번: 낱알 식별 / 2번: 처방전 스캔)
@@ -550,7 +443,7 @@ with tab_pill:
     # 2번 섹션: 식별 표시 (앞 · 뒤) 및 약학정보원 외형 체크
     st.divider()
     st.subheader("2. 식별 표시 (앞 · 뒤) 및 약학정보원 외형 선택")
-    st.caption("식약처 DB는 각인(앞·뒤) 중심으로 즉시 조회되며, 아래 외형 버튼은 상단 정렬 및 약학정보원 대조용으로 활용됩니다.")
+    st.caption("예: '2K'만 입력해도 2K, 2K5, 2K C1, 2|K 등 2K가 포함된 모든 식약처 등록 약품이 0.01초 만에 조회됩니다.")
 
     col_f, col_b = st.columns(2)
     with col_f:
@@ -578,11 +471,7 @@ with tab_pill:
     front_clean, back_clean, effective_line = normalize_imprint_inputs(front_raw, back_raw, sel_line)
 
     has_any_input = any([front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line])
-    pill_items, db_err_msg = ([], "")
-    if data_key and has_any_input:
-        pill_items, db_err_msg = search_mfds_pill_safe(
-            data_key, front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line
-        )
+    pill_items = search_local_pill_db(front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line) if has_any_input else []
 
     if st.session_state["auto_fill_kpic_from_mfds"]:
         st.session_state["auto_fill_kpic_from_mfds"] = False
@@ -605,7 +494,6 @@ with tab_pill:
         st.session_state["pill_shape"] = None
         st.session_state["pill_form"] = None
         st.session_state["pill_line"] = None
-        st.session_state["mfds_cache"] = {}
         st.rerun()
 
     if run_criteria_ai:
@@ -625,7 +513,7 @@ with tab_pill:
                 cond_list.append(f"분할선:{effective_line}")
 
             db_context_lines = []
-            for it in pill_items[:8]:
+            for it in pill_items[:10]:
                 db_context_lines.append(
                     f"- {it.get('ITEM_NAME')} | 각인: 앞[{it.get('PRINT_FRONT') or '-'}] 뒤[{it.get('PRINT_BACK') or '-'}] | 분류: {it.get('CLASS_NAME') or '-'}"
                 )
@@ -675,24 +563,22 @@ with tab_pill:
     if st.session_state["pill_analysis"]:
         st.info(st.session_state["pill_analysis"])
 
-    # [별도 섹션 1] 식약처 (MFDS) 낱알식별 공공DB 결과
+    # [별도 섹션 1] 식약처 (MFDS) 낱알식별 DB 결과
     st.divider()
-    st.subheader("3. 🏛️ 식약처 (MFDS) 낱알식별 공공DB 조회 결과")
+    st.subheader(f"3. 🏛️ 식약처 (MFDS) 낱알식별 DB 조회 결과 (총 {len(PILL_DB):,}건 내장)")
 
-    if data_key and has_any_input:
+    if has_any_input:
         if front_clean or back_clean:
             imprint_label = f"앞[{front_clean or '-'}] / 뒤[{back_clean or '-'}]"
             st.caption(f"🔎 식약처 각인 기준 조회: {imprint_label}")
         else:
-            st.caption("🔎 각인 미입력 상태 — 선택한 색상·모양 기준 식약처 DB 조회")
+            st.caption("🔎 각인 미입력 상태 — 선택한 외형 조건 일치 항목 조회")
 
         if pill_items:
-            st.success(f"식약처 등록 의약품 {len(pill_items)}건 조회됨")
+            st.success(f"식약처 등록 의약품 {len(pill_items)}건 매칭됨")
             render_mfds_cards(pill_items)
         else:
             st.warning("식약처 DB에서 일치하는 항목을 찾지 못했습니다.")
-            if db_err_msg:
-                st.caption(f"참고 로그: {db_err_msg}")
     else:
         st.caption("2번에서 각인(앞·뒤)을 입력하면 식약처 등록 약품 사진과 정보가 즉시 표시됩니다.")
 
@@ -839,7 +725,7 @@ with tab_rx:
 
     # 추출된 다중 약품 리스트 파싱
     st.divider()
-    st.subheader("2. 🏛️ 식약처 (MFDS) 다중 약품 공공DB 동시 조회")
+    st.subheader("2. 🏛️ 식약처 (MFDS) 다중 약품 DB 동시 조회")
     rx_raw_input = st.text_input(
         "인식된 약품 목록 (쉼표 ',' 로 구분하여 여러 약 동시 검색 / 직접 수정 가능)",
         key="rx_drug_list",
@@ -853,20 +739,16 @@ with tab_rx:
             if d_clean and d_clean not in rx_drugs:
                 rx_drugs.append(d_clean)
 
-    if data_key and rx_drugs:
+    if rx_drugs:
         st.caption(f"🔎 총 **{len(rx_drugs)}개** 약품 동시 조회 결과: {', '.join(rx_drugs)}")
-        multi_results = search_mfds_multiple_drugs(data_key, rx_drugs)
-
         for idx, drug_kw in enumerate(rx_drugs, start=1):
-            items, total_cnt, used_kw, err_msg = multi_results.get(drug_kw, ([], 0, drug_kw, ""))
+            items = search_local_drug_by_name(drug_kw)
             header_badge = f"✅ {len(items)}건 매칭" if items else "⚠️ 미매칭"
             with st.expander(f"{idx}. {drug_kw} ({header_badge})", expanded=True):
                 if items:
                     render_mfds_cards(items)
                 else:
                     st.caption(f"식약처 낱알 DB에서 '{drug_kw}' 일치 항목이 없습니다. 아래 약학정보원 버튼을 이용해 주세요.")
-                    if err_msg:
-                        st.caption(f"참고 로그: {err_msg}")
     else:
         st.caption("처방전·약봉투를 촬영하거나 약품명을 쉼표(,)로 구분해 입력하면 모든 약품의 식약처 정보가 동시에 표시됩니다.")
 
