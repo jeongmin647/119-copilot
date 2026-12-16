@@ -1,4 +1,3 @@
-import io
 import os
 import time
 import gzip
@@ -257,14 +256,13 @@ def mask_sensitive_info(text: str) -> str:
     )
     return masked
 
-# 처방전 표시 이미지 개인정보 영역 블러 마스킹 헬퍼
+# 처방전 표시 이미지 개인정보 영역 블러 마스킹 헬퍼 (상단~중단 개인정보 구간만 정밀 블러)
 def blur_rx_display_image(img: Image.Image) -> Image.Image:
     w, h = img.size
-    # 상단~중단 개인정보 기재 영역(성명·주민번호·연락처 위치)을 강하게 블러 처리
-    top_box = (0, 0, w, int(h * 0.62))
-    blurred_full = img.filter(ImageFilter.GaussianBlur(radius=18))
+    mask_box = (int(w * 0.05), int(h * 0.16), int(w * 0.95), int(h * 0.56))
+    blurred_full = img.filter(ImageFilter.GaussianBlur(radius=14))
     out = img.copy()
-    out.paste(blurred_full.crop(top_box), top_box)
+    out.paste(blurred_full.crop(mask_box), mask_box)
     return out
 
 # 내장 식약처 낱알 DB 로드 및 고속 검색용 인덱스 생성
@@ -474,7 +472,7 @@ def single_chip_selector(label: str, options: list, key: str):
         st.session_state[key] = val
         return val
 
-# 촬영 · 업로드 통합 입력 헬퍼 (후면 카메라 우선 지원)
+# 촬영 · 업로드 통합 입력 헬퍼 (중복 위젯 없이 깔끔하게 전환)
 def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
     mode_key = f"{key_prefix}_input_mode"
     if mode_key not in st.session_state:
@@ -498,14 +496,6 @@ def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
         )
 
     if mode == "📸 앱 내 카메라 바로 켜기":
-        # 모바일 브라우저에서 후면 카메라(environment)를 직접 열도록 안내 및 파일 선택 연동
-        st.caption("📷 모바일에서 전면(셀피) 카메라가 고정될 때는 아래 **[후면 카메라 촬영]** 버튼 또는 파일 업로드를 이용하세요.")
-        uploaded = st.file_uploader(
-            f"📷 후면 카메라 촬영 ({cam_label})",
-            key=f"{key_prefix}_rear_up",
-        )
-        if uploaded is not None:
-            return uploaded
         return st.camera_input(cam_label, key=f"{key_prefix}_cam")
     return st.file_uploader(upload_label, key=f"{key_prefix}_up")
 
