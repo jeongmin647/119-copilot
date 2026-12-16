@@ -20,7 +20,7 @@ if not gemini_key:
 
 client = genai.Client(api_key=gemini_key)
 
-# 용량 단위 제거 헬퍼 (식약처 DB 매칭률 향상용)
+# 용량 단위 제거 헬퍼
 def clean_drug_name(name: str) -> str:
     name = name.split("(")[0].strip()
     name = re.sub(
@@ -31,9 +31,37 @@ def clean_drug_name(name: str) -> str:
     )
     return name.strip()
 
+# 식약처 API 캐싱 조회 (동일 약품 0.01초 즉시 응답 + 2.5초 타임아웃)
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_mfds_pill_info(api_key: str, query_str: str):
+    url = "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService01/getMdcinGrnIdntfcInfoList01"
+    if re.search("[가-힣]", query_str):
+        params = {
+            "serviceKey": api_key,
+            "type": "json",
+            "numOfRows": 3,
+            "pageNo": 1,
+            "item_name": query_str,
+        }
+        res = requests.get(url, params=params, timeout=2.5).json()
+        return res.get("body", {}).get("items", [])
+    else:
+        for field in ["print_front", "print_back"]:
+            params = {
+                "serviceKey": api_key,
+                "type": "json",
+                "numOfRows": 3,
+                "pageNo": 1,
+                field: query_str,
+            }
+            res = requests.get(url, params=params, timeout=2.5).json()
+            items = res.get("body", {}).get("items", [])
+            if items:
+                return items
+        return []
+
 # 2. 사진 입력
 st.subheader("약봉투 · 처방전 · 낱알 촬영")
-st.caption("💡 팁: 약품명이나 알약 각인이 화면 중앙에 크게 들어오도록 가까이 찍으면 정확도가 크게 올라갑니다.")
 tab1, tab2 = st.tabs(["📁 사진 파일 업로드 (PC/갤러리)", "📸 카메라 바로 촬영 (모바일)"])
 
 img_file = None
@@ -47,83 +75,81 @@ with tab2:
         img_file = captured
 
 if img_file:
-    # 스마트폰 세로 촬영 EXIF 회전 보정
+    # 자동 정방향 회전 + 전송 속도 최적화를 위한 1280px 리사이징
     image = ImageOps.exif_transpose(Image.open(img_file)).convert("RGB")
-    # 알약 각인 및 흐린 글자 판독용 고대비/선명도 보정 이미지 생성
-    enhanced_image = ImageEnhance.Contrast(image).enhance(1.6)
-    enhanced_image = ImageEnhance.Sharpness(enhanced_image).enhance(2.2)
+    image.thumbnail((1280, 1280))
 
-    st.image(image, caption="스캔된 현장 이미지 (자동 정방향 보정 완료)", use_container_width=True)
+    # 글자 및 알약 각인 선명도 보정 (1장만 전송해 속도 극대화)
+    processed_image = ImageEnhance.Contrast(image).enhance(1.35)
+    processed_image = ImageEnhance.Sharpness(processed_image).enhance(1.6)
+
+    st.image(image, caption="스캔된 현장 이미지", use_container_width=True)
 
     if st.button("🔍 AI 약품 식별 및 현장 위험도 분석", type="primary", use_container_width=True):
-        with st.spinner("고해상도 이미지 판독 및 식약처 낱알식별 DB 조회 중..."):
-            prompt = """
-            당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
-            첨부된 첫 번째(원본)와 두 번째(고대비 보정) 이미지를 함께 대조하여 글자와 알약 각인을 판독하세요.
-            절대 없는 글자를 추측해서 지어내지 말고, 흐려서 안 보이면 '없음'으로 적으세요.
+        prompt = """
+        당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
+        이미지 속 한글 약품명 또는 알약 각인·외형을 판독해 아래 양식대로 군더더기 없이 핵심만 짧게 작성하세요.
+        불확실하면 추측하지 말고 '없음'으로 적으세요.
 
-            [판독단계]
-            1단계: 이미지에 보이는 한글 약품명 또는 알약 표면의 영어/숫자 각인, 제형(원형/타원형/캡슐), 색상을 있는 그대로 판독하세요.
-            2단계: 판독된 정보를 바탕으로 아래 출력 양식에 맞춰 정확히 작성하세요.
+        [대표약품명]
+        (약봉투/처방전의 핵심 약품명 1개만 적기. 예: 아스피린프로텍트정. 알약만 있으면 '없음')
 
-            [대표약품명]
-            (약봉투/처방전에 적힌 가장 핵심적인 약품명 1개만 적기. 예: 아스피린프로텍트정. 약봉투 글자가 없고 알약 사진만 있으면 반드시 '없음'으로 적기)
+        [알약각인문자]
+        (알약 표면 영어/숫자 각인만 띄어쓰기 없이 적기. 예: TYLENOL 또는 JH. 없으면 '없음')
 
-            [알약각인문자]
-            (알약 표면에 새겨진 영어 또는 숫자 각인만 띄어쓰기 없이 적기. 예: TYLENOL 또는 JH 또는 500. 각인이 안 보이면 '없음')
+        [식별된 전체 약물 및 추정 기저질환]
+        - 약품명(또는 외형·각인) 및 추정 기저질환 요약
 
-            [식별된 전체 약물 및 추정 기저질환]
-            - 식별된 약품명(또는 외형·색상·각인)과 추정 기저질환을 명확히 정리
+        [구급현장 핵심 주의사항 (레드플래그)]
+        - 항응고제/항혈소판제(출혈), 혈압/당뇨약, 니트로글리세린 금기약(PDE5 억제제 등) 최우선 경고
 
-            [구급현장 핵심 주의사항 (레드플래그)]
-            - 항응고제/항혈소판제(출혈 경향), 혈압약/당뇨약(저혈압·저혈당), 니트로글리세린 투여 금기 약물(PDE5 억제제 등) 여부를 최우선으로 경고
+        [직접의료지도 · 수용문의용 1줄 요약]
+        - 병원 인계 시 바로 읽을 수 있는 한 줄 브리핑
+        """
+        st.divider()
+        st.subheader("AI 현장 브리핑 결과")
+        stream_box = st.empty()
+        full_text = ""
 
-            [직접의료지도 · 수용문의용 1줄 요약]
-            - 의료지도 의사나 응급실에 바로 읽어줄 수 있는 한 줄 브리핑
-            """
-            try:
-                response = None
-                last_err = None
-                # 상위 모델 우선 호출 후 미지원 시 lite 모델로 자동 전환
-                for model_name in ["gemini-3.5-flash", "gemini-3.5-flash-lite"]:
-                    try:
-                        response = client.models.generate_content(
-                            model=model_name,
-                            contents=[prompt, image, enhanced_image],
-                            config={"temperature": 0.1},
-                        )
-                        break
-                    except Exception as e:
-                        last_err = e
+        try:
+            with st.spinner("초고속 판독 중..."):
+                response_stream = client.models.generate_content_stream(
+                    model="gemini-3.5-flash-lite",
+                    contents=[prompt, processed_image],
+                    config={"temperature": 0.1, "max_output_tokens": 650},
+                )
+                for chunk in response_stream:
+                    if chunk.text:
+                        full_text += chunk.text
+                        stream_box.markdown(full_text + "▌")
 
-                if response is None:
-                    raise last_err
+            stream_box.markdown(full_text)
+            st.session_state["analysis_result"] = full_text
+            st.session_state["just_streamed"] = True
 
-                result_text = response.text
-                st.session_state["analysis_result"] = result_text
+            # 대표약품명 추출
+            drug_name = "없음"
+            if "[대표약품명]" in full_text:
+                part = full_text.split("[대표약품명]")[1].split("[")[0].strip()
+                drug_name = part.splitlines()[0].strip().lstrip("- ").strip()
+            st.session_state["drug_name"] = drug_name
 
-                # 대표약품명 추출
-                drug_name = "없음"
-                if "[대표약품명]" in result_text:
-                    part = result_text.split("[대표약품명]")[1].split("[")[0].strip()
-                    drug_name = part.splitlines()[0].strip().lstrip("- ").strip()
-                st.session_state["drug_name"] = drug_name
+            # 알약각인문자 추출
+            imprint = "없음"
+            if "[알약각인문자]" in full_text:
+                part2 = full_text.split("[알약각인문자]")[1].split("[")[0].strip()
+                imprint = part2.splitlines()[0].strip().lstrip("- ").strip()
+            st.session_state["imprint"] = imprint
 
-                # 알약각인문자 추출
-                imprint = "없음"
-                if "[알약각인문자]" in result_text:
-                    part2 = result_text.split("[알약각인문자]")[1].split("[")[0].strip()
-                    imprint = part2.splitlines()[0].strip().lstrip("- ").strip()
-                st.session_state["imprint"] = imprint
+        except Exception as e:
+            st.error(f"AI 분석 중 오류가 발생했습니다: {e}")
 
-            except Exception as e:
-                st.error(f"AI 분석 중 오류가 발생했습니다: {e}")
-
-# 3. 분석 결과 출력
+# 3. 분석 결과 출력 (재렌더링 시 유지)
 if "analysis_result" in st.session_state:
-    st.divider()
-    st.subheader("AI 현장 브리핑 결과")
-    st.markdown(st.session_state["analysis_result"])
+    if not st.session_state.pop("just_streamed", False):
+        st.divider()
+        st.subheader("AI 현장 브리핑 결과")
+        st.markdown(st.session_state["analysis_result"])
 
     drug_name = st.session_state.get("drug_name", "없음")
     imprint = st.session_state.get("imprint", "없음")
@@ -133,7 +159,7 @@ if "analysis_result" in st.session_state:
 
     default_query = clean_drug_name(drug_name) if drug_name != "없음" else (imprint if imprint != "없음" else "")
     manual_query = st.text_input(
-        "식약처 DB 검색어 (AI가 한 글자 틀렸다면 여기서 바로 수정 후 엔터)",
+        "식약처 DB 검색어 (필요시 수정 후 엔터)",
         value=default_query,
         placeholder="예: 아스피린프로텍트정 또는 TYLENOL",
     )
@@ -141,35 +167,7 @@ if "analysis_result" in st.session_state:
     if data_key and manual_query.strip():
         query_str = manual_query.strip()
         try:
-            url = "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService01/getMdcinGrnIdntfcInfoList01"
-            items = []
-
-            # 한글이 포함되어 있으면 품목명(item_name)으로 검색
-            if re.search("[가-힣]", query_str):
-                params = {
-                    "serviceKey": data_key,
-                    "type": "json",
-                    "numOfRows": 3,
-                    "pageNo": 1,
-                    "item_name": query_str,
-                }
-                res = requests.get(url, params=params, timeout=5).json()
-                items = res.get("body", {}).get("items", [])
-            else:
-                # 영문/숫자면 앞면 각인(print_front) 먼저 조회 후 없으면 뒷면 각인(print_back) 재조회
-                for field in ["print_front", "print_back"]:
-                    params = {
-                        "serviceKey": data_key,
-                        "type": "json",
-                        "numOfRows": 3,
-                        "pageNo": 1,
-                        field: query_str,
-                    }
-                    res = requests.get(url, params=params, timeout=5).json()
-                    items = res.get("body", {}).get("items", [])
-                    if items:
-                        break
-
+            items = fetch_mfds_pill_info(data_key, query_str)
             if items:
                 for item in items:
                     st.info(
@@ -179,9 +177,9 @@ if "analysis_result" in st.session_state:
                         f"**식별 각인:** 앞 [{item.get('PRINT_FRONT') or '-'}] / 뒤 [{item.get('PRINT_BACK') or '-'}]"
                     )
             else:
-                st.warning(f"식약처 낱알 DB에서 '{query_str}' 일치 항목이 없습니다. 검색어를 짧게 줄여보거나(예: '아스피린') 아래 공식 사이트에서 확인하세요.")
+                st.warning(f"식약처 낱알 DB에서 '{query_str}' 일치 항목이 없습니다. 아래 공식 사이트에서 교차 확인하세요.")
         except Exception:
-            st.warning("식약처 API 조회 중 일시적 지연이 발생했습니다. 아래 공식 사이트 바로가기를 이용해 주세요.")
+            st.warning("식약처 API 응답이 지연되고 있습니다. 아래 공식 사이트 바로가기를 이용해 주세요.")
 
     # 기존 의약품 식별 사이트 원클릭 딥링크 연결
     st.subheader("공식 의약품 사이트 원문 교차검증")
