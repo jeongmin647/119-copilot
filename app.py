@@ -121,6 +121,34 @@ def single_chip_selector(label: str, options: list, key: str):
         st.session_state[key] = val
         return val
 
+# 촬영 · 업로드 통합 입력 헬퍼 (모바일 OS 카메라 선택창 활성화 + 앱 내 카메라 직접 실행 동시 지원)
+def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
+    mode_key = f"{key_prefix}_input_mode"
+    if mode_key not in st.session_state:
+        st.session_state[mode_key] = "📁 카메라 촬영 · 앨범 선택"
+
+    if hasattr(st, "pills"):
+        mode = st.pills(
+            "입력 방식",
+            ["📁 카메라 촬영 · 앨범 선택", "📸 앱 내 카메라 바로 켜기"],
+            selection_mode="single",
+            key=mode_key,
+            label_visibility="collapsed",
+        )
+    else:
+        mode = st.radio(
+            "입력 방식",
+            ["📁 카메라 촬영 · 앨범 선택", "📸 앱 내 카메라 바로 켜기"],
+            horizontal=True,
+            key=mode_key,
+            label_visibility="collapsed",
+        )
+
+    if mode == "📸 앱 내 카메라 바로 켜기":
+        return st.camera_input(cam_label, key=f"{key_prefix}_cam")
+    # type 제한을 빼야 안드로이드/iOS에서 Browse files 누를 때 [카메라 / 사진 보관함] 선택창이 함께 뜸
+    return st.file_uploader(upload_label, key=f"{key_prefix}_up")
+
 # 용량 및 제형 꼬리표 제거 헬퍼
 def simplify_drug_keyword(name: str) -> str:
     name = name.split("(")[0].strip()
@@ -427,18 +455,23 @@ with tab_pill:
     # 모드 A: 낱알 1정 근접 촬영 (기본)
     # --------------------------------------
     if "낱알 1정" in scan_target:
-        pill_file = st.file_uploader(
-            "📸 알약 1정 촬영 또는 앨범 선택 (모바일에서 누르면 카메라/앨범 선택창이 바로 뜹니다)",
-            type=["jpg", "jpeg", "png"],
-            key="pill_up",
+        pill_file = render_image_input(
+            "📸 알약 1정 촬영 또는 앨범 선택 (Browse files 누르면 카메라/앨범 선택 가능)",
+            "알약 1정을 카메라로 가까이 촬영하세요",
+            "pill",
         )
 
         if pill_file is None:
             st.session_state["last_pill_file_id"] = ""
             st.session_state["pill_rotate_deg"] = 0
         else:
-            cur_deg = st.session_state["pill_rotate_deg"]
-            p_orig, p_proc = prepare_image(pill_file, cur_deg)
+            try:
+                cur_deg = st.session_state["pill_rotate_deg"]
+                p_orig, p_proc = prepare_image(pill_file, cur_deg)
+            except Exception:
+                st.error("이미지 파일(JPG/PNG)만 업로드해 주세요.")
+                st.stop()
+
             cap_txt = f"스캔된 알약 이미지 (회전: {cur_deg}°)" if cur_deg else "스캔된 알약 이미지"
             st.image(p_orig, caption=cap_txt, width=260)
 
@@ -517,18 +550,23 @@ with tab_pill:
     # --------------------------------------
     else:
         st.caption("⚠️ 비닐 빛 반사나 뒤집힌 알약은 각인이 안 보일 수 있습니다. 각인이 안 보이면 알약을 뒤집거나 2번 칸에 직접 식별문자를 입력해 주세요.")
-        pouch_file = st.file_uploader(
+        pouch_file = render_image_input(
             "📸 약포지(여러 알 혼합) 촬영 또는 앨범 선택",
-            type=["jpg", "jpeg", "png"],
-            key="pouch_up",
+            "여러 알이 든 약포지를 평평하게 펴서 촬영하세요",
+            "pouch",
         )
 
         if pouch_file is None:
             st.session_state["last_pouch_file_id"] = ""
             st.session_state["pouch_rotate_deg"] = 0
         else:
-            cur_p_deg = st.session_state["pouch_rotate_deg"]
-            po_orig, po_proc = prepare_image(pouch_file, cur_p_deg)
+            try:
+                cur_p_deg = st.session_state["pouch_rotate_deg"]
+                po_orig, po_proc = prepare_image(pouch_file, cur_p_deg)
+            except Exception:
+                st.error("이미지 파일(JPG/PNG)만 업로드해 주세요.")
+                st.stop()
+
             p_cap = f"스캔된 약포지 이미지 (회전: {cur_p_deg}°)" if cur_p_deg else "스캔된 약포지 이미지"
             st.image(po_orig, caption=p_cap, use_container_width=True)
 
@@ -834,18 +872,23 @@ with tab_pill:
 # ------------------------------------------
 with tab_rx:
     st.subheader("1. 처방전 촬영 · 업로드 (다중 약품 자동 인식)")
-    rx_file = st.file_uploader(
-        "📸 처방전 촬영 또는 앨범 선택 (모바일에서 누르면 카메라/앨범 선택창이 바로 뜹니다)",
-        type=["jpg", "jpeg", "png"],
-        key="rx_up",
+    rx_file = render_image_input(
+        "📸 처방전 촬영 또는 앨범 선택 (Browse files 누르면 카메라/앨범 선택 가능)",
+        "처방전을 카메라로 촬영하세요",
+        "rx",
     )
 
     if rx_file is None:
         st.session_state["last_rx_file_id"] = ""
         st.session_state["rx_rotate_deg"] = 0
     else:
-        cur_rx_deg = st.session_state["rx_rotate_deg"]
-        rx_orig, rx_proc = prepare_image(rx_file, cur_rx_deg)
+        try:
+            cur_rx_deg = st.session_state["rx_rotate_deg"]
+            rx_orig, rx_proc = prepare_image(rx_file, cur_rx_deg)
+        except Exception:
+            st.error("이미지 파일(JPG/PNG)만 업로드해 주세요.")
+            st.stop()
+
         rx_cap = f"스캔된 처방전 (회전: {cur_rx_deg}°)" if cur_rx_deg else "스캔된 처방전"
         st.image(rx_orig, caption=rx_cap, use_container_width=True)
 
