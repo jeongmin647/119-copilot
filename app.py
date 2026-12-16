@@ -20,16 +20,16 @@ st.markdown(
         word-break: keep-all;
         overflow-wrap: break-word;
       }
+      h1 {
+        font-size: 2.6rem !important;
+        letter-spacing: -0.025em !important;
+        line-height: 1.25 !important;
+      }
       @media (max-width: 640px) {
         h1 {
-          font-size: 1.95rem !important;
+          font-size: 2.25rem !important;
           letter-spacing: -0.025em !important;
-          line-height: 1.28 !important;
-        }
-        h2, h3 {
-          font-size: 1.55rem !important;
-          letter-spacing: -0.025em !important;
-          line-height: 1.32 !important;
+          line-height: 1.25 !important;
         }
         .stMarkdown p, .stMarkdown li, label p, [data-testid="stWidgetLabel"] p {
           font-size: 1.02rem !important;
