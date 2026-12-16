@@ -20,14 +20,16 @@ st.markdown(
         word-break: keep-all;
         overflow-wrap: break-word;
       }
-      h1 {
-        font-size: 2.6rem !important;
-        letter-spacing: -0.025em !important;
-        line-height: 1.25 !important;
+      @media (min-width: 641px) {
+        h1, h1 *, [data-testid="stHeading"] h1 {
+          font-size: 3.2rem !important;
+          letter-spacing: -0.025em !important;
+          line-height: 1.25 !important;
+        }
       }
       @media (max-width: 640px) {
-        h1 {
-          font-size: 2.25rem !important;
+        h1, h1 *, [data-testid="stHeading"] h1 {
+          font-size: 2.55rem !important;
           letter-spacing: -0.025em !important;
           line-height: 1.25 !important;
         }
