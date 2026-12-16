@@ -651,14 +651,14 @@ with tab_pill:
             placeholder="예: 500, 1171 (없으면 비움)",
         )
 
-    sel_shape = single_chip_selector("모양선택 (식약처 기준)", SHAPE_OPTIONS, "pill_shape")
+    sel_shape = single_chip_selector("모양선택", SHAPE_OPTIONS, "pill_shape")
     sel_color = single_chip_selector("색상선택 (식약처 16색 기준)", COLOR_OPTIONS, "pill_color")
 
     col_fm, col_ln = st.columns(2)
     with col_fm:
-        sel_form = single_chip_selector("제형선택 (식약처 기준)", FORM_OPTIONS, "pill_form")
+        sel_form = single_chip_selector("제형선택", FORM_OPTIONS, "pill_form")
     with col_ln:
-        sel_line = single_chip_selector("분할선 (식약처 기준)", LINE_OPTIONS, "pill_line")
+        sel_line = single_chip_selector("분할선", LINE_OPTIONS, "pill_line")
 
     front_clean, back_clean, effective_line = normalize_imprint_inputs(front_raw, back_raw, sel_line)
 
