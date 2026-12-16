@@ -10,7 +10,7 @@ from google import genai
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
 st.title("🚑 119 AI 구급 코파일럿")
-st.caption("낱알 각인·외형 우선 식별 및 처방전 비전 판독 시스템")
+st.caption("식약처 낱알식별 DB 연동 · 각인(앞/뒤) 우선 식별 및 처방전 비전 판독 시스템")
 
 # 1. API 키 불러오기
 gemini_key = st.secrets.get("GEMINI_API_KEY", "")
@@ -19,6 +19,9 @@ data_key = st.secrets.get("DATA_GO_KR_KEY", "")
 if not gemini_key:
     st.error("GEMINI_API_KEY가 설정되지 않았습니다. Streamlit Secrets에 키를 입력해 주세요.")
     st.stop()
+
+if not data_key:
+    st.warning("DATA_GO_KR_KEY가 설정되지 않았습니다. Streamlit Secrets에 공공데이터 인증키를 입력해 주세요.")
 
 client = genai.Client(api_key=gemini_key)
 
@@ -50,9 +53,11 @@ for key, default in [
     ("pill_shape", None),
     ("pill_form", None),
     ("pill_line", None),
+    ("auto_fill_kpic_from_mfds", False),
     ("last_rx_file_id", ""),
     ("rx_analysis", ""),
     ("rx_drug_name", ""),
+    ("mfds_cache", {}),
 ]:
     if key not in st.session_state:
         st.session_state[key] = default
@@ -137,11 +142,31 @@ def render_kpic_drug_button(query_text: str):
     )
 
 # 식약처 API 응답 파싱 헬퍼
-def parse_mfds_items(res_json):
+def parse_mfds_response(res: requests.Response):
+    raw_text = res.text.strip()
+    try:
+        res_json = res.json()
+    except Exception:
+        auth_m = re.search(r"<returnAuthMsg>(.*?)</returnAuthMsg>", raw_text)
+        err_m = re.search(r"<errMsg>(.*?)</errMsg>", raw_text)
+        code_m = re.search(r"<returnReasonCode>(.*?)</returnReasonCode>", raw_text)
+        msg = auth_m.group(1) if auth_m else (err_m.group(1) if err_m else raw_text[:120])
+        code = f" (코드 {code_m.group(1)})" if code_m else ""
+        return [], 0, f"{msg}{code}"
+
+    if "OpenAPI_ServiceResponse" in res_json:
+        cmm = res_json["OpenAPI_ServiceResponse"].get("cmmMsgHeader", {})
+        auth_msg = cmm.get("returnAuthMsg") or cmm.get("errMsg") or "게이트웨이 오류"
+        reason_code = cmm.get("returnReasonCode", "")
+        return [], 0, f"{auth_msg} (코드 {reason_code})"
+
     root = res_json.get("response", res_json)
     header = root.get("header", {})
-    if str(header.get("resultCode", "")) != "00":
-        return [], 0, header.get("resultMsg", "API 응답 오류")
+    result_code = str(header.get("resultCode", ""))
+    if result_code != "00":
+        result_msg = header.get("resultMsg") or str(res_json)[:120]
+        return [], 0, f"{result_msg} (코드 {result_code})"
+
     body = root.get("body", {})
     raw_items = body.get("items", [])
     if isinstance(raw_items, dict):
@@ -157,12 +182,14 @@ def parse_mfds_items(res_json):
 # 식약처 낱알 카드 렌더러
 def render_mfds_cards(items: list):
     for item in items:
-        line_info = f"앞({item.get('LINE_FRONT') or '없음'}) / 뒤({item.get('LINE_BACK') or '없음'})"
+        item_name = item.get("ITEM_NAME") or item.get("itemName") or "-"
+        class_name = item.get("CLASS_NAME") or item.get("entpName") or "정보 없음"
+        img_url = item.get("ITEM_IMAGE") or item.get("itemImage")
         matched_note = item.get("_matched_note", "")
+
         with st.container(border=True):
             col_img, col_txt = st.columns([1, 2.4])
             with col_img:
-                img_url = item.get("ITEM_IMAGE")
                 if img_url:
                     try:
                         st.image(img_url, use_container_width=True)
@@ -171,16 +198,22 @@ def render_mfds_cards(items: list):
                 else:
                     st.caption("이미지 없음")
             with col_txt:
-                st.markdown(f"**{item.get('ITEM_NAME', '-')}**")
+                st.markdown(f"**{item_name}**")
                 if matched_note:
                     st.caption(f"✅ {matched_note}")
-                st.caption(f"약효분류: {item.get('CLASS_NAME') or '정보 없음'}")
-                st.markdown(
-                    f"- **각인:** 앞 `[{item.get('PRINT_FRONT') or '-'}]` / 뒤 `[{item.get('PRINT_BACK') or '-'}]`\n"
-                    f"- **외형:** {item.get('DRUG_SHAPE') or '-'} · {item.get('COLOR_CLASS1') or '-'} · 분할선 {line_info}"
-                )
+                st.caption(f"약효분류: {class_name}")
 
-# 각인 + 외형 조건 부드러운 점수 계산 (데이터를 버리지 않고 우선순위만 정렬)
+                if "PRINT_FRONT" in item or "DRUG_SHAPE" in item:
+                    line_info = f"앞({item.get('LINE_FRONT') or '없음'}) / 뒤({item.get('LINE_BACK') or '없음'})"
+                    st.markdown(
+                        f"- **각인:** 앞 `[{item.get('PRINT_FRONT') or '-'}]` / 뒤 `[{item.get('PRINT_BACK') or '-'}]`\n"
+                        f"- **외형:** {item.get('DRUG_SHAPE') or '-'} · {item.get('COLOR_CLASS1') or '-'} · 분할선 {line_info}"
+                    )
+                elif item.get("efcyQesitm"):
+                    efcy = re.sub(r"<[^>]+>", "", str(item.get("efcyQesitm", ""))).strip()
+                    st.markdown(f"- **효능:** {efcy[:90]}...")
+
+# 각인 일치도 + 외형 조건 우선순위 정렬
 def score_and_sort_pills(items: list, front_txt: str, back_txt: str, color_grp, shape, form, line) -> list:
     targets = [re.sub(r"[\s\-|]", "", t).upper() for t in [front_txt, back_txt] if t]
 
@@ -190,7 +223,6 @@ def score_and_sort_pills(items: list, front_txt: str, back_txt: str, color_grp, 
         pb_clean = re.sub(r"[\s\-|]", "", str(item.get("PRINT_BACK") or "")).upper()
         sides = [s for s in [pf_clean, pb_clean] if s]
 
-        # 1. 각인 일치도 점수 (낮을수록 상위)
         if not targets:
             imprint_rank = 0
         elif all(t in sides for t in targets):
@@ -202,7 +234,6 @@ def score_and_sort_pills(items: list, front_txt: str, back_txt: str, color_grp, 
         else:
             imprint_rank = 3
 
-        # 2. 외형 조건 보너스 점수 (제외하지 않고 일치하는 항목만 상단 정렬)
         visual_hits = []
         if color_grp:
             allowed_colors = COLOR_GROUP_MAP.get(color_grp, [color_grp])
@@ -245,18 +276,21 @@ def score_and_sort_pills(items: list, front_txt: str, back_txt: str, color_grp, 
     scored_list.sort(key=lambda x: x[0])
     return [x[1] for x in scored_list]
 
-# [기능 A] 낱알 각인(앞1/뒤1) 중심 식약처 조회 (외형 체크 때문에 0건이 되지 않도록 분리)
-@st.cache_data(ttl=3600, show_spinner=False)
+# [기능 A] 낱알 각인(앞/뒤) 기반 식약처 낱알식별정보 실시간 조회
 def search_mfds_pill_safe(api_key: str, front_txt: str, back_txt: str, color_grp, shape, form, line):
+    cache_key = f"pill|{front_txt}|{back_txt}|{color_grp}|{shape}|{form}|{line}"
+    if cache_key in st.session_state["mfds_cache"]:
+        return st.session_state["mfds_cache"][cache_key], ""
+
     clean_key = urllib.parse.unquote(api_key.strip())
     endpoints = [
         "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03",
+        "https://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03",
         "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService02/getMdcinGrnIdntfcInfoList02",
         "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService01/getMdcinGrnIdntfcInfoList01",
     ]
     search_plans = []
 
-    # 각인이 하나라도 있으면 오직 각인 파라미터로만 API 호출 (식약처-약학정보원 외형 스키마 충돌 원천 차단)
     if front_txt and back_txt:
         search_plans.append({"print_front": front_txt, "print_back": back_txt})
         search_plans.append({"print_front": back_txt, "print_back": front_txt})
@@ -269,7 +303,6 @@ def search_mfds_pill_safe(api_key: str, front_txt: str, back_txt: str, color_grp
         search_plans.append({"print_back": back_txt})
         search_plans.append({"print_front": back_txt})
     else:
-        # 각인 없이 모양·색상 버튼만 눌렀을 때만 외형 파라미터로 API 조회
         base_plan = {}
         if shape and shape != "기타":
             base_plan["drug_shape"] = shape
@@ -296,8 +329,8 @@ def search_mfds_pill_safe(api_key: str, front_txt: str, back_txt: str, color_grp
                     "pageNo": 1,
                     **plan,
                 }
-                res = requests.get(url, params=params, timeout=4.0).json()
-                items, _, err_msg = parse_mfds_items(res)
+                res = requests.get(url, params=params, timeout=4.0)
+                items, _, err_msg = parse_mfds_response(res)
                 if err_msg:
                     last_err = err_msg
                 for it in items:
@@ -314,17 +347,23 @@ def search_mfds_pill_safe(api_key: str, front_txt: str, back_txt: str, color_grp
     if not collected:
         return [], last_err
 
-    sorted_items = score_and_sort_pills(collected, front_txt, back_txt, color_grp, shape, form, line)
-    return sorted_items[:15], ""
+    sorted_items = score_and_sort_pills(collected, front_txt, back_txt, color_grp, shape, form, line)[:15]
+    st.session_state["mfds_cache"][cache_key] = sorted_items
+    return sorted_items, ""
 
-# [기능 B] 처방전 약품명 기반 식약처 조회
-@st.cache_data(ttl=3600, show_spinner=False)
+# [기능 B] 처방전 약품명 기반 식약처 낱알식별정보 실시간 조회
 def search_mfds_by_name(api_key: str, drug_query: str):
+    cache_key = f"name|{drug_query}"
+    if cache_key in st.session_state["mfds_cache"]:
+        return st.session_state["mfds_cache"][cache_key]
+
     clean_key = urllib.parse.unquote(api_key.strip())
     endpoints = [
-        "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03",
-        "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService02/getMdcinGrnIdntfcInfoList02",
-        "http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService01/getMdcinGrnIdntfcInfoList01",
+        ("http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03", "item_name"),
+        ("https://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService03/getMdcinGrnIdntfcInfoList03", "item_name"),
+        ("http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService02/getMdcinGrnIdntfcInfoList02", "item_name"),
+        ("http://apis.data.go.kr/1471000/MdcinGrnIdntfcInfoService01/getMdcinGrnIdntfcInfoList01", "item_name"),
+        ("http://apis.data.go.kr/1471000/DrbEasyDrugInfoService/getDrbEasyDrugInfoList", "itemName"),
     ]
     candidates = [drug_query]
     short_kw = simplify_drug_keyword(drug_query)
@@ -332,7 +371,7 @@ def search_mfds_by_name(api_key: str, drug_query: str):
         candidates.append(short_kw)
 
     last_err = ""
-    for url in endpoints:
+    for url, param_key in endpoints:
         for kw in candidates:
             try:
                 params = {
@@ -340,14 +379,16 @@ def search_mfds_by_name(api_key: str, drug_query: str):
                     "type": "json",
                     "numOfRows": 10,
                     "pageNo": 1,
-                    "item_name": kw,
+                    param_key: kw,
                 }
-                res = requests.get(url, params=params, timeout=4.0).json()
-                items, total, err_msg = parse_mfds_items(res)
+                res = requests.get(url, params=params, timeout=4.0)
+                items, total, err_msg = parse_mfds_response(res)
                 if err_msg:
                     last_err = err_msg
                 if items:
-                    return items, total, kw, ""
+                    result_tuple = (items, total, kw, "")
+                    st.session_state["mfds_cache"][cache_key] = result_tuple
+                    return result_tuple
             except Exception as e:
                 last_err = str(e)
                 continue
@@ -446,6 +487,7 @@ with tab_pill:
                     st.session_state["pill_form"] = raw_fm if raw_fm in FORM_OPTIONS else None
                     st.session_state["pill_line"] = raw_ln if raw_ln in LINE_OPTIONS else None
                     st.session_state["pill_analysis"] = brief
+                    st.session_state["auto_fill_kpic_from_mfds"] = True
                     st.rerun()
             except Exception as e:
                 st.error(f"알약 자동 판독 오류: {e}")
@@ -454,21 +496,21 @@ with tab_pill:
             st.session_state["last_pill_file_id"] = ""
             st.rerun()
 
-    # 2번 섹션: 식별 표시 (앞1 · 뒤1) 및 약학정보원 외형 체크
+    # 2번 섹션: 식별 표시 (앞 · 뒤) 및 약학정보원 외형 체크
     st.divider()
-    st.subheader("2. 식별 표시 (앞1 · 뒤1) 및 약학정보원 외형 선택")
-    st.caption("식약처 DB는 각인(앞1·뒤1) 중심으로 누락 없이 조회되며, 아래 외형 버튼은 상단 정렬 및 약학정보원 대조용으로 활용됩니다.")
+    st.subheader("2. 식별 표시 (앞 · 뒤) 및 약학정보원 외형 선택")
+    st.caption("식약처 DB는 각인(앞·뒤) 중심으로 즉시 조회되며, 아래 외형 버튼은 상단 정렬 및 약학정보원 대조용으로 활용됩니다.")
 
     col_f, col_b = st.columns(2)
     with col_f:
         front_raw = st.text_input(
-            "앞면 식별문자 (앞1)",
+            "앞면 식별문자 (앞)",
             key="pill_front",
             placeholder="예: 2K, ZX, TYNL",
         )
     with col_b:
         back_raw = st.text_input(
-            "뒷면 식별문자 (뒤1)",
+            "뒷면 식별문자 (뒤)",
             key="pill_back",
             placeholder="각인 없으면 비우고 아래 분할선 선택",
         )
@@ -484,13 +526,19 @@ with tab_pill:
 
     front_clean, back_clean, effective_line = normalize_imprint_inputs(front_raw, back_raw, sel_line)
 
-    # 식약처 DB 실시간 선조회 (외형 체크로 인해 결과가 사라지지 않도록 각인 중심 조회)
+    # 식약처 DB 실시간 조회
     has_any_input = any([front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line])
     pill_items, db_err_msg = ([], "")
     if data_key and has_any_input:
         pill_items, db_err_msg = search_mfds_pill_safe(
             data_key, front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line
         )
+
+    # 사진 판독 직후 AI가 약품명을 못 잡았으면 식약처 DB 1순위 품목명을 약학정보원 검색창에 자동 세팅
+    if st.session_state["auto_fill_kpic_from_mfds"]:
+        st.session_state["auto_fill_kpic_from_mfds"] = False
+        if not st.session_state["pill_drug_name"] and pill_items:
+            st.session_state["pill_drug_name"] = simplify_drug_keyword(pill_items[0].get("ITEM_NAME", ""))
 
     col_run, col_reset = st.columns([2.2, 1])
     with col_run:
@@ -508,6 +556,7 @@ with tab_pill:
         st.session_state["pill_shape"] = None
         st.session_state["pill_form"] = None
         st.session_state["pill_line"] = None
+        st.session_state["mfds_cache"] = {}
         st.rerun()
 
     if run_criteria_ai:
@@ -572,7 +621,7 @@ with tab_pill:
             except Exception as e:
                 st.error(f"후보 약품 판별 오류: {e}")
         else:
-            st.warning("앞1·뒤1 각인이나 색상·모양·제형·분할선 중 하나 이상을 먼저 입력/선택해 주세요.")
+            st.warning("앞·뒤 각인이나 색상·모양·제형·분할선 중 하나 이상을 먼저 입력/선택해 주세요.")
 
     if st.session_state["pill_analysis"]:
         st.info(st.session_state["pill_analysis"])
@@ -584,7 +633,7 @@ with tab_pill:
     if data_key and has_any_input:
         if front_clean or back_clean:
             imprint_label = f"앞[{front_clean or '-'}] / 뒤[{back_clean or '-'}]"
-            st.caption(f"🔎 식약처 각인 기준 조회: {imprint_label} (선택한 외형 조건 일치 항목 상단 우선 정렬)")
+            st.caption(f"🔎 식약처 각인 기준 조회: {imprint_label}")
         else:
             st.caption("🔎 각인 미입력 상태 — 선택한 색상·모양 기준 식약처 DB 조회")
 
@@ -596,7 +645,7 @@ with tab_pill:
             if db_err_msg:
                 st.caption(f"참고 로그: {db_err_msg}")
     else:
-        st.caption("2번에서 각인(앞1·뒤1)을 입력하면 외형 버튼 선택 여부와 무관하게 식약처 등록 약품이 즉시 표시됩니다.")
+        st.caption("2번에서 각인(앞·뒤)을 입력하면 식약처 등록 약품 사진과 정보가 즉시 표시됩니다.")
 
     # [별도 섹션 2] 약학정보원 (KPIC) 별도 조회
     st.divider()
@@ -604,9 +653,9 @@ with tab_pill:
 
     kpic_checklist = []
     if front_clean:
-        kpic_checklist.append(f"앞면: **{front_clean}**")
+        kpic_checklist.append(f"앞: **{front_clean}**")
     if back_clean:
-        kpic_checklist.append(f"뒷면: **{back_clean}**")
+        kpic_checklist.append(f"뒤: **{back_clean}**")
     if sel_color:
         kpic_checklist.append(f"색상: **{sel_color}**")
     if sel_shape:
@@ -633,10 +682,10 @@ with tab_pill:
     if front_clean or back_clean:
         c1, c2 = st.columns(2)
         with c1:
-            st.caption("앞1 복사")
+            st.caption("앞 복사")
             st.code(front_clean if front_clean else "-", language="text")
         with c2:
-            st.caption("뒤1 복사")
+            st.caption("뒤 복사")
             st.code(back_clean if back_clean else "-", language="text")
 
     pill_kw = st.text_input(
