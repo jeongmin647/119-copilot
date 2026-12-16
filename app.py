@@ -75,7 +75,7 @@ components.html(
         Object.assign(btn.style, {
           position: "fixed",
           right: "18px",
-          bottom: "22px",
+          bottom: "80px",
           width: "46px",
           height: "46px",
           borderRadius: "50%",
