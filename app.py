@@ -14,13 +14,6 @@ st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", la
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# 테마 상태 초기화 (기본 다크, 버튼으로 라이트/다크 전환)
-if "ui_theme" not in st.session_state:
-    st.session_state["ui_theme"] = "dark"
-
-def toggle_ui_theme():
-    st.session_state["ui_theme"] = "light" if st.session_state["ui_theme"] == "dark" else "dark"
-
 # 확장자(.png/.jpg/.jpeg/.webp) 자동 탐색 헬퍼
 def get_asset_path(filename: str) -> str:
     stem, _ = os.path.splitext(filename)
@@ -40,123 +33,45 @@ def get_asset_path(filename: str) -> str:
     return os.path.join(BASE_DIR, "assets", filename)
 
 # ==========================================
-# 글로벌 UI / 디자인 커스텀 CSS + 다크/라이트 테마
+# 글로벌 UI / 디자인 커스텀 CSS (시스템 테마 자동 추종)
 # ==========================================
-is_dark = (st.session_state["ui_theme"] == "dark")
-
-theme_css = (
-    """
-      /* 다크 모드 강제 적용 */
-      .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
-        background-color: #0E1117 !important;
-        color: #F8FAFC !important;
-      }
-      .stApp p, .stApp span, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp li {
-        color: #F8FAFC;
-      }
-      [data-testid="stVerticalBlockBorderWrapper"] {
-        background-color: #161B22 !important;
-        border-color: rgba(148, 163, 184, 0.22) !important;
-      }
-      div[data-baseweb="input"] > div {
-        background-color: #1E293B !important;
-        color: #F8FAFC !important;
-      }
-      div[data-baseweb="input"] input {
-        color: #F8FAFC !important;
-      }
-      div.stButton > button[kind="secondary"] {
-        background-color: #1E293B !important;
-        color: #F8FAFC !important;
-        border: 1px solid rgba(148, 163, 184, 0.35) !important;
-      }
-      .trust-badge-green { color: #34D399 !important; }
-      .trust-badge-blue { color: #60A5FA !important; }
-      .trust-badge-yellow { color: #FBBF24 !important; }
-      .imprint-pill {
-        background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%) !important;
-        border-color: #475569 !important;
-        color: #F8FAFC !important;
-      }
-      .imprint-side { color: #94A3B8 !important; }
-      .imprint-code { color: #93C5FD !important; }
-    """
-    if is_dark
-    else """
-      /* 라이트 모드 강제 적용 */
-      .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
-        background-color: #F8FAFC !important;
-        color: #0F172A !important;
-      }
-      .stApp p, .stApp span, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp li {
-        color: #0F172A;
-      }
-      [data-testid="stVerticalBlockBorderWrapper"] {
-        background-color: #FFFFFF !important;
-        border-color: rgba(15, 23, 42, 0.12) !important;
-      }
-      div[data-baseweb="input"] > div {
-        background-color: #FFFFFF !important;
-        color: #0F172A !important;
-      }
-      div[data-baseweb="input"] input {
-        color: #0F172A !important;
-      }
-      div.stButton > button[kind="secondary"] {
-        background-color: #FFFFFF !important;
-        color: #0F172A !important;
-        border: 1px solid rgba(15, 23, 42, 0.18) !important;
-      }
-      .trust-badge-green { color: #047857 !important; }
-      .trust-badge-blue { color: #2563EB !important; }
-      .trust-badge-yellow { color: #B45309 !important; }
-      .imprint-pill {
-        background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
-        border-color: #CBD5E1 !important;
-        color: #0F172A !important;
-      }
-      .imprint-side { color: #64748B !important; }
-      .imprint-code { color: #1E3A8A !important; }
-    """
-)
-
 st.markdown(
-    f"""
+    """
     <style>
       /* 1. Streamlit 기본 메뉴 · 툴바 · 푸터 숨김 */
-      #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {{
+      #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
         visibility: hidden !important;
         display: none !important;
-      }}
+      }
 
       /* 2. 하단 안전 여백(Safe Area) + 어절 줄바꿈 최적화 */
-      .block-container {{
+      .block-container {
         padding-top: 1.4rem !important;
         padding-bottom: 96px !important;
-      }}
-      p, div, span, label, button, li {{
+      }
+      p, div, span, label, button, li {
         word-break: keep-all;
         overflow-wrap: break-word;
-      }}
+      }
 
       /* 3. 대제목 반응형 크기 */
-      @media (min-width: 641px) {{
-        h1, h1 *, [data-testid="stHeading"] h1 {{
-          font-size: 2.75rem !important;
+      @media (min-width: 641px) {
+        h1, h1 *, [data-testid="stHeading"] h1 {
+          font-size: 2.9rem !important;
           letter-spacing: -0.025em !important;
           line-height: 1.25 !important;
-        }}
-      }}
-      @media (max-width: 640px) {{
-        h1, h1 *, [data-testid="stHeading"] h1 {{
-          font-size: 2.15rem !important;
+        }
+      }
+      @media (max-width: 640px) {
+        h1, h1 *, [data-testid="stHeading"] h1 {
+          font-size: 2.35rem !important;
           letter-spacing: -0.025em !important;
           line-height: 1.22 !important;
-        }}
-      }}
+        }
+      }
 
       /* 4. 119/의료 전용 메인 버튼 (딥네이비 톤 + 한손·장갑 터치 대응 높이) */
-      div.stButton > button[kind="primary"] {{
+      div.stButton > button[kind="primary"] {
         background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
         color: #FFFFFF !important;
         border: none !important;
@@ -166,34 +81,35 @@ st.markdown(
         font-size: 15px !important;
         box-shadow: 0 4px 12px rgba(30, 58, 138, 0.25) !important;
         transition: transform 0.12s ease, box-shadow 0.12s ease !important;
-      }}
-      div.stButton > button[kind="primary"] p {{
+      }
+      div.stButton > button[kind="primary"] p {
         color: #FFFFFF !important;
-      }}
-      div.stButton > button[kind="primary"]:hover {{
+      }
+      div.stButton > button[kind="primary"]:hover {
         transform: translateY(-1px) !important;
         box-shadow: 0 6px 16px rgba(30, 58, 138, 0.35) !important;
-      }}
-      div.stButton > button[kind="secondary"] {{
+      }
+      div.stButton > button[kind="secondary"] {
         border-radius: 11px !important;
         min-height: 44px !important;
         font-weight: 700 !important;
-      }}
+        border: 1px solid rgba(128, 128, 128, 0.32) !important;
+      }
 
       /* 5. 카드 컨테이너 둥근 모서리 + 은은한 그림자 */
-      [data-testid="stVerticalBlockBorderWrapper"] {{
+      [data-testid="stVerticalBlockBorderWrapper"] {
         border-radius: 14px !important;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06) !important;
-      }}
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05) !important;
+      }
 
       /* 6. 가로 라디오 버튼 -> 세그먼트 컨트롤 스타일 */
-      div[role="radiogroup"][aria-orientation="horizontal"] {{
+      div[role="radiogroup"][aria-orientation="horizontal"] {
         gap: 6px !important;
-        background: rgba(128, 128, 128, 0.12) !important;
+        background: rgba(128, 128, 128, 0.10) !important;
         padding: 4px !important;
         border-radius: 12px !important;
-      }}
-      div[role="radiogroup"][aria-orientation="horizontal"] > label {{
+      }
+      div[role="radiogroup"][aria-orientation="horizontal"] > label {
         flex: 1 1 auto !important;
         justify-content: center !important;
         padding: 7px 10px !important;
@@ -201,88 +117,96 @@ st.markdown(
         margin: 0 !important;
         font-weight: 700 !important;
         transition: background-color 0.15s ease !important;
-      }}
-      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child {{
+      }
+      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child {
         display: none !important;
-      }}
+      }
       div[role="radiogroup"][aria-orientation="horizontal"] > label[data-checked="true"],
-      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {{
+      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {
         background: #1E3A8A !important;
         color: #FFFFFF !important;
         box-shadow: 0 2px 6px rgba(30, 58, 138, 0.28) !important;
-      }}
-      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) p {{
+      }
+      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) p {
         color: #FFFFFF !important;
         font-weight: 800 !important;
-      }}
+      }
 
       /* 7. 파일 업로더 성형 */
-      [data-testid="stFileUploaderDropzone"] {{
+      [data-testid="stFileUploaderDropzone"] {
         border: 2px dashed rgba(37, 99, 235, 0.45) !important;
         border-radius: 14px !important;
         padding: 16px 12px !important;
-        background: rgba(37, 99, 235, 0.05) !important;
-      }}
-      [data-testid="stFileUploaderDropzone"] button {{
+        background: rgba(37, 99, 235, 0.04) !important;
+      }
+      [data-testid="stFileUploaderDropzone"] button {
         border-radius: 9px !important;
         font-weight: 700 !important;
         padding: 6px 14px !important;
-      }}
+      }
 
       /* 8. 입력칸 둥근 모서리 + 포커스 하이라이트 */
-      div[data-baseweb="input"] {{
+      div[data-baseweb="input"] {
         border-radius: 10px !important;
-      }}
-      div[data-baseweb="input"]:focus-within {{
+      }
+      div[data-baseweb="input"]:focus-within {
         border-color: #2563EB !important;
         box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22) !important;
-      }}
+      }
 
       /* 9. 알약 이미지 둥근 모서리 + 테두리 */
-      [data-testid="stImage"] img {{
+      [data-testid="stImage"] img {
         border-radius: 10px !important;
         border: 1px solid rgba(128, 128, 128, 0.18) !important;
-      }}
+      }
 
       /* 10. 홈 삼색 신뢰도 배지 (초록 · 파랑 · 노랑) */
-      .trust-badges {{
+      .trust-badges {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
         margin: 4px 0 8px 0;
-      }}
-      .trust-badge {{
+      }
+      .trust-badge {
         display: inline-block;
         padding: 4px 10px;
         border-radius: 999px;
         font-size: 12px;
         font-weight: 700;
-      }}
-      .trust-badge-green {{
+      }
+      .trust-badge-green {
         background: rgba(16, 185, 129, 0.12);
+        color: #047857;
         border: 1px solid rgba(16, 185, 129, 0.30);
-      }}
-      .trust-badge-blue {{
+      }
+      .trust-badge-blue {
         background: rgba(37, 99, 235, 0.10);
+        color: #2563EB;
         border: 1px solid rgba(37, 99, 235, 0.25);
-      }}
-      .trust-badge-yellow {{
+      }
+      .trust-badge-yellow {
         background: rgba(250, 204, 21, 0.22);
+        color: #B45309;
         border: 1px solid rgba(217, 119, 6, 0.45);
-      }}
+      }
+      @media (prefers-color-scheme: dark) {
+        .trust-badge-green { color: #34D399; }
+        .trust-badge-blue { color: #60A5FA; }
+        .trust-badge-yellow { color: #FBBF24; }
+      }
 
       /* 11. 내부 화면 압축 헤더 + 조건 칩 + 대기 안내 */
-      .compact-topbar {{
+      .compact-topbar {
         display: flex;
         align-items: center;
         justify-content: space-between;
         padding: 8px 12px;
         border-radius: 12px;
-        background: linear-gradient(135deg, rgba(30, 58, 138, 0.14), rgba(37, 99, 235, 0.06));
-        border: 1px solid rgba(37, 99, 235, 0.24);
+        background: linear-gradient(135deg, rgba(30, 58, 138, 0.12), rgba(37, 99, 235, 0.06));
+        border: 1px solid rgba(37, 99, 235, 0.22);
         margin-bottom: 10px;
-      }}
-      .cond-chip {{
+      }
+      .cond-chip {
         display: inline-block;
         padding: 3px 9px;
         margin: 2px 4px 2px 0;
@@ -290,47 +214,58 @@ st.markdown(
         font-size: 12.5px;
         font-weight: 700;
         background: rgba(37, 99, 235, 0.12);
-        color: #2563EB !important;
+        color: #2563EB;
         border: 1px solid rgba(37, 99, 235, 0.24);
-      }}
-      .empty-guide {{
+      }
+      .empty-guide {
         padding: 18px 14px;
         border-radius: 12px;
         border: 1.5px dashed rgba(128, 128, 128, 0.35);
         text-align: center;
         font-size: 13.5px;
         opacity: 0.85;
-      }}
+      }
 
       /* 12. 식약처 카드 알약형 각인 배지 */
-      .imprint-row {{
+      .imprint-row {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 6px;
         margin: 6px 0 8px 0;
-      }}
-      .imprint-pill {{
+      }
+      .imprint-pill {
         display: inline-flex;
         align-items: center;
         gap: 5px;
         padding: 4px 11px;
         border-radius: 999px;
+        background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(241,245,249,0.95) 100%);
         border: 1.5px solid #CBD5E1;
         box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+        color: #0F172A;
         font-size: 13px;
-      }}
-      .imprint-side {{
+      }
+      .imprint-side {
         font-size: 11px;
         font-weight: 800;
-      }}
-      .imprint-code {{
+        color: #64748B;
+      }
+      .imprint-code {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-weight: 900;
         letter-spacing: 0.05em;
-      }}
-
-      {theme_css}
+        color: #1E3A8A;
+      }
+      @media (prefers-color-scheme: dark) {
+        .imprint-pill {
+          background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%);
+          border-color: #475569;
+          color: #F8FAFC;
+        }
+        .imprint-side { color: #94A3B8; }
+        .imprint-code { color: #93C5FD; }
+      }
     </style>
     """,
     unsafe_allow_html=True,
@@ -928,17 +863,17 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
             f"""
             <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; border-top: 1px solid {r['border']}33; border-right: 1px solid {r['border']}33; border-bottom: 1px solid {r['border']}33; padding: 13px 15px; border-radius: 12px; margin-bottom: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);">
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
-                <div style="color: {r['title_color']} !important; font-weight: 800; font-size: 15.5px;">
+                <div style="color: {r['title_color']}; font-weight: 800; font-size: 15.5px;">
                   {r['title']}
                 </div>
-                <span style="flex-shrink: 0; background-color: {r['border']}; color: #FFFFFF !important; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px;">
+                <span style="flex-shrink: 0; background-color: {r['border']}; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px;">
                   ⚠️ 현장 필독
                 </span>
               </div>
-              <div style="color: {r['text_color']} !important; font-weight: 700; font-size: 14px; line-height: 1.55;">
+              <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.55;">
                 {r['warning']}
               </div>
-              <div style="color: #4B5563 !important; font-size: 12.5px; margin-top: 7px; font-weight: 600;">
+              <div style="color: #4B5563; font-size: 12.5px; margin-top: 7px; font-weight: 600;">
                 📖 {r['guideline']}
               </div>
             </div>
@@ -1202,7 +1137,7 @@ def render_mfds_cards(items: list):
             with col_txt:
                 st.markdown(f"**{item_name}**")
                 st.markdown(
-                    f"<span style='display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700; background:rgba(37,99,235,0.12); color:#2563EB !important; border:1px solid rgba(37,99,235,0.25); margin-bottom:2px;'>{html.escape(class_name)}</span>",
+                    f"<span style='display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700; background:rgba(37,99,235,0.12); color:#2563EB; border:1px solid rgba(37,99,235,0.25); margin-bottom:2px;'>{html.escape(class_name)}</span>",
                     unsafe_allow_html=True,
                 )
                 st.markdown(
@@ -1467,19 +1402,11 @@ def apply_sample_rx():
 if not PILL_DB:
     st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
-theme_btn_label = "☀️ 라이트" if is_dark else "🌙 다크"
-
 # ==========================================
-# 첫 화면 (HOME): 대형 헤더 + 테마 토글 + 삼색 배지
+# 첫 화면 (HOME): 대형 헤더 + 삼색 신뢰도 배지 + 2분기 카드
 # ==========================================
 if st.session_state["current_view"] == "HOME":
-    ht_c1, ht_c2 = st.columns([3.4, 1.1])
-    with ht_c1:
-        st.title("🚑 119 AI 구급 코파일럿")
-    with ht_c2:
-        st.write("")
-        st.button(theme_btn_label, key="home_theme_toggle", on_click=toggle_ui_theme, use_container_width=True)
-
+    st.title("🚑 119 AI 구급 코파일럿")
     st.markdown(
         """
         <div class="trust-badges">
@@ -1562,21 +1489,17 @@ if st.session_state["current_view"] == "HOME":
     st.stop()
 
 # ==========================================
-# 내부 화면 공통 압축 헤더 바 + 테마 토글
+# 내부 화면 공통 압축 헤더 바
 # ==========================================
-tb_c1, tb_c2 = st.columns([3.5, 1.1])
-with tb_c1:
-    st.markdown(
-        """
-        <div class="compact-topbar">
-          <span style="font-weight: 800; font-size: 16px;">🚑 119 AI 구급 코파일럿</span>
-          <span style="font-size: 11.5px; font-weight: 700; opacity: 0.78;">식약처 DB · 2023 표준지침</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-with tb_c2:
-    st.button(theme_btn_label, key="app_theme_toggle", on_click=toggle_ui_theme, use_container_width=True)
+st.markdown(
+    """
+    <div class="compact-topbar">
+      <span style="font-weight: 800; font-size: 16px;">🚑 119 AI 구급 코파일럿</span>
+      <span style="font-size: 11.5px; font-weight: 700; opacity: 0.78;">식약처 DB · 2023 표준지침</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 # ==========================================
 # 중간 선택 화면 (PILL_SELECT)
@@ -1595,7 +1518,7 @@ if st.session_state["current_view"] == "PILL_SELECT":
                 <div style="text-align: center; padding: 14px 6px 10px 6px;">
                   <div style="font-size: 44px; line-height: 1.1; margin-bottom: 10px;">💊</div>
                   <div style="font-size: 19px; font-weight: 800; margin-bottom: 6px;">
-                    낱알 1정 식별 <span style="color: #059669 !important; font-size: 14px;">(권장)</span>
+                    낱알 1정 식별 <span style="color: #059669; font-size: 14px;">(권장)</span>
                   </div>
                   <div style="font-size: 13.5px; opacity: 0.78; line-height: 1.5; min-height: 48px;">
                     알약 1정 근접 촬영 또는<br/>식별문자(앞·뒤) 직접 입력 — <b>가장 정확함</b>
@@ -1620,9 +1543,9 @@ if st.session_state["current_view"] == "PILL_SELECT":
                 <div style="text-align: center; padding: 14px 6px 10px 6px;">
                   <div style="font-size: 44px; line-height: 1.1; margin-bottom: 10px;">📦</div>
                   <div style="font-size: 19px; font-weight: 800; margin-bottom: 6px;">
-                    약포지 여러 알 <span style="color: #DC2626 !important; font-size: 14px;">(비권장)</span>
+                    약포지 여러 알 <span style="color: #DC2626; font-size: 14px;">(비권장)</span>
                   </div>
-                  <div style="font-size: 13.5px; color: #DC2626 !important; line-height: 1.5; min-height: 48px;">
+                  <div style="font-size: 13.5px; color: #DC2626; line-height: 1.5; min-height: 48px;">
                     비닐 빛 반사 · 알약 뒤집힘 등으로<br/><b>인식률이 낮습니다</b> (보조용)
                   </div>
                 </div>
@@ -2374,7 +2297,7 @@ else:
             for idx, r in enumerate(matched_rules, start=1):
                 is_focused = (r["id"] == focus_id)
                 focus_badge = (
-                    "<span style='display:inline-block; background-color:#DC2626; color:#FFFFFF !important; "
+                    "<span style='display:inline-block; background-color:#DC2626; color:#FFFFFF; "
                     "border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:800; margin-left:8px;'>"
                     "방금 선택한 지침</span>"
                     if is_focused else ""
@@ -2382,7 +2305,7 @@ else:
                 box_shadow = "box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);" if is_focused else "box-shadow: 0 3px 10px rgba(0,0,0,0.06);"
 
                 kw_badges = " ".join([
-                    f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937 !important; "
+                    f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937; "
                     f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
                     f"font-size:12px; font-weight:600; margin:2px 3px 2px 0;'>{html.escape(kw)}</span>"
                     for kw in r["keywords"]
@@ -2391,27 +2314,27 @@ else:
                 if r.get("exclude"):
                     excl_txt = ", ".join(r["exclude"])
                     excl_html = (
-                        f"<div style='color:#6B7280 !important; font-size:12px; margin-top:4px;'>"
+                        f"<div style='color:#6B7280; font-size:12px; margin-top:4px;'>"
                         f"※ 오탐 방지 제외 품목: {html.escape(excl_txt)}</div>"
                     )
 
                 st.markdown(
                     f"""
                     <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; {box_shadow} padding: 14px 16px; border-radius: 12px; margin-bottom: 14px;">
-                      <div style="color: {r['title_color']} !important; font-weight: 800; font-size: 16px; margin-bottom: 6px;">
+                      <div style="color: {r['title_color']}; font-weight: 800; font-size: 16px; margin-bottom: 6px;">
                         {idx}. {r['title']} {focus_badge}
                       </div>
-                      <div style="color: {r['text_color']} !important; font-weight: 700; font-size: 14px; line-height: 1.5; margin-bottom: 8px;">
+                      <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.5; margin-bottom: 8px;">
                         {r['warning']}
                       </div>
-                      <div style="color: #374151 !important; font-size: 13px; font-weight: 700; margin-bottom: 6px;">
+                      <div style="color: #374151; font-size: 13px; font-weight: 700; margin-bottom: 6px;">
                         📖 근거 지침 : {r['guideline']}
                       </div>
-                      <div style="color: #1F2937 !important; font-size: 13px; font-weight: 600; margin-bottom: 8px;">
+                      <div style="color: #1F2937; font-size: 13px; font-weight: 600; margin-bottom: 8px;">
                         💊 대표 각인 예시 : {html.escape(r.get('sample_imprint', '-'))}
                       </div>
                       <div style="margin-top: 6px;">
-                        <div style="color: #4B5563 !important; font-size: 12px; font-weight: 700; margin-bottom: 3px;">등록된 성분 · 제품명 · 약효분류 키워드:</div>
+                        <div style="color: #4B5563; font-size: 12px; font-weight: 700; margin-bottom: 3px;">등록된 성분 · 제품명 · 약효분류 키워드:</div>
                         {kw_badges}
                       </div>
                       {excl_html}
@@ -2451,11 +2374,11 @@ else:
         else:
             for idx, t in enumerate(matched_tx, start=1):
                 actions_html = "".join(
-                    f"<div style='color: {t['text_color']} !important; font-size: 13.8px; line-height: 1.55; margin-bottom: 4px;'>• {html.escape(act)}</div>"
+                    f"<div style='color: {t['text_color']}; font-size: 13.8px; line-height: 1.55; margin-bottom: 4px;'>• {html.escape(act)}</div>"
                     for act in t["actions"]
                 )
                 tags_html = " ".join(
-                    f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937 !important; "
+                    f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937; "
                     f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
                     f"font-size:11.5px; font-weight:700; margin:2px 3px 2px 0;'>#{html.escape(tg)}</span>"
                     for tg in t["tags"]
@@ -2463,16 +2386,16 @@ else:
                 st.markdown(
                     f"""
                     <div style="background-color: {t['bg']}; border-left: 6px solid {t['border']}; box-shadow: 0 3px 10px rgba(0,0,0,0.06); padding: 14px 16px; border-radius: 12px; margin-bottom: 14px;">
-                      <div style="color: {t['title_color']} !important; font-weight: 800; font-size: 16px; margin-bottom: 6px;">
+                      <div style="color: {t['title_color']}; font-weight: 800; font-size: 16px; margin-bottom: 6px;">
                         {idx}. {t['title']}
                       </div>
-                      <div style="color: #374151 !important; font-size: 13px; font-weight: 700; margin-bottom: 8px;">
+                      <div style="color: #374151; font-size: 13px; font-weight: 700; margin-bottom: 8px;">
                         🎯 판단 기준 : {html.escape(t['criteria'])}
                       </div>
                       <div style="margin-bottom: 8px;">
                         {actions_html}
                       </div>
-                      <div style="color: #4B5563 !important; font-size: 12.5px; font-weight: 700; margin-bottom: 6px;">
+                      <div style="color: #4B5563; font-size: 12.5px; font-weight: 700; margin-bottom: 6px;">
                         📖 {html.escape(t['guideline'])}
                       </div>
                       <div>{tags_html}</div>
@@ -2480,4 +2403,3 @@ else:
                     """,
                     unsafe_allow_html=True,
                 )
-
