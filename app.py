@@ -1594,7 +1594,6 @@ if selected_tab == TAB_PILL:
         switch_label = "📦 약포지(비권장)" if is_single_mode else "💊 낱알 1정(권장)"
         st.button(switch_label, key="btn_toggle_pill_mode", on_click=toggle_pill_mode, use_container_width=True)
 
-    # 모드 A: 낱알 1정 근접 촬영 (권장)
     if is_single_mode:
         pill_file = render_image_input(
             "📸 알약 1정 촬영 또는 앨범 선택",
@@ -1717,7 +1716,6 @@ if selected_tab == TAB_PILL:
 
             render_rotation_controls("pill_rotate_deg", "last_pill_file_id", "pill")
 
-    # 모드 B: 약포지(여러 알 혼합) 분리 스캔 (비권장)
     else:
         st.warning("⚠️ **비권장 기능:** 비닐 빛 반사·겹침·뒤집힌 알약 때문에 인식률이 낮습니다. 가급적 **낱알 1정 촬영** 또는 아래 **식별문자 직접 입력**을 이용해 주세요.")
         pouch_file = render_image_input(
@@ -1840,7 +1838,6 @@ if selected_tab == TAB_PILL:
                             use_container_width=True,
                         )
 
-    # 2번 섹션: 식별 표시 (앞 · 뒤) 우선 배치 + 분할선 예시 토글 버튼
     st.divider()
     st.subheader("2. 식별문자(앞·뒤) 입력 · 조회")
     st.caption("※ 분할선 위아래 두 줄 각인은 붙여서 입력(예: `DWLXN`) · 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`) 자동 보정")
@@ -1991,7 +1988,6 @@ if selected_tab == TAB_PILL:
     if st.session_state["pill_analysis"]:
         render_structured_briefing(st.session_state["pill_analysis"], prefix="pill")
 
-    # [별도 섹션 1] 식약처 (MFDS) 낱알식별 DB 결과
     st.divider()
     st.subheader("3. 🏛️ 식약처(MFDS) 낱알 DB 결과")
 
@@ -2027,7 +2023,6 @@ if selected_tab == TAB_PILL:
             unsafe_allow_html=True,
         )
 
-    # [별도 섹션 2] 식약처 원문 낱알검색 & 약학정보원 보조 조회
     st.divider()
     st.subheader("4. 🔗 식약처 원문 · 약학정보원 조회")
 
@@ -2330,16 +2325,16 @@ else:
 
                 with st.expander("📖 상세 지침 · 대표 각인 · 키워드 보기", expanded=should_expand):
                     kw_badges = " ".join([
-                        f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937; "
-                        f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
-                        f"font-size:12px; font-weight:600; margin:2px 3px 2px 0;'>{html.escape(kw)}</span>"
+                        f"<span style='display:inline-block; background-color:rgba(37,99,235,0.14); color:#60A5FA; "
+                        f"border:1px solid rgba(96,165,250,0.35); border-radius:6px; padding:2px 8px; "
+                        f"font-size:12px; font-weight:700; margin:3px 4px 2px 0;'>{html.escape(kw)}</span>"
                         for kw in r["keywords"]
                     ])
                     excl_html = ""
                     if r.get("exclude"):
                         excl_txt = ", ".join(r["exclude"])
                         excl_html = (
-                            f"<div style='color:#6B7280; font-size:12px; margin-top:6px;'>"
+                            f"<div style='opacity:0.78; font-size:12px; margin-top:6px;'>"
                             f"※ 오탐 방지 제외 품목: {html.escape(excl_txt)}</div>"
                         )
 
@@ -2399,9 +2394,9 @@ else:
                         st.markdown(f"• {act}")
                     st.markdown(f"**📖 {t['guideline']}**")
                     tags_html = " ".join([
-                        f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937; "
-                        f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
-                        f"font-size:11.5px; font-weight:700; margin:2px 3px 2px 0;'>#{html.escape(tg)}</span>"
+                        f"<span style='display:inline-block; background-color:rgba(37,99,235,0.14); color:#60A5FA; "
+                        f"border:1px solid rgba(96,165,250,0.35); border-radius:6px; padding:2px 8px; "
+                        f"font-size:12px; font-weight:700; margin:3px 4px 2px 0;'>#{html.escape(tg)}</span>"
                         for tg in t["tags"]
                     ])
                     st.markdown(tags_html, unsafe_allow_html=True)
