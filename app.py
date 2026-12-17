@@ -12,8 +12,13 @@ from google import genai
 
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+def get_asset_path(filename: str) -> str:
+    return os.path.join(BASE_DIR, "assets", filename)
+
 # ==========================================
-# 글로벌 UI / 디자인 커스텀 CSS (15종 풀옵션)
+# 글로벌 UI / 디자인 커스텀 CSS
 # ==========================================
 st.markdown(
     """
@@ -137,7 +142,7 @@ st.markdown(
         border: 1px solid rgba(128, 128, 128, 0.18) !important;
       }
 
-      /* 10. 신뢰도 배지 & 칩 유틸 */
+      /* 10. 홈 삼색 신뢰도 배지 (초록 · 파랑 · 노랑) */
       .trust-badges {
         display: flex;
         flex-wrap: wrap;
@@ -150,10 +155,29 @@ st.markdown(
         border-radius: 999px;
         font-size: 12px;
         font-weight: 700;
+      }
+      .trust-badge-green {
+        background: rgba(16, 185, 129, 0.12);
+        color: #047857;
+        border: 1px solid rgba(16, 185, 129, 0.30);
+      }
+      .trust-badge-blue {
         background: rgba(37, 99, 235, 0.10);
         color: #2563EB;
-        border: 1px solid rgba(37, 99, 235, 0.22);
+        border: 1px solid rgba(37, 99, 235, 0.25);
       }
+      .trust-badge-yellow {
+        background: rgba(250, 204, 21, 0.22);
+        color: #B45309;
+        border: 1px solid rgba(217, 119, 6, 0.45);
+      }
+      @media (prefers-color-scheme: dark) {
+        .trust-badge-green { color: #34D399; }
+        .trust-badge-blue { color: #60A5FA; }
+        .trust-badge-yellow { color: #FBBF24; }
+      }
+
+      /* 11. 내부 화면 압축 헤더 + 조건 칩 + 대기 안내 */
       .compact-topbar {
         display: flex;
         align-items: center;
@@ -183,6 +207,47 @@ st.markdown(
         font-size: 13.5px;
         opacity: 0.85;
       }
+
+      /* 12. 식약처 카드 알약형 각인 배지 (3번 옵션) */
+      .imprint-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin: 6px 0 8px 0;
+      }
+      .imprint-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 11px;
+        border-radius: 999px;
+        background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(241,245,249,0.95) 100%);
+        border: 1.5px solid #CBD5E1;
+        box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+        color: #0F172A;
+        font-size: 13px;
+      }
+      .imprint-side {
+        font-size: 11px;
+        font-weight: 800;
+        color: #64748B;
+      }
+      .imprint-code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-weight: 900;
+        letter-spacing: 0.05em;
+        color: #1E3A8A;
+      }
+      @media (prefers-color-scheme: dark) {
+        .imprint-pill {
+          background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%);
+          border-color: #475569;
+          color: #F8FAFC;
+        }
+        .imprint-side { color: #94A3B8; }
+        .imprint-code { color: #93C5FD; }
+      }
     </style>
     """,
     unsafe_allow_html=True,
@@ -211,7 +276,7 @@ if st.session_state.get("scroll_top_on_next_render"):
         height=0,
     )
 
-# 화면 우측 아래 고정 '맨 위로' 플로팅 버튼 (하단 아이콘 겹침 방지: bottom 80px)
+# 화면 우측 아래 고정 '맨 위로' 플로팅 버튼
 components.html(
     """
     <script>
@@ -329,7 +394,6 @@ TAB_OPTIONS = [TAB_PILL, TAB_RX, TAB_APPENDIX]
 MODE_SINGLE_PILL = "SINGLE"
 MODE_POUCH_PILL = "POUCH"
 
-# 옵션 상수 정의 (식약처 의약품안전나라 낱알검색 기준)
 COLOR_OPTIONS = [
     "하양", "노랑", "주황", "분홍",
     "빨강", "갈색", "연두", "초록",
@@ -503,8 +567,7 @@ def mask_sensitive_info(text: str) -> str:
 
 @st.cache_resource(show_spinner=False)
 def load_local_pill_db():
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    db_path = os.path.join(base_dir, "pills_db.json.gz")
+    db_path = os.path.join(BASE_DIR, "pills_db.json.gz")
     if not os.path.exists(db_path):
         return []
 
@@ -603,7 +666,22 @@ def jump_to_appendix(rule_id: str):
 def clear_appendix_focus():
     st.session_state["appendix_focus_rule"] = ""
 
-# 고위험 레드플래그 경고창 렌더러 (긴급 배지 + 시선 고정 디자인)
+# 빈 화면 실사 가이드 카드 렌더러 (1번 옵션)
+def render_empty_photo_guide(title: str, img_filename: str, bullets_html: str):
+    img_path = get_asset_path(img_filename)
+    with st.container(border=True):
+        st.markdown(
+            f"<div style='font-weight: 800; font-size: 14.5px; margin-bottom: 8px;'>{title}</div>",
+            unsafe_allow_html=True,
+        )
+        if os.path.exists(img_path):
+            st.image(img_path, use_container_width=True)
+        st.markdown(
+            f"<div style='font-size: 13px; line-height: 1.55; opacity: 0.85; margin-top: 6px;'>{bullets_html}</div>",
+            unsafe_allow_html=True,
+        )
+
+# 고위험 레드플래그 경고창 렌더러
 def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False, prefix: str = "rf"):
     clean_names = [d.strip().lower() for d in drug_names if d and d.strip()]
 
@@ -666,7 +744,7 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
             args=(r["id"],),
         )
 
-# AI 현장 브리핑 가독성 강화 카드 렌더러
+# AI 현장 브리핑 카드 렌더러
 def render_structured_briefing(raw_text: str, prefix: str = "brief"):
     if not raw_text:
         return
@@ -783,6 +861,7 @@ def simplify_drug_keyword(name: str) -> str:
     ).strip()
     return shortened if len(shortened) >= 2 else name
 
+# 분할선 기호(-, /, +) 자동 분리 및 정규화 보강
 def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
     inferred_line = selected_line
     cleaned = []
@@ -793,7 +872,7 @@ def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
             cleaned.append("")
             continue
 
-        if val in ["분할선", "분할선있음", "분할선 있음", "일자분할선", "일자", "-", "-형", "(-)형"]:
+        if val in ["분할선", "분할선있음", "분할선 있음", "일자분할선", "일자", "-", "-형", "(-)형", "/"]:
             if not inferred_line:
                 inferred_line = "분할선있음" if "분할선" in val else "-형"
             cleaned.append("")
@@ -806,7 +885,14 @@ def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
                 inferred_line = "없음"
             cleaned.append("")
         else:
-            cleaned.append(val.upper())
+            if not inferred_line:
+                if "+" in val:
+                    inferred_line = "+형"
+                elif any(sep in val for sep in ["-", "/"]):
+                    inferred_line = "-형"
+            # 구분 기호(-, /, ·, 공백) 제거 후 결합
+            merged = re.sub(r"[\-/·•\s]+", "", val).upper()
+            cleaned.append(merged)
 
     return cleaned[0], cleaned[1], inferred_line
 
@@ -843,7 +929,6 @@ def render_rotation_controls(deg_key: str, file_id_key: str, prefix: str):
         st.session_state[file_id_key] = ""
         st.rerun()
 
-# 약학정보원 단일 통합검색 버튼 (다크모드 호환 딥네이비 아웃라인)
 def render_kpic_drug_button(query_text: str):
     safe_q = html.escape(query_text, quote=True)
     btn_label = f"💊 약학정보원에서 '{safe_q}' 통합검색 결과 열기" if query_text else "💊 약학정보원 의약품 통합검색 열기"
@@ -889,13 +974,15 @@ def render_kpic_multi_buttons(drug_list: list):
         height=grid_height,
     )
 
-# 식약처 낱알 카드 렌더러 (프로필 카드 + 약효분류 컬러 칩)
+# 식약처 낱알 카드 렌더러 (3번 옵션: 알약형 각인 배지 적용)
 def render_mfds_cards(items: list):
     for item in items:
         item_name = item.get("ITEM_NAME") or "-"
         class_name = item.get("CLASS_NAME") or "분류 정보 없음"
         img_url = item.get("ITEM_IMAGE")
         matched_note = item.get("_matched_note", "")
+        pf_disp = html.escape(str(item.get("PRINT_FRONT") or "없음"))
+        pb_disp = html.escape(str(item.get("PRINT_BACK") or "없음"))
 
         with st.container(border=True):
             col_img, col_txt = st.columns([1, 2.3])
@@ -910,7 +997,16 @@ def render_mfds_cards(items: list):
             with col_txt:
                 st.markdown(f"**{item_name}**")
                 st.markdown(
-                    f"<span style='display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700; background:rgba(37,99,235,0.12); color:#2563EB; border:1px solid rgba(37,99,235,0.25); margin-bottom:4px;'>{html.escape(class_name)}</span>",
+                    f"<span style='display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700; background:rgba(37,99,235,0.12); color:#2563EB; border:1px solid rgba(37,99,235,0.25); margin-bottom:2px;'>{html.escape(class_name)}</span>",
+                    unsafe_allow_html=True,
+                )
+                st.markdown(
+                    f"""
+                    <div class="imprint-row">
+                      <span class="imprint-pill"><span class="imprint-side">앞</span><span class="imprint-code">{pf_disp}</span></span>
+                      <span class="imprint-pill"><span class="imprint-side">뒤</span><span class="imprint-code">{pb_disp}</span></span>
+                    </div>
+                    """,
                     unsafe_allow_html=True,
                 )
                 if matched_note:
@@ -920,10 +1016,7 @@ def render_mfds_cards(items: list):
                 c_disp = item.get("COLOR_CLASS1") or "-"
                 if item.get("COLOR_CLASS2"):
                     c_disp = f"{c_disp}·{item.get('COLOR_CLASS2')}"
-                st.markdown(
-                    f"- **각인:** 앞 `[{item.get('PRINT_FRONT') or '-'}]` / 뒤 `[{item.get('PRINT_BACK') or '-'}]`\n"
-                    f"- **외형:** {item.get('DRUG_SHAPE') or '-'} · {c_disp} · 분할선 {line_info}"
-                )
+                st.caption(f"외형: {item.get('DRUG_SHAPE') or '-'} · {c_disp} · 분할선 {line_info}")
 
 def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val) -> list:
     hits = []
@@ -1166,21 +1259,20 @@ def apply_sample_rx():
     st.session_state["current_view"] = "APP"
     st.session_state["scroll_top_on_next_render"] = True
 
-# DB 파일 상태 배너
 if not PILL_DB:
     st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
 # ==========================================
-# 첫 화면 (HOME): 대형 헤더 + 신뢰도 배지 + 2분기 카드
+# 첫 화면 (HOME): 대형 헤더 + 삼색 신뢰도 배지 + 2분기 카드
 # ==========================================
 if st.session_state["current_view"] == "HOME":
     st.title("🚑 119 AI 구급 코파일럿")
     st.markdown(
         """
         <div class="trust-badges">
-          <span class="trust-badge">✅ 식약처 DB 실시간 연동</span>
-          <span class="trust-badge">📖 2023 현장표준지침</span>
-          <span class="trust-badge">🔒 개인정보 자동 마스킹</span>
+          <span class="trust-badge trust-badge-green">✅ 식약처 DB 실시간 연동</span>
+          <span class="trust-badge trust-badge-blue">📖 2023 현장표준지침</span>
+          <span class="trust-badge trust-badge-yellow">🔒 개인정보 자동 마스킹</span>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1270,7 +1362,7 @@ st.markdown(
 )
 
 # ==========================================
-# 중간 선택 화면 (PILL_SELECT): 낱알 1정 (권장) vs 약포지 (비권장)
+# 중간 선택 화면 (PILL_SELECT)
 # ==========================================
 if st.session_state["current_view"] == "PILL_SELECT":
     st.button("⬅️ 처음으로 돌아가기", key="pill_sel_back_home", on_click=go_home)
@@ -1330,7 +1422,7 @@ if st.session_state["current_view"] == "PILL_SELECT":
     st.stop()
 
 # ==========================================
-# 메인 내비게이션 바 (홈 버튼 + 세그먼트 탭 전환)
+# 메인 내비게이션 바
 # ==========================================
 nav_c1, nav_c2 = st.columns([1.0, 4.0])
 with nav_c1:
@@ -1368,6 +1460,12 @@ if selected_tab == TAB_PILL:
         if pill_file is None:
             st.session_state["last_pill_file_id"] = ""
             st.session_state["pill_rotate_deg"] = 0
+            # 1번 옵션: 사진 업로드 전 빈 화면 실사 가이드
+            render_empty_photo_guide(
+                "📸 올바른 알약 촬영 가이드 (촬영 시 자동 닫힘)",
+                "guide_single_vs_pouch.jpg",
+                "• <b>권장:</b> 낱알 1정만 바닥에 두고 근접 촬영<br/>• <b>비권장:</b> 약포지 비닐은 빛 반사·겹침으로 인식률 저하",
+            )
         else:
             try:
                 cur_deg = st.session_state["pill_rotate_deg"]
@@ -1384,13 +1482,17 @@ if selected_tab == TAB_PILL:
                 pill_prompt = """
                 당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
                 첨부된 알약 사진을 보고 대한민국 식약처(MFDS) 낱알식별 기준 및 「2023년 개정 119구급대원 현장응급처치 표준지침」에 맞춰 출력하세요.
-                보이지 않는 각인은 추측하지 말고 반드시 '없음'으로 적으세요.
+
+                [분할선 오판독 방지 절대 규칙]
+                1. 알약을 반으로 쪼개기 위해 파여 있는 음각 분할선(일자 '-' 또는 십자 '+')은 절대 문자가 아닙니다. 이를 '1', 'I', 'L', 'T', '-', '+', '/' 등의 각인 문자로 읽지 마세요.
+                2. 분할선 위아래로 두 줄 각인이 있으면 분할선을 제외하고 위→아래 순서대로 붙여서 적으세요. (예: 위 DW / 아래 LXN → DWLXN)
+                3. 보이지 않는 각인은 추측하지 말고 반드시 '없음'으로 적으세요.
 
                 [추정약품명]
                 (각인과 외형으로 추정되는 대표 한국 의약품 핵심명 1개만 적기. 예: 타이레놀, 아스피린, 노바스크. 확실치 않으면 '없음')
 
                 [앞면각인]
-                (알약 표면에 새겨진 영어/숫자 각인만 대문자로 적기. 분할선 위아래로 두 줄 각인이 있으면 위→아래 순서대로 붙여서 적고, 가운뎃점(·)·하이픈(-)·슬래시(/)는 제거할 것. 예: 위 D·W / 아래 LXN → DWLXN. 없으면 '없음')
+                (알약 표면에 새겨진 영어/숫자 각인만 대문자로 적기. 분할선·가운뎃점(·)·하이픈(-)·슬래시(/) 제거. 없으면 '없음')
 
                 [뒷면각인]
                 (반대편 각인이 함께 보이면 대문자로 적고, 한 면만 보이거나 각인 문자가 없으면 '없음')
@@ -1412,13 +1514,18 @@ if selected_tab == TAB_PILL:
                 - 부작용 · 독성 : (주요 부작용 및 과다복용 독성 징후를 1줄로 간결하게)
                 - 현장 활용방안 : (구급현장 처치·이송 포인트를 1줄로 쓰고, 해당 시 끝에 대괄호로 실제 페이지 표기: [지침: 2023년 개정 현장표준지침 225p/531p 흉통·NTG금기], [지침: 2023년 개정 현장표준지침 259p/529p 급성저혈당], [지침: 2023년 개정 현장표준지침 249p/107p 뇌졸중·항응고출혈], [지침: 2023년 개정 현장표준지침 230p/236p 서맥·실신], [지침: 2023년 개정 현장표준지침 387p 중독])
                 """
-                try:
-                    with st.spinner("⚡ 알약 각인 · 표준지침 기반 AI 판독 중..."):
+                # 4번 옵션: st.status 단계별 라이브 진행창
+                with st.status("⚡ AI 알약 판독 진행 중...", expanded=True) as status:
+                    try:
+                        st.write("① 이미지 선명도 · 대비 보정 완료")
+                        st.write("② 각인 문자 · 분할선 · 외형 AI 판독 중...")
                         p_res = call_gemini_safe(
                             [pill_prompt, p_proc],
                             {"temperature": 0.1, "max_output_tokens": 450},
                         )
                         p_text = mask_sensitive_info(p_res.text)
+
+                        st.write("③ 식약처 낱알 DB · 2023 표준지침 대조 중...")
 
                         def extract_tag(tag_name):
                             if f"[{tag_name}]" in p_text:
@@ -1455,9 +1562,12 @@ if selected_tab == TAB_PILL:
                         st.session_state["prev_pill_sig"] = (fc, bc, new_c, new_s, new_fm, el)
                         st.session_state["pill_analysis"] = brief
                         st.session_state["auto_fill_kpic_from_mfds"] = True
+
+                        status.update(label="✅ 알약 판독 및 DB 대조 완료!", state="complete", expanded=False)
                         st.rerun()
-                except Exception as e:
-                    st.error(f"알약 자동 판독 오류: {e}")
+                    except Exception as e:
+                        status.update(label="❌ 알약 자동 판독 오류", state="error", expanded=True)
+                        st.error(f"알약 자동 판독 오류: {e}")
 
             render_rotation_controls("pill_rotate_deg", "last_pill_file_id", "pill")
 
@@ -1473,6 +1583,11 @@ if selected_tab == TAB_PILL:
         if pouch_file is None:
             st.session_state["last_pouch_file_id"] = ""
             st.session_state["pouch_rotate_deg"] = 0
+            render_empty_photo_guide(
+                "⚠️ 약포지 촬영 시 주의사항",
+                "guide_single_vs_pouch.jpg",
+                "• 비닐 빛 반사와 알약 겹침을 최소화해 평평하게 촬영해 주세요.",
+            )
         else:
             try:
                 cur_p_deg = st.session_state["pouch_rotate_deg"]
@@ -1489,7 +1604,7 @@ if selected_tab == TAB_PILL:
                 pouch_prompt = """
                 당신은 119 구급대원을 보조하는 의약품 외형 분리 AI입니다.
                 사진 속 약포지(또는 한 화면)에 있는 각각의 알약들을 하나씩 분리해 식약처(MFDS) 낱알검색 기준으로 JSON 배열로만 출력하세요.
-                무리하게 약품명을 추측하지 말고, 사진에서 실제로 관찰되는 특징만 정확히 적으세요.
+                음각 분할선(-, +)은 절대 문자(1, I, T 등)로 읽지 마세요.
 
                 각 객체 형식:
                 {
@@ -1502,8 +1617,10 @@ if selected_tab == TAB_PILL:
                   "note": "각인 유무 또는 뒤집힘 여부 등 1줄 현장 메모"
                 }
                 """
-                try:
-                    with st.spinner("⚡ 약포지 내 알약 개별 분리 및 식약처 외형 분석 중..."):
+                with st.status("⚡ 약포지 알약 분리 분석 중...", expanded=True) as status:
+                    try:
+                        st.write("① 약포지 이미지 선명도 보정 완료")
+                        st.write("② 개별 알약 위치 · 외형 · 각인 분리 중...")
                         po_res = call_gemini_safe(
                             [pouch_prompt, po_proc],
                             {
@@ -1512,6 +1629,7 @@ if selected_tab == TAB_PILL:
                                 "response_mime_type": "application/json",
                             },
                         )
+                        st.write("③ 식약처 검색 조건 정규화 완료")
                         raw_json_str = po_res.text.strip()
                         raw_json_str = re.sub(r"^```json\s*|\s*```$", "", raw_json_str).strip()
                         parsed_list = json.loads(raw_json_str)
@@ -1546,9 +1664,11 @@ if selected_tab == TAB_PILL:
 
                         st.session_state["last_pouch_file_id"] = cur_pouch_id
                         st.session_state["pouch_pills"] = clean_pills
+                        status.update(label=f"✅ 총 {len(clean_pills)}개 알약 분리 완료!", state="complete", expanded=False)
                         st.rerun()
-                except Exception as e:
-                    st.error(f"약포지 분리 분석 오류: {e}")
+                    except Exception as e:
+                        status.update(label="❌ 약포지 분리 분석 오류", state="error", expanded=True)
+                        st.error(f"약포지 분리 분석 오류: {e}")
 
             render_rotation_controls("pouch_rotate_deg", "last_pouch_file_id", "pouch")
 
@@ -1571,10 +1691,23 @@ if selected_tab == TAB_PILL:
                             use_container_width=True,
                         )
 
-    # 2번 섹션: 식별 표시 (앞 · 뒤) 우선 배치 + 외형 선택은 접이식
+    # 2번 섹션: 식별 표시 (앞 · 뒤) 우선 배치 + 분할선 예시 접이식
     st.divider()
     st.subheader("2. 식별문자(앞·뒤) 입력 · 조회")
-    st.caption("※ 위아래 두 줄 각인은 붙여서 입력(예: DWLXN) · 유사 문자(0↔O, 1↔I↔L, 5↔S, 8↔B) 자동 보정")
+    st.caption("※ 분할선 위아래 두 줄 각인은 붙여서 입력(예: `DWLXN`) · 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`) 자동 보정")
+
+    score_img_path = get_asset_path("guide_score_line.jpg")
+    if os.path.exists(score_img_path):
+        with st.expander("💡 분할선 · 두 줄 각인 입력 예시 보기", expanded=False):
+            c_sc1, c_sc2 = st.columns([1, 1.8])
+            with c_sc1:
+                st.image(score_img_path, use_container_width=True)
+            with c_sc2:
+                st.markdown(
+                    "**음각 분할선(`-`, `+`)은 글자가 아닙니다.**\n"
+                    "- 위 `DW` / 아래 `LXN` ➔ **`DWLXN`** 으로 붙여서 입력\n"
+                    "- `DW-LXN` 처럼 기호를 넣어도 자동으로 제거·보정됩니다."
+                )
 
     col_f, col_b = st.columns(2)
     with col_f:
@@ -1679,8 +1812,10 @@ if selected_tab == TAB_PILL:
             - 부작용 · 독성 : (주요 부작용 및 과다복용 독성 징후를 1줄로)
             - 현장 활용방안 : (구급현장 처치·이송 포인트를 1줄로 쓰고, 해당 시 끝에 대괄호로 실제 페이지 표기: [지침: 2023년 개정 현장표준지침 225p/531p 흉통·NTG금기], [지침: 2023년 개정 현장표준지침 259p/529p 급성저혈당], [지침: 2023년 개정 현장표준지침 249p/107p 뇌졸중·항응고출혈], [지침: 2023년 개정 현장표준지침 230p/236p 서맥·실신], [지침: 2023년 개정 현장표준지침 387p 중독])
             """
-            try:
-                with st.spinner("⚡ 식약처 DB 대조 및 표준지침 활용방안 분석 중..."):
+            with st.status("⚡ 식약처 DB 대조 및 표준지침 분석 중...", expanded=True) as status:
+                try:
+                    st.write(f"① 식약처 DB 후보 {len(pill_items)}건 추출 완료")
+                    st.write("② 2023 현장표준지침 기반 유력 약품 · 주의사항 요약 중...")
                     c_res = call_gemini_safe(
                         [criteria_prompt],
                         {"temperature": 0.1, "max_output_tokens": 500},
@@ -1701,9 +1836,11 @@ if selected_tab == TAB_PILL:
                     elif pill_items:
                         st.session_state["pill_drug_name"] = simplify_drug_keyword(pill_items[0].get("ITEM_NAME", ""))
                     st.session_state["pill_analysis"] = brief_cand
+                    status.update(label="✅ 후보 약품 판별 완료!", state="complete", expanded=False)
                     st.rerun()
-            except Exception as e:
-                st.error(f"후보 약품 판별 오류: {e}")
+                except Exception as e:
+                    status.update(label="❌ 후보 약품 판별 오류", state="error", expanded=True)
+                    st.error(f"후보 약품 판별 오류: {e}")
         else:
             st.warning("앞·뒤 각인이나 모양·색상·제형·분할선 중 하나 이상을 먼저 입력/선택해 주세요.")
 
@@ -1798,6 +1935,12 @@ elif selected_tab == TAB_RX:
     if rx_file is None:
         st.session_state["last_rx_file_id"] = ""
         st.session_state["rx_rotate_deg"] = 0
+        # 1번 옵션: 처방전 업로드 전 빈 화면 개인정보 가리기 가이드
+        render_empty_photo_guide(
+            "🔒 처방전 촬영 가이드 (촬영 시 자동 닫힘)",
+            "guide_rx_mask.jpg",
+            "• 상단의 <b>환자 성명·주민번호</b>를 손이나 메모지로 가린 뒤 약품 목록만 선명하게 촬영해 주세요.",
+        )
     else:
         try:
             cur_rx_deg = st.session_state["rx_rotate_deg"]
@@ -1827,13 +1970,17 @@ elif selected_tab == TAB_RX:
             [약물 부작용 및 2023년 개정 현장표준지침 활용방안]
             - 핵심위험요약 : 부작용 및 구급현장 조치사항을 1줄로 쓰고, 해당 시 끝에 대괄호로 실제 페이지 표기: [지침: 2023년 개정 현장표준지침 225p/531p 흉통·NTG금기], [지침: 2023년 개정 현장표준지침 259p/529p 급성저혈당], [지침: 2023년 개정 현장표준지침 249p/107p 뇌졸중·항응고출혈], [지침: 2023년 개정 현장표준지침 230p/236p 서맥·실신], [지침: 2023년 개정 현장표준지침 387p 중독]
             """
-            try:
-                with st.spinner("⚡ 처방전 내 모든 약품 및 표준지침 활용방안 분석 중..."):
+            # 4번 옵션: 처방전 단계별 라이브 진행창
+            with st.status("⚡ 처방전 다중 약물 스캔 중...", expanded=True) as status:
+                try:
+                    st.write("① 처방전 이미지 보정 · 개인정보 마스킹 필터 준비")
+                    st.write("② 처방 의약품 전체 추출 및 기저질환 분석 중...")
                     res = call_gemini_safe(
                         [rx_prompt, rx_proc],
                         {"temperature": 0.1, "max_output_tokens": 900},
                     )
                     full_text = mask_sensitive_info(res.text)
+                    st.write("③ 5대 고위험 약물 경고 · 식약처 DB 매칭 중...")
 
                     display_brief = re.sub(r"\[추출약품목록\][\s\S]*?(?=\[처방 약물)", "", full_text).strip()
 
@@ -1854,9 +2001,12 @@ elif selected_tab == TAB_RX:
                         st.session_state["rx_drug_list"] = ", ".join(parsed_drugs)
                     else:
                         st.session_state["rx_drug_list"] = ""
+
+                    status.update(label="✅ 처방전 분석 완료!", state="complete", expanded=False)
                     st.rerun()
-            except Exception as e:
-                st.error(f"처방전 자동 분석 오류: {e}")
+                except Exception as e:
+                    status.update(label="❌ 처방전 자동 분석 오류", state="error", expanded=True)
+                    st.error(f"처방전 자동 분석 오류: {e}")
 
         render_rotation_controls("rx_rotate_deg", "last_rx_file_id", "rx")
 
