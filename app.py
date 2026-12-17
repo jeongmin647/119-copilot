@@ -174,11 +174,14 @@ def call_gemini_safe(contents, config):
                 raise e
     raise RuntimeError("AI 서버 접속량이 일시적으로 많습니다. 3초 후 다시 눌러주세요.")
 
-# 탭 이름 상수
+# 탭 및 스캔 모드 상수
 TAB_PILL = "💊 1. 낱알 각인 · 외형 식별"
 TAB_RX = "📄 2. 처방전 스캔"
 TAB_APPENDIX = "📚 3. 부록) 주의경고사항 모음집"
 TAB_OPTIONS = [TAB_PILL, TAB_RX, TAB_APPENDIX]
+
+MODE_SINGLE_PILL = "💊 낱알 1정 근접 촬영 (권장)"
+MODE_POUCH_PILL = "📦 약포지(여러 알 혼합) 분리 스캔 (비권장)"
 
 # 옵션 상수 정의 (식약처 의약품안전나라 낱알검색 기준)
 COLOR_OPTIONS = [
@@ -392,6 +395,7 @@ PILL_DB = load_local_pill_db()
 for key, default in [
     ("current_view", "HOME"),
     ("active_tab", TAB_PILL),
+    ("pill_scan_target", MODE_SINGLE_PILL),
     ("last_pill_file_id", ""),
     ("pill_rotate_deg", 0),
     ("last_pouch_file_id", ""),
@@ -418,13 +422,23 @@ for key, default in [
         st.session_state[key] = default
 
 # 화면 전환 콜백
+def go_home():
+    st.session_state["current_view"] = "HOME"
+    st.session_state["scroll_top_on_next_render"] = True
+
+def go_pill_select():
+    st.session_state["current_view"] = "PILL_SELECT"
+    st.session_state["scroll_top_on_next_render"] = True
+
+def enter_pill_mode(mode_name: str):
+    st.session_state["pill_scan_target"] = mode_name
+    st.session_state["active_tab"] = TAB_PILL
+    st.session_state["current_view"] = "APP"
+    st.session_state["scroll_top_on_next_render"] = True
+
 def enter_tab(tab_name: str):
     st.session_state["current_view"] = "APP"
     st.session_state["active_tab"] = tab_name
-    st.session_state["scroll_top_on_next_render"] = True
-
-def go_home():
-    st.session_state["current_view"] = "HOME"
     st.session_state["scroll_top_on_next_render"] = True
 
 def jump_to_appendix(rule_id: str):
@@ -980,14 +994,36 @@ if not PILL_DB:
     st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
 # ==========================================
-# 첫 화면 (HOME): 처방전 스캔 vs 알약 식별 선택창
+# 첫 화면 (HOME): 1. 알약만 있어요 vs 2. 처방전이 있어요
 # ==========================================
 if st.session_state["current_view"] == "HOME":
     st.divider()
     st.markdown("#### 🔍 현장에 있는 약물 형태를 선택해 주세요")
     st.write("")
 
-    col_rx, col_pill = st.columns(2, gap="medium")
+    col_pill, col_rx = st.columns(2, gap="medium")
+
+    with col_pill:
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div style="text-align: center; padding: 14px 6px 10px 6px;">
+                  <div style="font-size: 46px; line-height: 1.1; margin-bottom: 10px;">💊</div>
+                  <div style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">1. 알약만 있어요</div>
+                  <div style="font-size: 13.5px; color: #6B7280; line-height: 1.5; min-height: 42px;">
+                    낱알 1정 · 약포지 촬영 또는<br/>식별문자(앞·뒤) · 외형으로 고속 조회
+                  </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.button(
+                "💊 알약 식별 시작하기",
+                key="home_go_pill",
+                type="primary",
+                use_container_width=True,
+                on_click=go_pill_select,
+            )
 
     with col_rx:
         with st.container(border=True):
@@ -995,7 +1031,7 @@ if st.session_state["current_view"] == "HOME":
                 """
                 <div style="text-align: center; padding: 14px 6px 10px 6px;">
                   <div style="font-size: 46px; line-height: 1.1; margin-bottom: 10px;">📄</div>
-                  <div style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">처방전이 있어요</div>
+                  <div style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">2. 처방전이 있어요</div>
                   <div style="font-size: 13.5px; color: #6B7280; line-height: 1.5; min-height: 42px;">
                     처방전·약봉투 촬영으로<br/>다중 약물 · 고위험 경고 일괄 분석
                   </div>
@@ -1012,29 +1048,6 @@ if st.session_state["current_view"] == "HOME":
                 args=(TAB_RX,),
             )
 
-    with col_pill:
-        with st.container(border=True):
-            st.markdown(
-                """
-                <div style="text-align: center; padding: 14px 6px 10px 6px;">
-                  <div style="font-size: 46px; line-height: 1.1; margin-bottom: 10px;">💊</div>
-                  <div style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">알약만 있어요</div>
-                  <div style="font-size: 13.5px; color: #6B7280; line-height: 1.5; min-height: 42px;">
-                    낱알 1정 · 약포지 촬영 또는<br/>식별문자(앞·뒤) · 외형으로 고속 조회
-                  </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-            st.button(
-                "💊 알약 식별 시작하기",
-                key="home_go_pill",
-                type="primary",
-                use_container_width=True,
-                on_click=enter_tab,
-                args=(TAB_PILL,),
-            )
-
     st.write("")
     st.button(
         "📚 부록) 5대 고위험 약물 주의경고 모음집 바로보기",
@@ -1043,6 +1056,67 @@ if st.session_state["current_view"] == "HOME":
         on_click=enter_tab,
         args=(TAB_APPENDIX,),
     )
+    st.stop()
+
+# ==========================================
+# 중간 선택 화면 (PILL_SELECT): 낱알 1정 (권장) vs 약포지 (비권장)
+# ==========================================
+if st.session_state["current_view"] == "PILL_SELECT":
+    st.divider()
+    st.button("⬅️ 처음으로 돌아가기", key="pill_sel_back_home", on_click=go_home)
+    st.markdown("#### 💊 알약 촬영 · 식별 방식을 선택해 주세요")
+    st.write("")
+
+    col_single, col_pouch = st.columns(2, gap="medium")
+
+    with col_single:
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div style="text-align: center; padding: 14px 6px 10px 6px;">
+                  <div style="font-size: 44px; line-height: 1.1; margin-bottom: 10px;">💊</div>
+                  <div style="font-size: 19px; font-weight: 800; margin-bottom: 6px;">
+                    낱알 1정 식별 <span style="color: #059669; font-size: 14px;">(권장)</span>
+                  </div>
+                  <div style="font-size: 13.5px; color: #6B7280; line-height: 1.5; min-height: 48px;">
+                    알약 1정 근접 촬영 또는<br/>식별문자(앞·뒤) 직접 입력 — <b>가장 정확함</b>
+                  </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.button(
+                "💊 낱알 1정 식별하기 (권장)",
+                key="sel_go_single",
+                type="primary",
+                use_container_width=True,
+                on_click=enter_pill_mode,
+                args=(MODE_SINGLE_PILL,),
+            )
+
+    with col_pouch:
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div style="text-align: center; padding: 14px 6px 10px 6px;">
+                  <div style="font-size: 44px; line-height: 1.1; margin-bottom: 10px;">📦</div>
+                  <div style="font-size: 19px; font-weight: 800; margin-bottom: 6px;">
+                    약포지 여러 알 <span style="color: #DC2626; font-size: 14px;">(비권장)</span>
+                  </div>
+                  <div style="font-size: 13.5px; color: #B91C1C; line-height: 1.5; min-height: 48px;">
+                    비닐 빛 반사 · 알약 뒤집힘 등으로<br/><b>인식률이 낮습니다</b> (보조용)
+                  </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.button(
+                "📦 약포지 스캔하기 (비권장)",
+                key="sel_go_pouch",
+                use_container_width=True,
+                on_click=enter_pill_mode,
+                args=(MODE_POUCH_PILL,),
+            )
     st.stop()
 
 # ==========================================
@@ -1065,18 +1139,18 @@ st.divider()
 # TAB 1: 약 낱알 식별
 # ------------------------------------------
 if selected_tab == TAB_PILL:
-    st.info("💡 **현장 판별 팁:** 정확한 식별을 위해서는 **낱개로 식별문자(앞/뒤)를 아래 2번 칸에 직접 입력**하거나 **1정씩 근접 촬영**하는 것이 가장 정확합니다. 여러 알이 섞인 약포지는 아래 **[약포지 여러 알 분리 스캔]** 보조 기능을 이용하세요.")
+    st.info("💡 **현장 판별 팁:** 정확한 식별을 위해서는 **낱개로 식별문자(앞/뒤)를 아래 2번 칸에 직접 입력**하거나 **1정씩 근접 촬영**하는 것이 가장 정확합니다.")
 
     st.subheader("1. 알약 사진 촬영 · 업로드")
     scan_target = st.radio(
         "촬영 대상 선택",
-        ["💊 낱알 1정 근접 촬영 (권장)", "📦 약포지(여러 알 혼합) 분리 스캔 (보조)"],
+        [MODE_SINGLE_PILL, MODE_POUCH_PILL],
         horizontal=True,
         key="pill_scan_target",
     )
 
     # 모드 A: 낱알 1정 근접 촬영 (기본)
-    if "낱알 1정" in scan_target:
+    if scan_target == MODE_SINGLE_PILL:
         pill_file = render_image_input(
             "📸 알약 1정 촬영 또는 앨범 선택 (Browse files 누르면 카메라/앨범 선택 가능)",
             "알약 1정을 카메라로 가까이 촬영하세요",
@@ -1178,9 +1252,9 @@ if selected_tab == TAB_PILL:
 
             render_rotation_controls("pill_rotate_deg", "last_pill_file_id", "pill")
 
-    # 모드 B: 약포지(여러 알 혼합) 분리 스캔 (보조)
+    # 모드 B: 약포지(여러 알 혼합) 분리 스캔 (비권장)
     else:
-        st.caption("⚠️ 비닐 빛 반사나 뒤집힌 알약은 각인이 안 보일 수 있습니다. 각인이 안 보이면 알약을 뒤집거나 2번 칸에 직접 식별문자를 입력해 주세요.")
+        st.warning("⚠️ **비권장 기능:** 비닐 빛 반사·겹침·뒤집힌 알약 때문에 인식률이 크게 떨어집니다. 가급적 **낱알 1정 근접 촬영**이나 아래 **2번 칸에 식별문자 직접 입력**을 이용해 주세요.")
         pouch_file = render_image_input(
             "📸 약포지(여러 알 혼합) 촬영 또는 앨범 선택",
             "여러 알이 든 약포지를 평평하게 펴서 촬영하세요",
