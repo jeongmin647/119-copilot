@@ -174,14 +174,14 @@ def call_gemini_safe(contents, config):
                 raise e
     raise RuntimeError("AI 서버 접속량이 일시적으로 많습니다. 3초 후 다시 눌러주세요.")
 
-# 탭 및 스캔 모드 상수
-TAB_PILL = "💊 1. 낱알 각인 · 외형 식별"
-TAB_RX = "📄 2. 처방전 스캔"
-TAB_APPENDIX = "📚 3. 부록) 주의경고사항 모음집"
+# 탭 및 스캔 모드 상수 (모바일 한 줄 표시용 짧은 탭명)
+TAB_PILL = "💊 1. 낱알"
+TAB_RX = "📄 2. 처방전"
+TAB_APPENDIX = "📚 3. 부록"
 TAB_OPTIONS = [TAB_PILL, TAB_RX, TAB_APPENDIX]
 
-MODE_SINGLE_PILL = "💊 낱알 1정 근접 촬영 (권장)"
-MODE_POUCH_PILL = "📦 약포지(여러 알 혼합) 분리 스캔 (비권장)"
+MODE_SINGLE_PILL = "SINGLE"
+MODE_POUCH_PILL = "POUCH"
 
 # 옵션 상수 정의 (식약처 의약품안전나라 낱알검색 기준)
 COLOR_OPTIONS = [
@@ -391,6 +391,15 @@ def load_local_pill_db():
 
 PILL_DB = load_local_pill_db()
 
+# 시연용: 내장 식약처 DB에서 실제 등록된 약품 1건을 찾아 정확한 각인·외형 추출
+def find_db_sample_item(keywords: list):
+    for kw in keywords:
+        kw_low = re.sub(r"\s+", "", kw).lower()
+        for it in PILL_DB:
+            if kw_low in it["_name_norm"] and (it["_pf_norm"] or it["_pb_norm"]):
+                return it
+    return None
+
 # 세션 상태 초기화
 for key, default in [
     ("current_view", "HOME"),
@@ -435,6 +444,10 @@ def enter_pill_mode(mode_name: str):
     st.session_state["active_tab"] = TAB_PILL
     st.session_state["current_view"] = "APP"
     st.session_state["scroll_top_on_next_render"] = True
+
+def toggle_pill_mode():
+    cur = st.session_state.get("pill_scan_target", MODE_SINGLE_PILL)
+    st.session_state["pill_scan_target"] = MODE_POUCH_PILL if cur == MODE_SINGLE_PILL else MODE_SINGLE_PILL
 
 def enter_tab(tab_name: str):
     st.session_state["current_view"] = "APP"
@@ -923,9 +936,8 @@ def apply_pouch_pill(p_obj: dict):
     st.session_state["pill_line"] = p_obj["line"]
     st.session_state["pill_drug_name"] = ""
     st.session_state["pill_analysis"] = ""
-    st.session_state["prev_pill_sig"] = (
-        p_obj["front"], p_obj["back"], p_obj["color"], p_obj["shape"], p_obj["form"], p_obj["line"]
-    )
+    fc, bc, el = normalize_imprint_inputs(p_obj["front"], p_obj["back"], p_obj["line"])
+    st.session_state["prev_pill_sig"] = (fc, bc, p_obj["color"], p_obj["shape"], p_obj["form"], el)
     st.session_state["auto_fill_kpic_from_mfds"] = True
 
 def reset_pill_form():
@@ -944,36 +956,61 @@ def reset_pill_form():
     st.session_state["pill_line"] = None
     st.session_state["prev_pill_sig"] = None
 
+def _apply_db_pill_to_state(item, fallback_f, fallback_b, fallback_shape, fallback_color, drug_label, brief_text):
+    if item:
+        pf = str(item.get("PRINT_FRONT") or "").strip()
+        pb = str(item.get("PRINT_BACK") or "").strip()
+        raw_shape = str(item.get("DRUG_SHAPE") or "")
+        shape_v = "마름모" if raw_shape in ["마름모", "마름모형"] else (raw_shape if raw_shape in SHAPE_OPTIONS else None)
+        raw_c1 = str(item.get("COLOR_CLASS1") or "")
+        color_v = raw_c1 if raw_c1 in COLOR_OPTIONS else None
+    else:
+        pf, pb, shape_v, color_v = fallback_f, fallback_b, fallback_shape, fallback_color
+
+    st.session_state["pill_front"] = pf
+    st.session_state["pill_back"] = pb
+    st.session_state["pill_shape"] = shape_v
+    st.session_state["pill_color"] = color_v
+    st.session_state["pill_form"] = None
+    st.session_state["pill_line"] = None
+    st.session_state["pill_drug_name"] = drug_label
+    fc, bc, el = normalize_imprint_inputs(pf, pb, None)
+    st.session_state["prev_pill_sig"] = (fc, bc, color_v, shape_v, None, el)
+    st.session_state["pill_analysis"] = brief_text
+    st.session_state["pill_scan_target"] = MODE_SINGLE_PILL
+    st.session_state["active_tab"] = TAB_PILL
+    st.session_state["current_view"] = "APP"
+    st.session_state["scroll_top_on_next_render"] = True
+
 def apply_sample_tylenol():
-    st.session_state["pill_front"] = "TYNL"
-    st.session_state["pill_back"] = "500"
-    st.session_state["pill_shape"] = "장방형"
-    st.session_state["pill_color"] = "하양"
-    st.session_state["pill_form"] = "정제"
-    st.session_state["pill_line"] = "없음"
-    st.session_state["pill_drug_name"] = "타이레놀"
-    st.session_state["prev_pill_sig"] = ("TYNL", "500", "하양", "장방형", "정제", "없음")
-    st.session_state["pill_analysis"] = (
-        "[유력 약품 · 부작용 및 현장표준지침 활용방안]\n"
-        "- 유력 약품 : 타이레놀8시간이알서방정 (아세트아미노펜 650mg)\n"
-        "- 부작용 · 독성 : 과다복용 시 급성 간독성 · 오심 · 구토 유발 (서방정 특성상 혈중농도 지연 상승)\n"
-        "- 현장 활용방안 : 음독 의심 시 복용 시각과 복용 정 수 파악 후 약포지 지참 이송 [지침: 2023년 개정 현장표준지침 387p 중독 · 269p 자살]"
+    it = find_db_sample_item(["타이레놀8시간", "타이레놀정500", "타이레놀"])
+    nm = it.get("ITEM_NAME") if it else "타이레놀정500밀리그램"
+    _apply_db_pill_to_state(
+        it,
+        "TYLENOL", "500", "장방형", "하양",
+        "타이레놀",
+        (
+            "[유력 약품 · 부작용 및 현장표준지침 활용방안]\n"
+            f"- 유력 약품 : {nm} (아세트아미노펜 해열·진통제)\n"
+            "- 부작용 · 독성 : 과다복용 시 급성 간독성 · 오심 · 구토 유발 (서방정 특성상 혈중농도 지연 상승)\n"
+            "- 현장 활용방안 : 음독 의심 시 복용 시각과 복용 정 수 파악 후 약포지 지참 이송 [지침: 2023년 개정 현장표준지침 387p 중독 · 269p 자살]"
+        ),
     )
 
 def apply_sample_viagra():
-    st.session_state["pill_front"] = "VGR 50"
-    st.session_state["pill_back"] = "PFIZER"
-    st.session_state["pill_shape"] = "마름모"
-    st.session_state["pill_color"] = "파랑"
-    st.session_state["pill_form"] = "정제"
-    st.session_state["pill_line"] = "없음"
-    st.session_state["pill_drug_name"] = "비아그라"
-    st.session_state["prev_pill_sig"] = ("VGR 50", "PFIZER", "파랑", "마름모", "정제", "없음")
-    st.session_state["pill_analysis"] = (
-        "[유력 약품 · 부작용 및 현장표준지침 활용방안]\n"
-        "- 유력 약품 : 비아그라정50밀리그램 (실데나필)\n"
-        "- 부작용 · 주의 : 혈관확장 작용으로 질산염 제제 병용 시 치명적 저혈압 · 쇼크 유발\n"
-        "- 현장 활용방안 : 흉통 호소 시에도 NTG 설하투여 절대 금기 및 의료지도 시 복용 사실 최우선 보고 [지침: 2023년 개정 현장표준지침 225p 흉통 · 531p NTG · 21p]"
+    it = find_db_sample_item(["비아그라정50", "비아그라", "팔팔정50", "팔팔", "실데나필"])
+    nm = it.get("ITEM_NAME") if it else "비아그라정50밀리그램"
+    kw = simplify_drug_keyword(nm) if it else "비아그라"
+    _apply_db_pill_to_state(
+        it,
+        "VGR 50", "PFIZER", "마름모", "파랑",
+        kw,
+        (
+            "[유력 약품 · 부작용 및 현장표준지침 활용방안]\n"
+            f"- 유력 약품 : {nm} (실데나필 · PDE5 억제제)\n"
+            "- 부작용 · 주의 : 혈관확장 작용으로 질산염 제제 병용 시 치명적 저혈압 · 쇼크 유발\n"
+            "- 현장 활용방안 : 흉통 호소 시에도 NTG 설하투여 절대 금기 및 의료지도 시 복용 사실 최우선 보고 [지침: 2023년 개정 현장표준지침 225p 흉통 · 531p NTG · 21p]"
+        ),
     )
 
 def apply_sample_rx():
@@ -988,6 +1025,9 @@ def apply_sample_rx():
         "- 저혈당 감별 : 의식변화 시 성인 70mg/dL 미만 급성 저혈당 우선 확인 후 의료지도 하 포도당 투여 [지침: 2023년 개정 현장표준지침 259p 저혈당 · 529p Dextrose]\n"
         "- NTG 투여 기준 : 혈압약 병용 중이므로 흉통 시 수축기혈압 90mmHg 초과 및 서맥(50회 미만) 확인 필수 [지침: 2023년 개정 현장표준지침 225p 흉통 · 531p NTG]"
     )
+    st.session_state["active_tab"] = TAB_RX
+    st.session_state["current_view"] = "APP"
+    st.session_state["scroll_top_on_next_render"] = True
 
 # DB 파일 상태 배너
 if not PILL_DB:
@@ -1056,6 +1096,16 @@ if st.session_state["current_view"] == "HOME":
         on_click=enter_tab,
         args=(TAB_APPENDIX,),
     )
+
+    with st.expander("🧪 빠른 시연 (샘플 케이스 바로 실행)"):
+        hs1, hs2, hs3 = st.columns(3)
+        with hs1:
+            st.button("시연① 타이레놀", key="home_s1", on_click=apply_sample_tylenol, use_container_width=True)
+        with hs2:
+            st.button("시연② 흉통 금기약", key="home_s2", on_click=apply_sample_viagra, use_container_width=True)
+        with hs3:
+            st.button("시연③ 다중 처방전", key="home_s3", on_click=apply_sample_rx, use_container_width=True)
+
     st.stop()
 
 # ==========================================
@@ -1120,11 +1170,11 @@ if st.session_state["current_view"] == "PILL_SELECT":
     st.stop()
 
 # ==========================================
-# 메인 내비게이션 바 (홈 버튼 + 탭 전환)
+# 메인 내비게이션 바 (홈 버튼 + 짧은 탭 전환)
 # ==========================================
-nav_c1, nav_c2 = st.columns([1.2, 3.8])
+nav_c1, nav_c2 = st.columns([1.1, 3.9])
 with nav_c1:
-    st.button("🏠 처음으로", key="btn_go_home", on_click=go_home, use_container_width=True)
+    st.button("🏠 홈", key="btn_go_home", on_click=go_home, use_container_width=True)
 with nav_c2:
     selected_tab = st.radio(
         "메뉴 선택",
@@ -1139,20 +1189,19 @@ st.divider()
 # TAB 1: 약 낱알 식별
 # ------------------------------------------
 if selected_tab == TAB_PILL:
-    st.info("💡 **현장 판별 팁:** 정확한 식별을 위해서는 **낱개로 식별문자(앞/뒤)를 아래 2번 칸에 직접 입력**하거나 **1정씩 근접 촬영**하는 것이 가장 정확합니다.")
+    is_single_mode = (st.session_state.get("pill_scan_target", MODE_SINGLE_PILL) == MODE_SINGLE_PILL)
 
-    st.subheader("1. 알약 사진 촬영 · 업로드")
-    scan_target = st.radio(
-        "촬영 대상 선택",
-        [MODE_SINGLE_PILL, MODE_POUCH_PILL],
-        horizontal=True,
-        key="pill_scan_target",
-    )
+    h_c1, h_c2 = st.columns([2.4, 1.4])
+    with h_c1:
+        st.subheader("1. 낱알 1정 촬영" if is_single_mode else "1. 약포지 스캔 (비권장)")
+    with h_c2:
+        switch_label = "📦 약포지 모드(비권장)" if is_single_mode else "💊 낱알 1정(권장)"
+        st.button(switch_label, key="btn_toggle_pill_mode", on_click=toggle_pill_mode, use_container_width=True)
 
-    # 모드 A: 낱알 1정 근접 촬영 (기본)
-    if scan_target == MODE_SINGLE_PILL:
+    # 모드 A: 낱알 1정 근접 촬영 (권장)
+    if is_single_mode:
         pill_file = render_image_input(
-            "📸 알약 1정 촬영 또는 앨범 선택 (Browse files 누르면 카메라/앨범 선택 가능)",
+            "📸 알약 1정 촬영 또는 앨범 선택",
             "알약 1정을 카메라로 가까이 촬영하세요",
             "pill",
         )
@@ -1243,7 +1292,8 @@ if selected_tab == TAB_PILL:
                         st.session_state["pill_shape"] = new_s
                         st.session_state["pill_form"] = new_fm
                         st.session_state["pill_line"] = new_ln
-                        st.session_state["prev_pill_sig"] = (new_f, new_b, new_c, new_s, new_fm, new_ln)
+                        fc, bc, el = normalize_imprint_inputs(new_f, new_b, new_ln)
+                        st.session_state["prev_pill_sig"] = (fc, bc, new_c, new_s, new_fm, el)
                         st.session_state["pill_analysis"] = brief
                         st.session_state["auto_fill_kpic_from_mfds"] = True
                         st.rerun()
@@ -1254,7 +1304,7 @@ if selected_tab == TAB_PILL:
 
     # 모드 B: 약포지(여러 알 혼합) 분리 스캔 (비권장)
     else:
-        st.warning("⚠️ **비권장 기능:** 비닐 빛 반사·겹침·뒤집힌 알약 때문에 인식률이 크게 떨어집니다. 가급적 **낱알 1정 근접 촬영**이나 아래 **2번 칸에 식별문자 직접 입력**을 이용해 주세요.")
+        st.warning("⚠️ **비권장 기능:** 비닐 빛 반사·겹침·뒤집힌 알약 때문에 인식률이 낮습니다. 가급적 **낱알 1정 촬영** 또는 아래 **식별문자 직접 입력**을 이용해 주세요.")
         pouch_file = render_image_input(
             "📸 약포지(여러 알 혼합) 촬영 또는 앨범 선택",
             "여러 알이 든 약포지를 평평하게 펴서 촬영하세요",
@@ -1343,7 +1393,6 @@ if selected_tab == TAB_PILL:
 
             render_rotation_controls("pouch_rotate_deg", "last_pouch_file_id", "pouch")
 
-        # 감지된 알약 개별 리스트 출력 및 원클릭 조건 적용
         if st.session_state["pouch_pills"]:
             st.success(f"📦 총 **{len(st.session_state['pouch_pills'])}개**의 알약이 감지되었습니다. 조회할 알약 버튼을 누르세요.")
             for idx, p_obj in enumerate(st.session_state["pouch_pills"], start=1):
@@ -1363,17 +1412,17 @@ if selected_tab == TAB_PILL:
                             use_container_width=True,
                         )
 
-    # 2번 섹션: 식별 표시 (앞 · 뒤) 및 식약처 낱알검색 외형 선택
+    # 2번 섹션: 식별 표시 (앞 · 뒤) 우선 배치 + 외형 선택은 접이식
     st.divider()
-    st.subheader("2. 식별문자(앞·뒤) · 외형 선택")
-    st.caption("※ 위아래 두 줄 각인은 붙여서 입력(예: DWLXN) · 유사 문자 자동 보정(0↔O, 1↔I↔L, 5↔S, 8↔B) 지원")
+    st.subheader("2. 식별문자(앞·뒤) 입력 · 조회")
+    st.caption("※ 위아래 두 줄 각인은 붙여서 입력(예: DWLXN) · 유사 문자(0↔O, 1↔I↔L, 5↔S, 8↔B) 자동 보정")
 
     col_f, col_b = st.columns(2)
     with col_f:
         front_raw = st.text_input(
             "앞면 식별문자 (앞)",
             key="pill_front",
-            placeholder="예: TYNL, DWLXN, AML 5",
+            placeholder="예: TYLENOL, DWLXN, AML 5",
         )
     with col_b:
         back_raw = st.text_input(
@@ -1382,14 +1431,26 @@ if selected_tab == TAB_PILL:
             placeholder="예: 500, 1171 (없으면 비움)",
         )
 
-    sel_shape = single_chip_selector("모양선택", SHAPE_OPTIONS, "pill_shape")
-    sel_color = single_chip_selector("색상선택 (식약처 16색 기준)", COLOR_OPTIONS, "pill_color")
-
-    col_fm, col_ln = st.columns(2)
-    with col_fm:
-        sel_form = single_chip_selector("제형선택", FORM_OPTIONS, "pill_form")
-    with col_ln:
-        sel_line = single_chip_selector("분할선", LINE_OPTIONS, "pill_line")
+    cur_vis_summary = [
+        v for v in [
+            st.session_state.get("pill_shape"),
+            st.session_state.get("pill_color"),
+            st.session_state.get("pill_form"),
+            st.session_state.get("pill_line"),
+        ] if v
+    ]
+    vis_label = (
+        f"🎨 외형 조건 추가 (선택됨: {', '.join(cur_vis_summary)})"
+        if cur_vis_summary else "🎨 외형 조건 추가 (모양 · 색상 · 제형 · 분할선 — 선택)"
+    )
+    with st.expander(vis_label, expanded=False):
+        sel_shape = single_chip_selector("모양선택", SHAPE_OPTIONS, "pill_shape")
+        sel_color = single_chip_selector("색상선택 (식약처 16색 기준)", COLOR_OPTIONS, "pill_color")
+        col_fm, col_ln = st.columns(2)
+        with col_fm:
+            sel_form = single_chip_selector("제형선택", FORM_OPTIONS, "pill_form")
+        with col_ln:
+            sel_line = single_chip_selector("분할선", LINE_OPTIONS, "pill_line")
 
     front_clean, back_clean, effective_line = normalize_imprint_inputs(front_raw, back_raw, sel_line)
 
@@ -1409,13 +1470,13 @@ if selected_tab == TAB_PILL:
         if not st.session_state["pill_drug_name"] and pill_items:
             st.session_state["pill_drug_name"] = simplify_drug_keyword(pill_items[0].get("ITEM_NAME", ""))
 
-    render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items, is_single_pill_tab=True, prefix="pill_rf")
-
     col_run, col_reset = st.columns([2.2, 1])
     with col_run:
-        run_criteria_ai = st.button("🔍 입력·체크된 조건으로 AI 후보 약품 · 표준지침 판별", type="primary", use_container_width=True)
+        run_criteria_ai = st.button("🔍 AI 후보 약품 · 표준지침 판별", type="primary", use_container_width=True)
     with col_reset:
         st.button("🔄 초기화", on_click=reset_pill_form, use_container_width=True)
+
+    render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items, is_single_pill_tab=True, prefix="pill_rf")
 
     if run_criteria_ai:
         if has_any_input:
@@ -1519,7 +1580,7 @@ if selected_tab == TAB_PILL:
         else:
             st.warning("식약처 DB에서 일치하는 항목을 찾지 못했습니다.")
     else:
-        st.caption("2번에서 각인(앞·뒤) 또는 식약처 외형 버튼을 선택하면 식약처 등록 약품 사진과 정보가 즉시 표시됩니다.")
+        st.caption("2번에서 각인(앞·뒤) 또는 외형 조건을 선택하면 식약처 등록 약품 사진과 정보가 즉시 표시됩니다.")
 
     # [별도 섹션 2] 식약처 원문 낱알검색 & 약학정보원 보조 조회
     st.divider()
@@ -1570,9 +1631,9 @@ if selected_tab == TAB_PILL:
     with st.expander("🧪 시연용 샘플 케이스 불러오기 (낱알 식별)"):
         sc1, sc2 = st.columns(2)
         with sc1:
-            st.button("시연① 타이레놀8시간 (TYNL / 500)", on_click=apply_sample_tylenol, use_container_width=True)
+            st.button("시연① 타이레놀 (DB 자동 매칭)", on_click=apply_sample_tylenol, use_container_width=True)
         with sc2:
-            st.button("시연② 흉통 금기약 (비아그라 각인)", on_click=apply_sample_viagra, use_container_width=True)
+            st.button("시연② 흉통 금기약 (비아그라/실데나필)", on_click=apply_sample_viagra, use_container_width=True)
 
 # ------------------------------------------
 # TAB 2: 처방전 촬영 (다중 약품 동시 추출 및 검색)
@@ -1582,7 +1643,7 @@ elif selected_tab == TAB_RX:
 
     st.subheader("1. 처방전 촬영 · 업로드")
     rx_file = render_image_input(
-        "📸 처방전 촬영 또는 앨범 선택 (Browse files 누르면 카메라/앨범 선택 가능)",
+        "📸 처방전 촬영 또는 앨범 선택",
         "처방전을 카메라로 촬영하세요",
         "rx",
     )
