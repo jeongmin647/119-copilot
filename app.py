@@ -759,6 +759,7 @@ for key, default in [
     ("rx_analysis", ""),
     ("rx_drug_list", ""),
     ("appendix_focus_rule", ""),
+    ("appendix_solo_only", False),
     ("scroll_top_on_next_render", False),
 ]:
     if key not in st.session_state:
@@ -786,18 +787,22 @@ def toggle_pill_mode():
 def enter_tab(tab_name: str):
     st.session_state["current_view"] = "APP"
     st.session_state["active_tab"] = tab_name
+    if tab_name == TAB_APPENDIX:
+        st.session_state["appendix_solo_only"] = False
     st.session_state["scroll_top_on_next_render"] = True
 
 def jump_to_appendix(rule_id: str):
     st.session_state["current_view"] = "APP"
     st.session_state["appendix_subtab"] = APP_SUB_WARNING
     st.session_state["appendix_focus_rule"] = rule_id
+    st.session_state["appendix_solo_only"] = bool(rule_id)
     st.session_state["appendix_search_query"] = ""
     st.session_state["active_tab"] = TAB_APPENDIX
     st.session_state["scroll_top_on_next_render"] = True
 
 def clear_appendix_focus():
     st.session_state["appendix_focus_rule"] = ""
+    st.session_state["appendix_solo_only"] = False
 
 # 버튼 토글형 실사 가이드 카드 렌더러
 def render_toggle_photo_guide(btn_open_label: str, btn_close_label: str, img_filename: str, bullets_html: str, key_prefix: str):
@@ -2260,12 +2265,14 @@ else:
         st.caption("1·2번 탭에서 자동 레드플래그 경고가 작동하는 5대 고위험 약물군과 「2023년 개정 현장표준지침」 근거 페이지입니다.")
 
         focus_id = st.session_state.get("appendix_focus_rule", "")
-        if focus_id:
-            c_msg, c_clr = st.columns([3, 1])
+        solo_only = bool(st.session_state.get("appendix_solo_only", False))
+
+        if focus_id and solo_only:
+            c_msg, c_clr = st.columns([2.6, 1.4])
             with c_msg:
-                st.success("📍 선택한 지침 항목이 맨 위에 강조 표시되었습니다.")
+                st.success("🎯 선택한 약물 · 지침 항목 1개만 펼쳐져 있습니다.")
             with c_clr:
-                st.button("기본 순서 복원", on_click=clear_appendix_focus, use_container_width=True)
+                st.button("📋 전체 5종 보기", on_click=clear_appendix_focus, use_container_width=True)
 
         app_query = st.text_input(
             "🔎 주의 • 경고 내 약품명 · 성분 · 증상 키워드 검색",
@@ -2273,8 +2280,18 @@ else:
             placeholder="예: 실데나필, 아스피린, 저혈당, 서맥, 졸피뎀",
         ).strip().lower()
 
+        # 검색어 입력 시 자동으로 전체 목록 검색 모드로 전환
+        if app_query and solo_only:
+            st.session_state["appendix_solo_only"] = False
+            solo_only = False
+
         matched_rules = []
         for r in REDFLAG_RULES:
+            if focus_id and solo_only:
+                if r["id"] == focus_id:
+                    matched_rules.append(r)
+                continue
+
             if not app_query:
                 matched_rules.append(r)
             else:
@@ -2288,7 +2305,7 @@ else:
                 if app_query in searchable:
                     matched_rules.append(r)
 
-        if focus_id and matched_rules:
+        if focus_id and not solo_only and matched_rules:
             matched_rules.sort(key=lambda x: 0 if x["id"] == focus_id else 1)
 
         if not matched_rules:
@@ -2299,7 +2316,7 @@ else:
                 focus_badge = (
                     "<span style='display:inline-block; background-color:#DC2626; color:#FFFFFF; "
                     "border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:800; margin-left:8px;'>"
-                    "방금 선택한 지침</span>"
+                    "해당 항목</span>"
                     if is_focused else ""
                 )
                 box_shadow = "box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);" if is_focused else "box-shadow: 0 3px 10px rgba(0,0,0,0.06);"
