@@ -39,7 +39,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 부록 바로가기 클릭 시 화면 최상단 이동(1회성 트리거)
+# 화면 전환 시 최상단 이동(1회성 트리거)
 if st.session_state.get("scroll_top_on_next_render"):
     st.session_state["scroll_top_on_next_render"] = False
     components.html(
@@ -390,6 +390,7 @@ PILL_DB = load_local_pill_db()
 
 # 세션 상태 초기화
 for key, default in [
+    ("current_view", "HOME"),
     ("active_tab", TAB_PILL),
     ("last_pill_file_id", ""),
     ("pill_rotate_deg", 0),
@@ -416,8 +417,18 @@ for key, default in [
     if key not in st.session_state:
         st.session_state[key] = default
 
-# 부록 탭 바로가기 콜백
+# 화면 전환 콜백
+def enter_tab(tab_name: str):
+    st.session_state["current_view"] = "APP"
+    st.session_state["active_tab"] = tab_name
+    st.session_state["scroll_top_on_next_render"] = True
+
+def go_home():
+    st.session_state["current_view"] = "HOME"
+    st.session_state["scroll_top_on_next_render"] = True
+
 def jump_to_appendix(rule_id: str):
+    st.session_state["current_view"] = "APP"
     st.session_state["appendix_focus_rule"] = rule_id
     st.session_state["appendix_search_query"] = ""
     st.session_state["active_tab"] = TAB_APPENDIX
@@ -969,19 +980,89 @@ if not PILL_DB:
     st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
 # ==========================================
-# 메인 내비게이션 바
+# 첫 화면 (HOME): 처방전 스캔 vs 알약 식별 선택창
 # ==========================================
-selected_tab = st.radio(
-    "메뉴 선택",
-    TAB_OPTIONS,
-    horizontal=True,
-    key="active_tab",
-    label_visibility="collapsed",
-)
+if st.session_state["current_view"] == "HOME":
+    st.divider()
+    st.markdown("#### 🔍 현장에 있는 약물 형태를 선택해 주세요")
+    st.write("")
+
+    col_rx, col_pill = st.columns(2, gap="medium")
+
+    with col_rx:
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div style="text-align: center; padding: 14px 6px 10px 6px;">
+                  <div style="font-size: 46px; line-height: 1.1; margin-bottom: 10px;">📄</div>
+                  <div style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">처방전이 있어요</div>
+                  <div style="font-size: 13.5px; color: #6B7280; line-height: 1.5; min-height: 42px;">
+                    처방전·약봉투 촬영으로<br/>다중 약물 · 고위험 경고 일괄 분석
+                  </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.button(
+                "📄 처방전 스캔 시작하기",
+                key="home_go_rx",
+                type="primary",
+                use_container_width=True,
+                on_click=enter_tab,
+                args=(TAB_RX,),
+            )
+
+    with col_pill:
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div style="text-align: center; padding: 14px 6px 10px 6px;">
+                  <div style="font-size: 46px; line-height: 1.1; margin-bottom: 10px;">💊</div>
+                  <div style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">알약만 있어요</div>
+                  <div style="font-size: 13.5px; color: #6B7280; line-height: 1.5; min-height: 42px;">
+                    낱알 1정 · 약포지 촬영 또는<br/>식별문자(앞·뒤) · 외형으로 고속 조회
+                  </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.button(
+                "💊 알약 식별 시작하기",
+                key="home_go_pill",
+                type="primary",
+                use_container_width=True,
+                on_click=enter_tab,
+                args=(TAB_PILL,),
+            )
+
+    st.write("")
+    st.button(
+        "📚 부록) 5대 고위험 약물 주의경고 모음집 바로보기",
+        key="home_go_appendix",
+        use_container_width=True,
+        on_click=enter_tab,
+        args=(TAB_APPENDIX,),
+    )
+    st.stop()
+
+# ==========================================
+# 메인 내비게이션 바 (홈 버튼 + 탭 전환)
+# ==========================================
+nav_c1, nav_c2 = st.columns([1.2, 3.8])
+with nav_c1:
+    st.button("🏠 처음으로", key="btn_go_home", on_click=go_home, use_container_width=True)
+with nav_c2:
+    selected_tab = st.radio(
+        "메뉴 선택",
+        TAB_OPTIONS,
+        horizontal=True,
+        key="active_tab",
+        label_visibility="collapsed",
+    )
 st.divider()
 
 # ------------------------------------------
-# TAB 1 (메인): 약 낱알 식별
+# TAB 1: 약 낱알 식별
 # ------------------------------------------
 if selected_tab == TAB_PILL:
     st.info("💡 **현장 판별 팁:** 정확한 식별을 위해서는 **낱개로 식별문자(앞/뒤)를 아래 2번 칸에 직접 입력**하거나 **1정씩 근접 촬영**하는 것이 가장 정확합니다. 여러 알이 섞인 약포지는 아래 **[약포지 여러 알 분리 스캔]** 보조 기능을 이용하세요.")
