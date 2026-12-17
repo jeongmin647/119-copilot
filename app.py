@@ -14,6 +14,13 @@ st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", la
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# 테마 상태 초기화 (기본 다크, 버튼으로 라이트/다크 전환)
+if "ui_theme" not in st.session_state:
+    st.session_state["ui_theme"] = "dark"
+
+def toggle_ui_theme():
+    st.session_state["ui_theme"] = "light" if st.session_state["ui_theme"] == "dark" else "dark"
+
 # 확장자(.png/.jpg/.jpeg/.webp) 자동 탐색 헬퍼
 def get_asset_path(filename: str) -> str:
     stem, _ = os.path.splitext(filename)
@@ -33,45 +40,123 @@ def get_asset_path(filename: str) -> str:
     return os.path.join(BASE_DIR, "assets", filename)
 
 # ==========================================
-# 글로벌 UI / 디자인 커스텀 CSS
+# 글로벌 UI / 디자인 커스텀 CSS + 다크/라이트 테마
 # ==========================================
-st.markdown(
+is_dark = (st.session_state["ui_theme"] == "dark")
+
+theme_css = (
     """
+      /* 다크 모드 강제 적용 */
+      .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+        background-color: #0E1117 !important;
+        color: #F8FAFC !important;
+      }
+      .stApp p, .stApp span, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp li {
+        color: #F8FAFC;
+      }
+      [data-testid="stVerticalBlockBorderWrapper"] {
+        background-color: #161B22 !important;
+        border-color: rgba(148, 163, 184, 0.22) !important;
+      }
+      div[data-baseweb="input"] > div {
+        background-color: #1E293B !important;
+        color: #F8FAFC !important;
+      }
+      div[data-baseweb="input"] input {
+        color: #F8FAFC !important;
+      }
+      div.stButton > button[kind="secondary"] {
+        background-color: #1E293B !important;
+        color: #F8FAFC !important;
+        border: 1px solid rgba(148, 163, 184, 0.35) !important;
+      }
+      .trust-badge-green { color: #34D399 !important; }
+      .trust-badge-blue { color: #60A5FA !important; }
+      .trust-badge-yellow { color: #FBBF24 !important; }
+      .imprint-pill {
+        background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%) !important;
+        border-color: #475569 !important;
+        color: #F8FAFC !important;
+      }
+      .imprint-side { color: #94A3B8 !important; }
+      .imprint-code { color: #93C5FD !important; }
+    """
+    if is_dark
+    else """
+      /* 라이트 모드 강제 적용 */
+      .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+        background-color: #F8FAFC !important;
+        color: #0F172A !important;
+      }
+      .stApp p, .stApp span, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp li {
+        color: #0F172A;
+      }
+      [data-testid="stVerticalBlockBorderWrapper"] {
+        background-color: #FFFFFF !important;
+        border-color: rgba(15, 23, 42, 0.12) !important;
+      }
+      div[data-baseweb="input"] > div {
+        background-color: #FFFFFF !important;
+        color: #0F172A !important;
+      }
+      div[data-baseweb="input"] input {
+        color: #0F172A !important;
+      }
+      div.stButton > button[kind="secondary"] {
+        background-color: #FFFFFF !important;
+        color: #0F172A !important;
+        border: 1px solid rgba(15, 23, 42, 0.18) !important;
+      }
+      .trust-badge-green { color: #047857 !important; }
+      .trust-badge-blue { color: #2563EB !important; }
+      .trust-badge-yellow { color: #B45309 !important; }
+      .imprint-pill {
+        background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
+        border-color: #CBD5E1 !important;
+        color: #0F172A !important;
+      }
+      .imprint-side { color: #64748B !important; }
+      .imprint-code { color: #1E3A8A !important; }
+    """
+)
+
+st.markdown(
+    f"""
     <style>
       /* 1. Streamlit 기본 메뉴 · 툴바 · 푸터 숨김 */
-      #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
+      #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {{
         visibility: hidden !important;
         display: none !important;
-      }
+      }}
 
       /* 2. 하단 안전 여백(Safe Area) + 어절 줄바꿈 최적화 */
-      .block-container {
+      .block-container {{
         padding-top: 1.4rem !important;
         padding-bottom: 96px !important;
-      }
-      p, div, span, label, button, li {
+      }}
+      p, div, span, label, button, li {{
         word-break: keep-all;
         overflow-wrap: break-word;
-      }
+      }}
 
       /* 3. 대제목 반응형 크기 */
-      @media (min-width: 641px) {
-        h1, h1 *, [data-testid="stHeading"] h1 {
-          font-size: 2.9rem !important;
+      @media (min-width: 641px) {{
+        h1, h1 *, [data-testid="stHeading"] h1 {{
+          font-size: 2.75rem !important;
           letter-spacing: -0.025em !important;
           line-height: 1.25 !important;
-        }
-      }
-      @media (max-width: 640px) {
-        h1, h1 *, [data-testid="stHeading"] h1 {
-          font-size: 2.35rem !important;
+        }}
+      }}
+      @media (max-width: 640px) {{
+        h1, h1 *, [data-testid="stHeading"] h1 {{
+          font-size: 2.15rem !important;
           letter-spacing: -0.025em !important;
           line-height: 1.22 !important;
-        }
-      }
+        }}
+      }}
 
       /* 4. 119/의료 전용 메인 버튼 (딥네이비 톤 + 한손·장갑 터치 대응 높이) */
-      div.stButton > button[kind="primary"] {
+      div.stButton > button[kind="primary"] {{
         background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
         color: #FFFFFF !important;
         border: none !important;
@@ -81,32 +166,34 @@ st.markdown(
         font-size: 15px !important;
         box-shadow: 0 4px 12px rgba(30, 58, 138, 0.25) !important;
         transition: transform 0.12s ease, box-shadow 0.12s ease !important;
-      }
-      div.stButton > button[kind="primary"]:hover {
+      }}
+      div.stButton > button[kind="primary"] p {{
+        color: #FFFFFF !important;
+      }}
+      div.stButton > button[kind="primary"]:hover {{
         transform: translateY(-1px) !important;
         box-shadow: 0 6px 16px rgba(30, 58, 138, 0.35) !important;
-      }
-      div.stButton > button[kind="secondary"] {
+      }}
+      div.stButton > button[kind="secondary"] {{
         border-radius: 11px !important;
         min-height: 44px !important;
         font-weight: 700 !important;
-        border: 1px solid rgba(128, 128, 128, 0.32) !important;
-      }
+      }}
 
       /* 5. 카드 컨테이너 둥근 모서리 + 은은한 그림자 */
-      [data-testid="stVerticalBlockBorderWrapper"] {
+      [data-testid="stVerticalBlockBorderWrapper"] {{
         border-radius: 14px !important;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05) !important;
-      }
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06) !important;
+      }}
 
       /* 6. 가로 라디오 버튼 -> 세그먼트 컨트롤 스타일 */
-      div[role="radiogroup"][aria-orientation="horizontal"] {
+      div[role="radiogroup"][aria-orientation="horizontal"] {{
         gap: 6px !important;
-        background: rgba(128, 128, 128, 0.10) !important;
+        background: rgba(128, 128, 128, 0.12) !important;
         padding: 4px !important;
         border-radius: 12px !important;
-      }
-      div[role="radiogroup"][aria-orientation="horizontal"] > label {
+      }}
+      div[role="radiogroup"][aria-orientation="horizontal"] > label {{
         flex: 1 1 auto !important;
         justify-content: center !important;
         padding: 7px 10px !important;
@@ -114,96 +201,88 @@ st.markdown(
         margin: 0 !important;
         font-weight: 700 !important;
         transition: background-color 0.15s ease !important;
-      }
-      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child {
+      }}
+      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child {{
         display: none !important;
-      }
+      }}
       div[role="radiogroup"][aria-orientation="horizontal"] > label[data-checked="true"],
-      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {
+      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {{
         background: #1E3A8A !important;
         color: #FFFFFF !important;
         box-shadow: 0 2px 6px rgba(30, 58, 138, 0.28) !important;
-      }
-      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) p {
+      }}
+      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) p {{
         color: #FFFFFF !important;
         font-weight: 800 !important;
-      }
+      }}
 
       /* 7. 파일 업로더 성형 */
-      [data-testid="stFileUploaderDropzone"] {
+      [data-testid="stFileUploaderDropzone"] {{
         border: 2px dashed rgba(37, 99, 235, 0.45) !important;
         border-radius: 14px !important;
         padding: 16px 12px !important;
-        background: rgba(37, 99, 235, 0.04) !important;
-      }
-      [data-testid="stFileUploaderDropzone"] button {
+        background: rgba(37, 99, 235, 0.05) !important;
+      }}
+      [data-testid="stFileUploaderDropzone"] button {{
         border-radius: 9px !important;
         font-weight: 700 !important;
         padding: 6px 14px !important;
-      }
+      }}
 
       /* 8. 입력칸 둥근 모서리 + 포커스 하이라이트 */
-      div[data-baseweb="input"] {
+      div[data-baseweb="input"] {{
         border-radius: 10px !important;
-      }
-      div[data-baseweb="input"]:focus-within {
+      }}
+      div[data-baseweb="input"]:focus-within {{
         border-color: #2563EB !important;
         box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22) !important;
-      }
+      }}
 
       /* 9. 알약 이미지 둥근 모서리 + 테두리 */
-      [data-testid="stImage"] img {
+      [data-testid="stImage"] img {{
         border-radius: 10px !important;
         border: 1px solid rgba(128, 128, 128, 0.18) !important;
-      }
+      }}
 
       /* 10. 홈 삼색 신뢰도 배지 (초록 · 파랑 · 노랑) */
-      .trust-badges {
+      .trust-badges {{
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
         margin: 4px 0 8px 0;
-      }
-      .trust-badge {
+      }}
+      .trust-badge {{
         display: inline-block;
         padding: 4px 10px;
         border-radius: 999px;
         font-size: 12px;
         font-weight: 700;
-      }
-      .trust-badge-green {
+      }}
+      .trust-badge-green {{
         background: rgba(16, 185, 129, 0.12);
-        color: #047857;
         border: 1px solid rgba(16, 185, 129, 0.30);
-      }
-      .trust-badge-blue {
+      }}
+      .trust-badge-blue {{
         background: rgba(37, 99, 235, 0.10);
-        color: #2563EB;
         border: 1px solid rgba(37, 99, 235, 0.25);
-      }
-      .trust-badge-yellow {
+      }}
+      .trust-badge-yellow {{
         background: rgba(250, 204, 21, 0.22);
-        color: #B45309;
         border: 1px solid rgba(217, 119, 6, 0.45);
-      }
-      @media (prefers-color-scheme: dark) {
-        .trust-badge-green { color: #34D399; }
-        .trust-badge-blue { color: #60A5FA; }
-        .trust-badge-yellow { color: #FBBF24; }
-      }
+      }}
 
       /* 11. 내부 화면 압축 헤더 + 조건 칩 + 대기 안내 */
-      .compact-topbar {
+      .compact-topbar {{
         display: flex;
         align-items: center;
         justify-content: space-between;
         padding: 8px 12px;
         border-radius: 12px;
-        background: linear-gradient(135deg, rgba(30, 58, 138, 0.12), rgba(37, 99, 235, 0.06));
-        border: 1px solid rgba(37, 99, 235, 0.22);
+        background: linear-gradient(135deg, rgba(30, 58, 138, 0.14), rgba(37, 99, 235, 0.06));
+        border: 1px solid rgba(37, 99, 235, 0.24);
         margin-bottom: 10px;
-      }
-      .cond-chip {
+      }}
+      .cond-chip {{
         display: inline-block;
         padding: 3px 9px;
         margin: 2px 4px 2px 0;
@@ -211,58 +290,47 @@ st.markdown(
         font-size: 12.5px;
         font-weight: 700;
         background: rgba(37, 99, 235, 0.12);
-        color: #2563EB;
+        color: #2563EB !important;
         border: 1px solid rgba(37, 99, 235, 0.24);
-      }
-      .empty-guide {
+      }}
+      .empty-guide {{
         padding: 18px 14px;
         border-radius: 12px;
         border: 1.5px dashed rgba(128, 128, 128, 0.35);
         text-align: center;
         font-size: 13.5px;
         opacity: 0.85;
-      }
+      }}
 
       /* 12. 식약처 카드 알약형 각인 배지 */
-      .imprint-row {
+      .imprint-row {{
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 6px;
         margin: 6px 0 8px 0;
-      }
-      .imprint-pill {
+      }}
+      .imprint-pill {{
         display: inline-flex;
         align-items: center;
         gap: 5px;
         padding: 4px 11px;
         border-radius: 999px;
-        background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(241,245,249,0.95) 100%);
         border: 1.5px solid #CBD5E1;
         box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
-        color: #0F172A;
         font-size: 13px;
-      }
-      .imprint-side {
+      }}
+      .imprint-side {{
         font-size: 11px;
         font-weight: 800;
-        color: #64748B;
-      }
-      .imprint-code {
+      }}
+      .imprint-code {{
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-weight: 900;
         letter-spacing: 0.05em;
-        color: #1E3A8A;
-      }
-      @media (prefers-color-scheme: dark) {
-        .imprint-pill {
-          background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%);
-          border-color: #475569;
-          color: #F8FAFC;
-        }
-        .imprint-side { color: #94A3B8; }
-        .imprint-code { color: #93C5FD; }
-      }
+      }}
+
+      {theme_css}
     </style>
     """,
     unsafe_allow_html=True,
@@ -406,6 +474,10 @@ TAB_RX = "📄 2. 처방전"
 TAB_APPENDIX = "📚 3. 부록"
 TAB_OPTIONS = [TAB_PILL, TAB_RX, TAB_APPENDIX]
 
+APP_SUB_WARNING = "⚠️ 주의 • 경고"
+APP_SUB_TREATMENT = "🚑 증상별 현장처치"
+APP_SUB_OPTIONS = [APP_SUB_WARNING, APP_SUB_TREATMENT]
+
 MODE_SINGLE_PILL = "SINGLE"
 MODE_POUCH_PILL = "POUCH"
 
@@ -534,6 +606,115 @@ REDFLAG_RULES = [
     },
 ]
 
+# 부록 ②: 증상별 현장 기본 처치 가이드 (2023 표준지침 기반)
+SYMPTOM_TREATMENTS = [
+    {
+        "title": "💧 저혈압 · 쇼크 ➔ 정맥로 확보 및 수액 처치",
+        "criteria": "수축기혈압 90mmHg 미만 또는 빈맥 · 창백 · 식은땀 등 관류저하 징후",
+        "actions": [
+            "정맥로 확보 후 생리식염수(NS) 등 등장성 수액 투여 (의료지도 기준 준수)",
+            "보온 유지 및 앙와위(필요 시 다리 거상) 자세 유지",
+            "폐부종 · 심인성 쇼크 의심 시 폐음 청진 후 과다 수액 투여 주의",
+        ],
+        "guideline": "2023년 개정 현장표준지침 쇼크 · 수액요법 기준",
+        "bg": "#EFF6FF",
+        "border": "#2563EB",
+        "title_color": "#1D4ED8",
+        "text_color": "#1E3A8A",
+        "tags": ["저혈압", "쇼크", "수액", "생리식염수", "정맥로", "NS"],
+    },
+    {
+        "title": "🫁 저산소증 · 호흡곤란 ➔ 단계별 산소 투여",
+        "criteria": "SpO2 94% 미만, 호흡수 이상, 청색증 또는 호흡곤란 호소",
+        "actions": [
+            "기본 목표 SpO2 94% 이상: 비강캐뉼라(1~6L) ➔ 단순마스크(6~10L) ➔ 비재호흡마스크(10~15L)",
+            "COPD 등 만성 호흡기질환자는 과산소증 주의 (목표 SpO2 88~92%)",
+            "호흡부전 · 저환기 진행 시 BVM(백밸브마스크) 보조환기 및 기도유지기 적용",
+        ],
+        "guideline": "2023년 개정 현장표준지침 호흡곤란 · 산소투여 기준",
+        "bg": "#ECFDF5",
+        "border": "#059669",
+        "title_color": "#047857",
+        "text_color": "#064E3B",
+        "tags": ["산소", "호흡곤란", "저산소증", "SpO2", "COPD", "BVM"],
+    },
+    {
+        "title": "🩸 외상 · 출혈 · 두부손상 ➔ 지혈 및 중증외상 평가",
+        "criteria": "활동성 출혈, 두부외상, 낙상 또는 항응고 · 항혈소판제 복용 외상 환자",
+        "actions": [
+            "직접압박 ➔ 압박붕대 ➔ 사지 대량출혈 시 지혈대(토니켓) 적용 및 적용 시각 기록",
+            "저체온 예방을 위한 보온 유지 및 필요 시 정맥로 확보",
+            "항응고 · 항혈소판제 복용자는 경미한 두부외상도 지연성 뇌출혈 고려해 상급병원 이송",
+        ],
+        "guideline": "2023년 개정 현장표준지침 14p · 107p(중증외상 항응고 기준)",
+        "bg": "#FFF7ED",
+        "border": "#EA580C",
+        "title_color": "#C2410C",
+        "text_color": "#7C2D12",
+        "tags": ["출혈", "지혈", "외상", "두부손상", "토니켓", "항응고"],
+    },
+    {
+        "title": "🍬 의식저하 · 저혈당 ➔ 혈당 측정 및 포도당 처치",
+        "criteria": "원인 불명 의식저하, 식은땀, 어지럼증, 경련 (성인 70 / 소아 60mg/dL 미만)",
+        "actions": [
+            "의식변화 환자 접촉 시 최우선으로 말초 혈당 측정 시행",
+            "의식 명료 · 연하 가능 시 경구 당분(사탕 · 주스 · 포도당 겔) 투여",
+            "의식 저하 시 경구 투여 금지(흡인 위험), 정맥로 확보 후 의료지도 하 포도당 정주",
+        ],
+        "guideline": "2023년 개정 현장표준지침 259p(급성 저혈당) · 529p(Dextrose)",
+        "bg": "#FFFBEB",
+        "border": "#D97706",
+        "title_color": "#B45309",
+        "text_color": "#78350F",
+        "tags": ["저혈당", "의식저하", "혈당", "포도당", "당뇨"],
+    },
+    {
+        "title": "💓 흉통 · 서맥 · 실신 ➔ 심전도 및 활력징후 감시",
+        "criteria": "가슴 통증, 압박감, 어지럼증, 실신, 맥박 50회 미만 또는 불규칙",
+        "actions": [
+            "안정 자세 유지, 12유도 심전도 신속 확보 및 저산소증 동반 시 산소 투여",
+            "NTG 설하투여 전 수축기혈압(90mmHg 초과) · 맥박(50회 이상) · 발기부전약 복용 여부 필수 확인",
+            "혈압약 · 베타차단제 복용자의 실신 시 약물 유발 서맥 · 기립성 저혈압 감별",
+        ],
+        "guideline": "2023년 개정 현장표준지침 225p(흉통) · 230p(서맥) · 236p(실신)",
+        "bg": "#FEF2F2",
+        "border": "#DC2626",
+        "title_color": "#B91C1C",
+        "text_color": "#7F1D1D",
+        "tags": ["흉통", "서맥", "실신", "심전도", "NTG", "혈압약"],
+    },
+    {
+        "title": "⚡ 경련 · 발작 ➔ 기도 보호 및 2차 손상 방지",
+        "criteria": "전신 강직-간대 발작, 발작 후 의식혼미 상태",
+        "actions": [
+            "사지 강제 억제 및 입안 이물질(손가락 · 거즈 등) 삽입 절대 금지",
+            "주변 위험물 제거, 발작 종료 후 분비물 흡인 방지 위해 회복자세(측위) 유지",
+            "산소 투여 및 저혈당 · 두부외상 · 약물 중독 동반 여부 확인",
+        ],
+        "guideline": "2023년 개정 현장표준지침 경련 · 발작 처치 기준",
+        "bg": "#F5F3FF",
+        "border": "#7C3AED",
+        "title_color": "#6D28D9",
+        "text_color": "#4C1D95",
+        "tags": ["경련", "발작", "기도", "회복자세", "측위"],
+    },
+    {
+        "title": "☠️ 약물 중독 · 음독 ➔ 기도 유지 및 약물 정보 확보",
+        "criteria": "수면제 · 진통제 · 농약 등 과다복용 또는 음독 의심",
+        "actions": [
+            "임의 구토 유발 금지 (식도 손상 · 흡인성 폐렴 위험)",
+            "기도개방 · 산소투여 및 의식저하 · 호흡억제 진행 여부 지속 감시",
+            "복용 시각 · 추정 복용량 파악 및 남은 약봉투 · 처방전 · 용기 지참 이송",
+        ],
+        "guideline": "2023년 개정 현장표준지침 387p(중독) · 269p(행동 이상 및 자살)",
+        "bg": "#F8FAFC",
+        "border": "#475569",
+        "title_color": "#334155",
+        "text_color": "#1E293B",
+        "tags": ["중독", "음독", "과다복용", "기도", "수면제", "약봉투"],
+    },
+]
+
 def match_guideline_rule_id(badge_text: str) -> str:
     t = badge_text.lower()
     if any(k in t for k in ["230", "236", "서맥", "실신", "혈압약", "저혈압"]):
@@ -621,6 +802,7 @@ def find_db_sample_item(keywords: list):
 for key, default in [
     ("current_view", "HOME"),
     ("active_tab", TAB_PILL),
+    ("appendix_subtab", APP_SUB_WARNING),
     ("pill_scan_target", MODE_SINGLE_PILL),
     ("last_pill_file_id", ""),
     ("pill_rotate_deg", 0),
@@ -673,6 +855,7 @@ def enter_tab(tab_name: str):
 
 def jump_to_appendix(rule_id: str):
     st.session_state["current_view"] = "APP"
+    st.session_state["appendix_subtab"] = APP_SUB_WARNING
     st.session_state["appendix_focus_rule"] = rule_id
     st.session_state["appendix_search_query"] = ""
     st.session_state["active_tab"] = TAB_APPENDIX
@@ -681,7 +864,7 @@ def jump_to_appendix(rule_id: str):
 def clear_appendix_focus():
     st.session_state["appendix_focus_rule"] = ""
 
-# 버튼 토글형 실사 가이드 카드 렌더러 (누르면 나오고 다시 누르면 사라짐)
+# 버튼 토글형 실사 가이드 카드 렌더러
 def render_toggle_photo_guide(btn_open_label: str, btn_close_label: str, img_filename: str, bullets_html: str, key_prefix: str):
     state_key = f"toggle_guide_{key_prefix}"
     if state_key not in st.session_state:
@@ -745,17 +928,17 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
             f"""
             <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; border-top: 1px solid {r['border']}33; border-right: 1px solid {r['border']}33; border-bottom: 1px solid {r['border']}33; padding: 13px 15px; border-radius: 12px; margin-bottom: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);">
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
-                <div style="color: {r['title_color']}; font-weight: 800; font-size: 15.5px;">
+                <div style="color: {r['title_color']} !important; font-weight: 800; font-size: 15.5px;">
                   {r['title']}
                 </div>
-                <span style="flex-shrink: 0; background-color: {r['border']}; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px;">
+                <span style="flex-shrink: 0; background-color: {r['border']}; color: #FFFFFF !important; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px;">
                   ⚠️ 현장 필독
                 </span>
               </div>
-              <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.55;">
+              <div style="color: {r['text_color']} !important; font-weight: 700; font-size: 14px; line-height: 1.55;">
                 {r['warning']}
               </div>
-              <div style="color: #4B5563; font-size: 12.5px; margin-top: 7px; font-weight: 600;">
+              <div style="color: #4B5563 !important; font-size: 12.5px; margin-top: 7px; font-weight: 600;">
                 📖 {r['guideline']}
               </div>
             </div>
@@ -886,7 +1069,6 @@ def simplify_drug_keyword(name: str) -> str:
     ).strip()
     return shortened if len(shortened) >= 2 else name
 
-# 분할선 기호(-, /, +) 자동 분리 및 정규화 보강
 def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
     inferred_line = selected_line
     cleaned = []
@@ -998,7 +1180,6 @@ def render_kpic_multi_buttons(drug_list: list):
         height=grid_height,
     )
 
-# 식약처 낱알 카드 렌더러 (알약형 각인 배지 적용)
 def render_mfds_cards(items: list):
     for item in items:
         item_name = item.get("ITEM_NAME") or "-"
@@ -1021,7 +1202,7 @@ def render_mfds_cards(items: list):
             with col_txt:
                 st.markdown(f"**{item_name}**")
                 st.markdown(
-                    f"<span style='display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700; background:rgba(37,99,235,0.12); color:#2563EB; border:1px solid rgba(37,99,235,0.25); margin-bottom:2px;'>{html.escape(class_name)}</span>",
+                    f"<span style='display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700; background:rgba(37,99,235,0.12); color:#2563EB !important; border:1px solid rgba(37,99,235,0.25); margin-bottom:2px;'>{html.escape(class_name)}</span>",
                     unsafe_allow_html=True,
                 )
                 st.markdown(
@@ -1286,11 +1467,19 @@ def apply_sample_rx():
 if not PILL_DB:
     st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
+theme_btn_label = "☀️ 라이트" if is_dark else "🌙 다크"
+
 # ==========================================
-# 첫 화면 (HOME): 대형 헤더 + 삼색 신뢰도 배지 + 2분기 카드
+# 첫 화면 (HOME): 대형 헤더 + 테마 토글 + 삼색 배지
 # ==========================================
 if st.session_state["current_view"] == "HOME":
-    st.title("🚑 119 AI 구급 코파일럿")
+    ht_c1, ht_c2 = st.columns([3.4, 1.1])
+    with ht_c1:
+        st.title("🚑 119 AI 구급 코파일럿")
+    with ht_c2:
+        st.write("")
+        st.button(theme_btn_label, key="home_theme_toggle", on_click=toggle_ui_theme, use_container_width=True)
+
     st.markdown(
         """
         <div class="trust-badges">
@@ -1354,7 +1543,7 @@ if st.session_state["current_view"] == "HOME":
 
     st.write("")
     st.button(
-        "📚 부록) 5대 고위험 약물 주의경고 모음집 바로보기",
+        "📚 부록) 주의 • 경고 및 증상별 현장처치 바로보기",
         key="home_go_appendix",
         use_container_width=True,
         on_click=enter_tab,
@@ -1373,17 +1562,21 @@ if st.session_state["current_view"] == "HOME":
     st.stop()
 
 # ==========================================
-# 내부 화면 공통 압축 헤더 바
+# 내부 화면 공통 압축 헤더 바 + 테마 토글
 # ==========================================
-st.markdown(
-    """
-    <div class="compact-topbar">
-      <span style="font-weight: 800; font-size: 16px;">🚑 119 AI 구급 코파일럿</span>
-      <span style="font-size: 11.5px; font-weight: 700; opacity: 0.78;">식약처 DB · 2023 표준지침</span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+tb_c1, tb_c2 = st.columns([3.5, 1.1])
+with tb_c1:
+    st.markdown(
+        """
+        <div class="compact-topbar">
+          <span style="font-weight: 800; font-size: 16px;">🚑 119 AI 구급 코파일럿</span>
+          <span style="font-size: 11.5px; font-weight: 700; opacity: 0.78;">식약처 DB · 2023 표준지침</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+with tb_c2:
+    st.button(theme_btn_label, key="app_theme_toggle", on_click=toggle_ui_theme, use_container_width=True)
 
 # ==========================================
 # 중간 선택 화면 (PILL_SELECT)
@@ -1402,7 +1595,7 @@ if st.session_state["current_view"] == "PILL_SELECT":
                 <div style="text-align: center; padding: 14px 6px 10px 6px;">
                   <div style="font-size: 44px; line-height: 1.1; margin-bottom: 10px;">💊</div>
                   <div style="font-size: 19px; font-weight: 800; margin-bottom: 6px;">
-                    낱알 1정 식별 <span style="color: #059669; font-size: 14px;">(권장)</span>
+                    낱알 1정 식별 <span style="color: #059669 !important; font-size: 14px;">(권장)</span>
                   </div>
                   <div style="font-size: 13.5px; opacity: 0.78; line-height: 1.5; min-height: 48px;">
                     알약 1정 근접 촬영 또는<br/>식별문자(앞·뒤) 직접 입력 — <b>가장 정확함</b>
@@ -1427,9 +1620,9 @@ if st.session_state["current_view"] == "PILL_SELECT":
                 <div style="text-align: center; padding: 14px 6px 10px 6px;">
                   <div style="font-size: 44px; line-height: 1.1; margin-bottom: 10px;">📦</div>
                   <div style="font-size: 19px; font-weight: 800; margin-bottom: 6px;">
-                    약포지 여러 알 <span style="color: #DC2626; font-size: 14px;">(비권장)</span>
+                    약포지 여러 알 <span style="color: #DC2626 !important; font-size: 14px;">(비권장)</span>
                   </div>
-                  <div style="font-size: 13.5px; color: #DC2626; line-height: 1.5; min-height: 48px;">
+                  <div style="font-size: 13.5px; color: #DC2626 !important; line-height: 1.5; min-height: 48px;">
                     비닐 빛 반사 · 알약 뒤집힘 등으로<br/><b>인식률이 낮습니다</b> (보조용)
                   </div>
                 </div>
@@ -1481,7 +1674,6 @@ if selected_tab == TAB_PILL:
             "pill",
         )
 
-        # 토글 버튼: 누르면 가이드 사진 등장, 다시 누르면 닫힘
         render_toggle_photo_guide(
             "📸 올바른 알약 촬영 가이드 보기",
             "🔼 촬영 가이드 닫기",
@@ -1956,7 +2148,6 @@ elif selected_tab == TAB_RX:
         "rx",
     )
 
-    # 토글 버튼: 누르면 처방전 개인정보 가리기 가이드 등장, 다시 누르면 닫힘
     render_toggle_photo_guide(
         "🔒 처방전 개인정보 가리기 가이드 보기",
         "🔼 처방전 촬영 가이드 닫기",
@@ -2106,7 +2297,7 @@ elif selected_tab == TAB_RX:
         st.button("시연③ 심혈관·항혈소판·당뇨 다중 처방 환자 불러오기", on_click=apply_sample_rx, use_container_width=True)
 
 # ------------------------------------------
-# TAB 3: 부록) 주의경고사항 모음집
+# TAB 3: 부록 (서브 탭: 주의 • 경고 / 증상별 현장처치)
 # ------------------------------------------
 else:
     st.markdown('<div id="appendix-top"></div>', unsafe_allow_html=True)
@@ -2131,89 +2322,162 @@ else:
         """,
         height=0,
     )
-    st.subheader("📚 부록) 고위험 약물 주의경고 모음")
-    st.caption("1·2번 탭에서 자동 레드플래그 경고가 작동하는 5대 고위험 약물군 기준과 「2023년 개정 현장표준지침」 근거 페이지 모음입니다.")
 
-    focus_id = st.session_state.get("appendix_focus_rule", "")
-    if focus_id:
-        c_msg, c_clr = st.columns([3, 1])
-        with c_msg:
-            st.success("📍 선택한 지침 항목이 맨 위에 강조 표시되었습니다.")
-        with c_clr:
-            st.button("기본 순서 복원", on_click=clear_appendix_focus, use_container_width=True)
+    sub_tab = st.radio(
+        "부록 선택",
+        APP_SUB_OPTIONS,
+        horizontal=True,
+        key="appendix_subtab",
+        label_visibility="collapsed",
+    )
 
-    app_query = st.text_input(
-        "🔎 부록 내 약품명 · 성분 · 증상 키워드 검색",
-        key="appendix_search_query",
-        placeholder="예: 실데나필, 아스피린, 저혈당, 서맥, 졸피뎀",
-    ).strip().lower()
+    # 부록 ①: 주의 • 경고 (5대 고위험 약물)
+    if sub_tab == APP_SUB_WARNING:
+        st.subheader("⚠️ 부록) 고위험 약물 주의 • 경고")
+        st.caption("1·2번 탭에서 자동 레드플래그 경고가 작동하는 5대 고위험 약물군과 「2023년 개정 현장표준지침」 근거 페이지입니다.")
 
-    matched_rules = []
-    for r in REDFLAG_RULES:
-        if not app_query:
-            matched_rules.append(r)
-        else:
-            searchable = " ".join([
-                r["title"],
-                r["warning"],
-                r["guideline"],
-                r.get("sample_imprint", ""),
-                " ".join(r["keywords"]),
-            ]).lower()
-            if app_query in searchable:
+        focus_id = st.session_state.get("appendix_focus_rule", "")
+        if focus_id:
+            c_msg, c_clr = st.columns([3, 1])
+            with c_msg:
+                st.success("📍 선택한 지침 항목이 맨 위에 강조 표시되었습니다.")
+            with c_clr:
+                st.button("기본 순서 복원", on_click=clear_appendix_focus, use_container_width=True)
+
+        app_query = st.text_input(
+            "🔎 주의 • 경고 내 약품명 · 성분 · 증상 키워드 검색",
+            key="appendix_search_query",
+            placeholder="예: 실데나필, 아스피린, 저혈당, 서맥, 졸피뎀",
+        ).strip().lower()
+
+        matched_rules = []
+        for r in REDFLAG_RULES:
+            if not app_query:
                 matched_rules.append(r)
+            else:
+                searchable = " ".join([
+                    r["title"],
+                    r["warning"],
+                    r["guideline"],
+                    r.get("sample_imprint", ""),
+                    " ".join(r["keywords"]),
+                ]).lower()
+                if app_query in searchable:
+                    matched_rules.append(r)
 
-    if focus_id and matched_rules:
-        matched_rules.sort(key=lambda x: 0 if x["id"] == focus_id else 1)
+        if focus_id and matched_rules:
+            matched_rules.sort(key=lambda x: 0 if x["id"] == focus_id else 1)
 
-    if not matched_rules:
-        st.warning(f"'{app_query}'에 해당하는 주의경고 항목이 없습니다.")
-    else:
-        for idx, r in enumerate(matched_rules, start=1):
-            is_focused = (r["id"] == focus_id)
-            focus_badge = (
-                "<span style='display:inline-block; background-color:#DC2626; color:#FFFFFF; "
-                "border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:800; margin-left:8px;'>"
-                "방금 선택한 지침</span>"
-                if is_focused else ""
-            )
-            box_shadow = "box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);" if is_focused else "box-shadow: 0 3px 10px rgba(0,0,0,0.06);"
+        if not matched_rules:
+            st.warning(f"'{app_query}'에 해당하는 주의 • 경고 항목이 없습니다.")
+        else:
+            for idx, r in enumerate(matched_rules, start=1):
+                is_focused = (r["id"] == focus_id)
+                focus_badge = (
+                    "<span style='display:inline-block; background-color:#DC2626; color:#FFFFFF !important; "
+                    "border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:800; margin-left:8px;'>"
+                    "방금 선택한 지침</span>"
+                    if is_focused else ""
+                )
+                box_shadow = "box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);" if is_focused else "box-shadow: 0 3px 10px rgba(0,0,0,0.06);"
 
-            kw_badges = " ".join([
-                f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937; "
-                f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
-                f"font-size:12px; font-weight:600; margin:2px 3px 2px 0;'>{html.escape(kw)}</span>"
-                for kw in r["keywords"]
-            ])
-            excl_html = ""
-            if r.get("exclude"):
-                excl_txt = ", ".join(r["exclude"])
-                excl_html = (
-                    f"<div style='color:#6B7280; font-size:12px; margin-top:4px;'>"
-                    f"※ 오탐 방지 제외 품목: {html.escape(excl_txt)}</div>"
+                kw_badges = " ".join([
+                    f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937 !important; "
+                    f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
+                    f"font-size:12px; font-weight:600; margin:2px 3px 2px 0;'>{html.escape(kw)}</span>"
+                    for kw in r["keywords"]
+                ])
+                excl_html = ""
+                if r.get("exclude"):
+                    excl_txt = ", ".join(r["exclude"])
+                    excl_html = (
+                        f"<div style='color:#6B7280 !important; font-size:12px; margin-top:4px;'>"
+                        f"※ 오탐 방지 제외 품목: {html.escape(excl_txt)}</div>"
+                    )
+
+                st.markdown(
+                    f"""
+                    <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; {box_shadow} padding: 14px 16px; border-radius: 12px; margin-bottom: 14px;">
+                      <div style="color: {r['title_color']} !important; font-weight: 800; font-size: 16px; margin-bottom: 6px;">
+                        {idx}. {r['title']} {focus_badge}
+                      </div>
+                      <div style="color: {r['text_color']} !important; font-weight: 700; font-size: 14px; line-height: 1.5; margin-bottom: 8px;">
+                        {r['warning']}
+                      </div>
+                      <div style="color: #374151 !important; font-size: 13px; font-weight: 700; margin-bottom: 6px;">
+                        📖 근거 지침 : {r['guideline']}
+                      </div>
+                      <div style="color: #1F2937 !important; font-size: 13px; font-weight: 600; margin-bottom: 8px;">
+                        💊 대표 각인 예시 : {html.escape(r.get('sample_imprint', '-'))}
+                      </div>
+                      <div style="margin-top: 6px;">
+                        <div style="color: #4B5563 !important; font-size: 12px; font-weight: 700; margin-bottom: 3px;">등록된 성분 · 제품명 · 약효분류 키워드:</div>
+                        {kw_badges}
+                      </div>
+                      {excl_html}
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
                 )
 
-            st.markdown(
-                f"""
-                <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; {box_shadow} padding: 14px 16px; border-radius: 12px; margin-bottom: 14px;">
-                  <div style="color: {r['title_color']}; font-weight: 800; font-size: 16px; margin-bottom: 6px;">
-                    {idx}. {r['title']} {focus_badge}
-                  </div>
-                  <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.5; margin-bottom: 8px;">
-                    {r['warning']}
-                  </div>
-                  <div style="color: #374151; font-size: 13px; font-weight: 700; margin-bottom: 6px;">
-                    📖 근거 지침 : {r['guideline']}
-                  </div>
-                  <div style="color: #1F2937; font-size: 13px; font-weight: 600; margin-bottom: 8px;">
-                    💊 대표 각인 예시 : {html.escape(r.get('sample_imprint', '-'))}
-                  </div>
-                  <div style="margin-top: 6px;">
-                    <div style="color: #4B5563; font-size: 12px; font-weight: 700; margin-bottom: 3px;">등록된 성분 · 제품명 · 약효분류 키워드:</div>
-                    {kw_badges}
-                  </div>
-                  {excl_html}
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+    # 부록 ②: 증상별 현장처치 (수액 · 산소 · 지혈 · 저혈당 · 흉통 · 경련 · 중독)
+    else:
+        st.subheader("🚑 부록) 증상별 현장처치 퀵가이드")
+        st.caption("「2023년 개정 119구급대원 현장응급처치 표준지침」 기반, 현장 접촉 시 바로 확인하는 핵심 처치 요약입니다.")
+
+        tx_query = st.text_input(
+            "🔎 증상 · 처치 키워드 검색",
+            key="appendix_tx_search",
+            placeholder="예: 저혈압, 수액, 산소, 지혈, 저혈당, 경련, 중독",
+        ).strip().lower()
+
+        matched_tx = []
+        for t in SYMPTOM_TREATMENTS:
+            if not tx_query:
+                matched_tx.append(t)
+            else:
+                searchable = " ".join([
+                    t["title"],
+                    t["criteria"],
+                    t["guideline"],
+                    " ".join(t["actions"]),
+                    " ".join(t["tags"]),
+                ]).lower()
+                if tx_query in searchable:
+                    matched_tx.append(t)
+
+        if not matched_tx:
+            st.warning(f"'{tx_query}'에 해당하는 현장처치 항목이 없습니다.")
+        else:
+            for idx, t in enumerate(matched_tx, start=1):
+                actions_html = "".join(
+                    f"<div style='color: {t['text_color']} !important; font-size: 13.8px; line-height: 1.55; margin-bottom: 4px;'>• {html.escape(act)}</div>"
+                    for act in t["actions"]
+                )
+                tags_html = " ".join(
+                    f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937 !important; "
+                    f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
+                    f"font-size:11.5px; font-weight:700; margin:2px 3px 2px 0;'>#{html.escape(tg)}</span>"
+                    for tg in t["tags"]
+                )
+                st.markdown(
+                    f"""
+                    <div style="background-color: {t['bg']}; border-left: 6px solid {t['border']}; box-shadow: 0 3px 10px rgba(0,0,0,0.06); padding: 14px 16px; border-radius: 12px; margin-bottom: 14px;">
+                      <div style="color: {t['title_color']} !important; font-weight: 800; font-size: 16px; margin-bottom: 6px;">
+                        {idx}. {t['title']}
+                      </div>
+                      <div style="color: #374151 !important; font-size: 13px; font-weight: 700; margin-bottom: 8px;">
+                        🎯 판단 기준 : {html.escape(t['criteria'])}
+                      </div>
+                      <div style="margin-bottom: 8px;">
+                        {actions_html}
+                      </div>
+                      <div style="color: #4B5563 !important; font-size: 12.5px; font-weight: 700; margin-bottom: 6px;">
+                        📖 {html.escape(t['guideline'])}
+                      </div>
+                      <div>{tags_html}</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
