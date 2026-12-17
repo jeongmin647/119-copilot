@@ -14,7 +14,22 @@ st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", la
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# 확장자(.png/.jpg/.jpeg/.webp) 자동 탐색 헬퍼
 def get_asset_path(filename: str) -> str:
+    stem, _ = os.path.splitext(filename)
+    candidates = [
+        filename,
+        f"{stem}.png",
+        f"{stem}.jpg",
+        f"{stem}.jpeg",
+        f"{stem}.webp",
+        f"{stem}.PNG",
+        f"{stem}.JPG",
+    ]
+    for cand in candidates:
+        p = os.path.join(BASE_DIR, "assets", cand)
+        if os.path.exists(p):
+            return p
     return os.path.join(BASE_DIR, "assets", filename)
 
 # ==========================================
@@ -208,7 +223,7 @@ st.markdown(
         opacity: 0.85;
       }
 
-      /* 12. 식약처 카드 알약형 각인 배지 (3번 옵션) */
+      /* 12. 식약처 카드 알약형 각인 배지 */
       .imprint-row {
         display: flex;
         flex-wrap: wrap;
@@ -666,20 +681,30 @@ def jump_to_appendix(rule_id: str):
 def clear_appendix_focus():
     st.session_state["appendix_focus_rule"] = ""
 
-# 빈 화면 실사 가이드 카드 렌더러 (1번 옵션)
-def render_empty_photo_guide(title: str, img_filename: str, bullets_html: str):
-    img_path = get_asset_path(img_filename)
-    with st.container(border=True):
-        st.markdown(
-            f"<div style='font-weight: 800; font-size: 14.5px; margin-bottom: 8px;'>{title}</div>",
-            unsafe_allow_html=True,
-        )
-        if os.path.exists(img_path):
-            st.image(img_path, use_container_width=True)
-        st.markdown(
-            f"<div style='font-size: 13px; line-height: 1.55; opacity: 0.85; margin-top: 6px;'>{bullets_html}</div>",
-            unsafe_allow_html=True,
-        )
+# 버튼 토글형 실사 가이드 카드 렌더러 (누르면 나오고 다시 누르면 사라짐)
+def render_toggle_photo_guide(btn_open_label: str, btn_close_label: str, img_filename: str, bullets_html: str, key_prefix: str):
+    state_key = f"toggle_guide_{key_prefix}"
+    if state_key not in st.session_state:
+        st.session_state[state_key] = False
+
+    is_open = st.session_state[state_key]
+    label = btn_close_label if is_open else btn_open_label
+
+    if st.button(label, key=f"btn_{state_key}", use_container_width=True):
+        st.session_state[state_key] = not is_open
+        st.rerun()
+
+    if st.session_state[state_key]:
+        img_path = get_asset_path(img_filename)
+        with st.container(border=True):
+            if os.path.exists(img_path):
+                st.image(img_path, use_container_width=True)
+            else:
+                st.caption(f"※ 가이드 이미지(`assets/{img_filename}`)가 아직 업로드되지 않았습니다.")
+            st.markdown(
+                f"<div style='font-size: 13px; line-height: 1.55; opacity: 0.88; margin-top: 6px;'>{bullets_html}</div>",
+                unsafe_allow_html=True,
+            )
 
 # 고위험 레드플래그 경고창 렌더러
 def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False, prefix: str = "rf"):
@@ -890,7 +915,6 @@ def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
                     inferred_line = "+형"
                 elif any(sep in val for sep in ["-", "/"]):
                     inferred_line = "-형"
-            # 구분 기호(-, /, ·, 공백) 제거 후 결합
             merged = re.sub(r"[\-/·•\s]+", "", val).upper()
             cleaned.append(merged)
 
@@ -974,7 +998,7 @@ def render_kpic_multi_buttons(drug_list: list):
         height=grid_height,
     )
 
-# 식약처 낱알 카드 렌더러 (3번 옵션: 알약형 각인 배지 적용)
+# 식약처 낱알 카드 렌더러 (알약형 각인 배지 적용)
 def render_mfds_cards(items: list):
     for item in items:
         item_name = item.get("ITEM_NAME") or "-"
@@ -1457,15 +1481,18 @@ if selected_tab == TAB_PILL:
             "pill",
         )
 
+        # 토글 버튼: 누르면 가이드 사진 등장, 다시 누르면 닫힘
+        render_toggle_photo_guide(
+            "📸 올바른 알약 촬영 가이드 보기",
+            "🔼 촬영 가이드 닫기",
+            "guide_single_vs_pouch.png",
+            "• <b>권장:</b> 낱알 1정만 바닥에 두고 근접 촬영<br/>• <b>비권장:</b> 약포지 비닐은 빛 반사·겹침으로 인식률 저하",
+            "single_pill",
+        )
+
         if pill_file is None:
             st.session_state["last_pill_file_id"] = ""
             st.session_state["pill_rotate_deg"] = 0
-            # 1번 옵션: 사진 업로드 전 빈 화면 실사 가이드
-            render_empty_photo_guide(
-                "📸 올바른 알약 촬영 가이드 (촬영 시 자동 닫힘)",
-                "guide_single_vs_pouch.jpg",
-                "• <b>권장:</b> 낱알 1정만 바닥에 두고 근접 촬영<br/>• <b>비권장:</b> 약포지 비닐은 빛 반사·겹침으로 인식률 저하",
-            )
         else:
             try:
                 cur_deg = st.session_state["pill_rotate_deg"]
@@ -1514,7 +1541,6 @@ if selected_tab == TAB_PILL:
                 - 부작용 · 독성 : (주요 부작용 및 과다복용 독성 징후를 1줄로 간결하게)
                 - 현장 활용방안 : (구급현장 처치·이송 포인트를 1줄로 쓰고, 해당 시 끝에 대괄호로 실제 페이지 표기: [지침: 2023년 개정 현장표준지침 225p/531p 흉통·NTG금기], [지침: 2023년 개정 현장표준지침 259p/529p 급성저혈당], [지침: 2023년 개정 현장표준지침 249p/107p 뇌졸중·항응고출혈], [지침: 2023년 개정 현장표준지침 230p/236p 서맥·실신], [지침: 2023년 개정 현장표준지침 387p 중독])
                 """
-                # 4번 옵션: st.status 단계별 라이브 진행창
                 with st.status("⚡ AI 알약 판독 진행 중...", expanded=True) as status:
                     try:
                         st.write("① 이미지 선명도 · 대비 보정 완료")
@@ -1580,14 +1606,17 @@ if selected_tab == TAB_PILL:
             "pouch",
         )
 
+        render_toggle_photo_guide(
+            "⚠️ 약포지 촬영 주의 예시 보기",
+            "🔼 주의 예시 닫기",
+            "guide_single_vs_pouch.png",
+            "• 비닐 빛 반사와 알약 겹침을 최소화해 평평하게 촬영해 주세요.",
+            "pouch_pill",
+        )
+
         if pouch_file is None:
             st.session_state["last_pouch_file_id"] = ""
             st.session_state["pouch_rotate_deg"] = 0
-            render_empty_photo_guide(
-                "⚠️ 약포지 촬영 시 주의사항",
-                "guide_single_vs_pouch.jpg",
-                "• 비닐 빛 반사와 알약 겹침을 최소화해 평평하게 촬영해 주세요.",
-            )
         else:
             try:
                 cur_p_deg = st.session_state["pouch_rotate_deg"]
@@ -1691,23 +1720,18 @@ if selected_tab == TAB_PILL:
                             use_container_width=True,
                         )
 
-    # 2번 섹션: 식별 표시 (앞 · 뒤) 우선 배치 + 분할선 예시 접이식
+    # 2번 섹션: 식별 표시 (앞 · 뒤) 우선 배치 + 분할선 예시 토글 버튼
     st.divider()
     st.subheader("2. 식별문자(앞·뒤) 입력 · 조회")
     st.caption("※ 분할선 위아래 두 줄 각인은 붙여서 입력(예: `DWLXN`) · 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`) 자동 보정")
 
-    score_img_path = get_asset_path("guide_score_line.jpg")
-    if os.path.exists(score_img_path):
-        with st.expander("💡 분할선 · 두 줄 각인 입력 예시 보기", expanded=False):
-            c_sc1, c_sc2 = st.columns([1, 1.8])
-            with c_sc1:
-                st.image(score_img_path, use_container_width=True)
-            with c_sc2:
-                st.markdown(
-                    "**음각 분할선(`-`, `+`)은 글자가 아닙니다.**\n"
-                    "- 위 `DW` / 아래 `LXN` ➔ **`DWLXN`** 으로 붙여서 입력\n"
-                    "- `DW-LXN` 처럼 기호를 넣어도 자동으로 제거·보정됩니다."
-                )
+    render_toggle_photo_guide(
+        "💡 분할선 · 두 줄 각인 입력 예시 보기",
+        "🔼 분할선 입력 예시 닫기",
+        "guide_score_line.png",
+        "• <b>음각 분할선(-, +)은 글자가 아닙니다.</b><br/>• 위 <code>DW</code> / 아래 <code>LXN</code> ➔ <b><code>DWLXN</code></b>으로 붙여서 입력 (기호를 넣어도 자동 보정됨)",
+        "score_line",
+    )
 
     col_f, col_b = st.columns(2)
     with col_f:
@@ -1932,15 +1956,18 @@ elif selected_tab == TAB_RX:
         "rx",
     )
 
+    # 토글 버튼: 누르면 처방전 개인정보 가리기 가이드 등장, 다시 누르면 닫힘
+    render_toggle_photo_guide(
+        "🔒 처방전 개인정보 가리기 가이드 보기",
+        "🔼 처방전 촬영 가이드 닫기",
+        "guide_rx_mask.png",
+        "• 상단의 <b>환자 성명·주민번호</b>를 손이나 메모지로 가린 뒤 약품 목록만 선명하게 촬영해 주세요.",
+        "rx_mask",
+    )
+
     if rx_file is None:
         st.session_state["last_rx_file_id"] = ""
         st.session_state["rx_rotate_deg"] = 0
-        # 1번 옵션: 처방전 업로드 전 빈 화면 개인정보 가리기 가이드
-        render_empty_photo_guide(
-            "🔒 처방전 촬영 가이드 (촬영 시 자동 닫힘)",
-            "guide_rx_mask.jpg",
-            "• 상단의 <b>환자 성명·주민번호</b>를 손이나 메모지로 가린 뒤 약품 목록만 선명하게 촬영해 주세요.",
-        )
     else:
         try:
             cur_rx_deg = st.session_state["rx_rotate_deg"]
@@ -1970,7 +1997,6 @@ elif selected_tab == TAB_RX:
             [약물 부작용 및 2023년 개정 현장표준지침 활용방안]
             - 핵심위험요약 : 부작용 및 구급현장 조치사항을 1줄로 쓰고, 해당 시 끝에 대괄호로 실제 페이지 표기: [지침: 2023년 개정 현장표준지침 225p/531p 흉통·NTG금기], [지침: 2023년 개정 현장표준지침 259p/529p 급성저혈당], [지침: 2023년 개정 현장표준지침 249p/107p 뇌졸중·항응고출혈], [지침: 2023년 개정 현장표준지침 230p/236p 서맥·실신], [지침: 2023년 개정 현장표준지침 387p 중독]
             """
-            # 4번 옵션: 처방전 단계별 라이브 진행창
             with st.status("⚡ 처방전 다중 약물 스캔 중...", expanded=True) as status:
                 try:
                     st.write("① 처방전 이미지 보정 · 개인정보 마스킹 필터 준비")
