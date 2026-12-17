@@ -2262,7 +2262,7 @@ else:
     # 부록 ①: 주의 • 경고 (5대 고위험 약물)
     if sub_tab == APP_SUB_WARNING:
         st.subheader("⚠️ 부록) 고위험 약물 주의 • 경고")
-        st.caption("1·2번 탭에서 자동 레드플래그 경고가 작동하는 5대 고위험 약물군과 「2023년 개정 현장표준지침」 근거 페이지입니다.")
+        st.caption("기본은 접힌 상태로 표시되며, 카드를 누르면 상세 기준과 각인 예시가 펼쳐집니다. (약물 화면에서 '부록 바로가기' 진입 시 해당 항목 자동 펼침)")
 
         focus_id = st.session_state.get("appendix_focus_rule", "")
         solo_only = bool(st.session_state.get("appendix_solo_only", False))
@@ -2280,7 +2280,6 @@ else:
             placeholder="예: 실데나필, 아스피린, 저혈당, 서맥, 졸피뎀",
         ).strip().lower()
 
-        # 검색어 입력 시 자동으로 전체 목록 검색 모드로 전환
         if app_query and solo_only:
             st.session_state["appendix_solo_only"] = False
             solo_only = False
@@ -2313,57 +2312,48 @@ else:
         else:
             for idx, r in enumerate(matched_rules, start=1):
                 is_focused = (r["id"] == focus_id)
-                focus_badge = (
-                    "<span style='display:inline-block; background-color:#DC2626; color:#FFFFFF; "
-                    "border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:800; margin-left:8px;'>"
-                    "해당 항목</span>"
-                    if is_focused else ""
-                )
-                box_shadow = "box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);" if is_focused else "box-shadow: 0 3px 10px rgba(0,0,0,0.06);"
-
-                kw_badges = " ".join([
-                    f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937; "
-                    f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
-                    f"font-size:12px; font-weight:600; margin:2px 3px 2px 0;'>{html.escape(kw)}</span>"
-                    for kw in r["keywords"]
-                ])
-                excl_html = ""
-                if r.get("exclude"):
-                    excl_txt = ", ".join(r["exclude"])
-                    excl_html = (
-                        f"<div style='color:#6B7280; font-size:12px; margin-top:4px;'>"
-                        f"※ 오탐 방지 제외 품목: {html.escape(excl_txt)}</div>"
-                    )
+                should_expand = True if (is_focused or bool(app_query)) else False
 
                 st.markdown(
                     f"""
-                    <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; {box_shadow} padding: 14px 16px; border-radius: 12px; margin-bottom: 14px;">
-                      <div style="color: {r['title_color']}; font-weight: 800; font-size: 16px; margin-bottom: 6px;">
-                        {idx}. {r['title']} {focus_badge}
+                    <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; padding: 12px 15px; border-radius: 12px; margin-bottom: 6px; box-shadow: 0 3px 10px rgba(0,0,0,0.06);">
+                      <div style="color: {r['title_color']}; font-weight: 800; font-size: 15.5px; margin-bottom: 4px;">
+                        {idx}. {r['title']}
                       </div>
-                      <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.5; margin-bottom: 8px;">
+                      <div style="color: {r['text_color']}; font-weight: 700; font-size: 13.8px; line-height: 1.5;">
                         {r['warning']}
                       </div>
-                      <div style="color: #374151; font-size: 13px; font-weight: 700; margin-bottom: 6px;">
-                        📖 근거 지침 : {r['guideline']}
-                      </div>
-                      <div style="color: #1F2937; font-size: 13px; font-weight: 600; margin-bottom: 8px;">
-                        💊 대표 각인 예시 : {html.escape(r.get('sample_imprint', '-'))}
-                      </div>
-                      <div style="margin-top: 6px;">
-                        <div style="color: #4B5563; font-size: 12px; font-weight: 700; margin-bottom: 3px;">등록된 성분 · 제품명 · 약효분류 키워드:</div>
-                        {kw_badges}
-                      </div>
-                      {excl_html}
                     </div>
                     """,
                     unsafe_allow_html=True,
                 )
 
+                with st.expander("📖 상세 지침 · 대표 각인 · 키워드 보기", expanded=should_expand):
+                    kw_badges = " ".join([
+                        f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937; "
+                        f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
+                        f"font-size:12px; font-weight:600; margin:2px 3px 2px 0;'>{html.escape(kw)}</span>"
+                        for kw in r["keywords"]
+                    ])
+                    excl_html = ""
+                    if r.get("exclude"):
+                        excl_txt = ", ".join(r["exclude"])
+                        excl_html = (
+                            f"<div style='color:#6B7280; font-size:12px; margin-top:6px;'>"
+                            f"※ 오탐 방지 제외 품목: {html.escape(excl_txt)}</div>"
+                        )
+
+                    st.markdown(f"**📖 근거 지침:** {r['guideline']}")
+                    st.markdown(f"**💊 대표 각인 예시:** {html.escape(r.get('sample_imprint', '-'))}")
+                    st.markdown("**등록된 성분 · 제품명 · 약효분류 키워드:**")
+                    st.markdown(kw_badges, unsafe_allow_html=True)
+                    if excl_html:
+                        st.markdown(excl_html, unsafe_allow_html=True)
+
     # 부록 ②: 증상별 현장처치 (수액 · 산소 · 지혈 · 저혈당 · 흉통 · 경련 · 중독)
     else:
         st.subheader("🚑 부록) 증상별 현장처치 퀵가이드")
-        st.caption("「2023년 개정 119구급대원 현장응급처치 표준지침」 기반, 현장 접촉 시 바로 확인하는 핵심 처치 요약입니다.")
+        st.caption("기본은 접힌 상태로 표시되며, 항목을 누르면 세부 현장처치 단계와 지침이 펼쳐집니다.")
 
         tx_query = st.text_input(
             "🔎 증상 · 처치 키워드 검색",
@@ -2390,33 +2380,28 @@ else:
             st.warning(f"'{tx_query}'에 해당하는 현장처치 항목이 없습니다.")
         else:
             for idx, t in enumerate(matched_tx, start=1):
-                actions_html = "".join(
-                    f"<div style='color: {t['text_color']}; font-size: 13.8px; line-height: 1.55; margin-bottom: 4px;'>• {html.escape(act)}</div>"
-                    for act in t["actions"]
-                )
-                tags_html = " ".join(
-                    f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937; "
-                    f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
-                    f"font-size:11.5px; font-weight:700; margin:2px 3px 2px 0;'>#{html.escape(tg)}</span>"
-                    for tg in t["tags"]
-                )
                 st.markdown(
                     f"""
-                    <div style="background-color: {t['bg']}; border-left: 6px solid {t['border']}; box-shadow: 0 3px 10px rgba(0,0,0,0.06); padding: 14px 16px; border-radius: 12px; margin-bottom: 14px;">
-                      <div style="color: {t['title_color']}; font-weight: 800; font-size: 16px; margin-bottom: 6px;">
+                    <div style="background-color: {t['bg']}; border-left: 6px solid {t['border']}; padding: 12px 15px; border-radius: 12px; margin-bottom: 6px; box-shadow: 0 3px 10px rgba(0,0,0,0.06);">
+                      <div style="color: {t['title_color']}; font-weight: 800; font-size: 15.5px; margin-bottom: 4px;">
                         {idx}. {t['title']}
                       </div>
-                      <div style="color: #374151; font-size: 13px; font-weight: 700; margin-bottom: 8px;">
+                      <div style="color: {t['text_color']}; font-weight: 700; font-size: 13.5px; line-height: 1.48;">
                         🎯 판단 기준 : {html.escape(t['criteria'])}
                       </div>
-                      <div style="margin-bottom: 8px;">
-                        {actions_html}
-                      </div>
-                      <div style="color: #4B5563; font-size: 12.5px; font-weight: 700; margin-bottom: 6px;">
-                        📖 {html.escape(t['guideline'])}
-                      </div>
-                      <div>{tags_html}</div>
                     </div>
                     """,
                     unsafe_allow_html=True,
                 )
+
+                with st.expander("🚑 세부 현장처치 · 근거 지침 보기", expanded=bool(tx_query)):
+                    for act in t["actions"]:
+                        st.markdown(f"• {act}")
+                    st.markdown(f"**📖 {t['guideline']}**")
+                    tags_html = " ".join([
+                        f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937; "
+                        f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
+                        f"font-size:11.5px; font-weight:700; margin:2px 3px 2px 0;'>#{html.escape(tg)}</span>"
+                        for tg in t["tags"]
+                    ])
+                    st.markdown(tags_html, unsafe_allow_html=True)
