@@ -47,6 +47,11 @@ if st.session_state.get("scroll_top_on_next_render"):
         <script>
         (function() {
           try {
+            const pDoc = window.parent.document;
+            const mainEl = pDoc.querySelector("section.main") || pDoc.querySelector('[data-testid="stAppViewContainer"]');
+            if (mainEl) mainEl.scrollTop = 0;
+            if (pDoc.body) pDoc.body.scrollTop = 0;
+            if (pDoc.documentElement) pDoc.documentElement.scrollTop = 0;
             window.parent.scrollTo({ top: 0, left: 0, behavior: "instant" });
           } catch (e) {
             window.scrollTo(0, 0);
@@ -56,7 +61,8 @@ if st.session_state.get("scroll_top_on_next_render"):
         """,
         height=0,
     )
-    
+
+# 화면 우측 아래 고정 '맨 위로' 플로팅 버튼 (하단 아이콘 겹침 방지: bottom 80px)
 components.html(
     """
     <script>
@@ -64,7 +70,11 @@ components.html(
       try {
         const pDoc = window.parent.document;
         const pWin = window.parent;
-        if (pDoc.getElementById("copilot-scroll-top-btn")) return;
+        const existing = pDoc.getElementById("copilot-scroll-top-btn");
+        if (existing) {
+          existing.style.bottom = "80px";
+          return;
+        }
 
         const btn = pDoc.createElement("button");
         btn.id = "copilot-scroll-top-btn";
@@ -312,11 +322,18 @@ def match_guideline_rule_id(badge_text: str) -> str:
         return "intoxication_sedation"
     return ""
 
-# 시각적 유사 문자 정규화 헬퍼 (0↔O, 1↔I↔L, 5↔S, 8↔B)
-def to_similar_imprint(text: str) -> str:
+# 각인 정규화 (분할선 텍스트 및 ·, -, /, 공백 등 모든 특수문자 제거 → 영문/숫자/한글만 유지)
+def clean_imprint_key(text: str) -> str:
     if not text:
         return ""
-    cleaned = re.sub(r"[\s\-|]", "", text).upper()
+    s = re.sub(r"분할선", "", str(text))
+    return re.sub(r"[^A-Z0-9가-힣]", "", s.upper())
+
+# 시각적 유사 문자 정규화 헬퍼 (0↔O, 1↔I↔L, 5↔S, 8↔B)
+def to_similar_imprint(text: str) -> str:
+    cleaned = clean_imprint_key(text)
+    if not cleaned:
+        return ""
     trans_table = str.maketrans({
         "0": "O",
         "1": "I",
@@ -356,8 +373,8 @@ def load_local_pill_db():
         pf = str(it.get("PRINT_FRONT") or "")
         pb = str(it.get("PRINT_BACK") or "")
         name = str(it.get("ITEM_NAME") or "")
-        it["_pf_norm"] = re.sub(r"[\s\-|]", "", pf).upper()
-        it["_pb_norm"] = re.sub(r"[\s\-|]", "", pb).upper()
+        it["_pf_norm"] = clean_imprint_key(pf)
+        it["_pb_norm"] = clean_imprint_key(pb)
         it["_pf_sim"] = to_similar_imprint(pf)
         it["_pb_sim"] = to_similar_imprint(pb)
         it["_name_norm"] = re.sub(r"\s+", "", name).lower()
@@ -549,32 +566,27 @@ def single_chip_selector(label: str, options: list, key: str):
         st.session_state[key] = val
         return val
 
-# 촬영 · 업로드 통합 입력 헬퍼
+# 촬영 · 업로드 통합 입력 헬퍼 (st.radio 고정 + 파일 타입 명시로 모바일 업로드 버그 방지)
 def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
     mode_key = f"{key_prefix}_input_mode"
     if mode_key not in st.session_state:
         st.session_state[mode_key] = "📁 카메라 촬영 · 앨범 선택"
 
-    if hasattr(st, "pills"):
-        mode = st.pills(
-            "입력 방식",
-            ["📁 카메라 촬영 · 앨범 선택", "📸 앱 내 카메라 바로 켜기"],
-            selection_mode="single",
-            key=mode_key,
-            label_visibility="collapsed",
-        )
-    else:
-        mode = st.radio(
-            "입력 방식",
-            ["📁 카메라 촬영 · 앨범 선택", "📸 앱 내 카메라 바로 켜기"],
-            horizontal=True,
-            key=mode_key,
-            label_visibility="collapsed",
-        )
+    mode = st.radio(
+        "입력 방식",
+        ["📁 카메라 촬영 · 앨범 선택", "📸 앱 내 카메라 바로 켜기"],
+        horizontal=True,
+        key=mode_key,
+        label_visibility="collapsed",
+    )
 
     if mode == "📸 앱 내 카메라 바로 켜기":
         return st.camera_input(cam_label, key=f"{key_prefix}_cam")
-    return st.file_uploader(upload_label, key=f"{key_prefix}_up")
+    return st.file_uploader(
+        upload_label,
+        type=["jpg", "jpeg", "png", "webp"],
+        key=f"{key_prefix}_up",
+    )
 
 # 용량 및 제형 꼬리표 제거 헬퍼
 def simplify_drug_keyword(name: str) -> str:
@@ -620,8 +632,9 @@ def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
 
     return cleaned[0], cleaned[1], inferred_line
 
-# 이미지 전처리
+# 이미지 전처리 (버퍼 포인터 초기화로 재실행 시 빈 파일 오류 방지)
 def prepare_image(img_file, rotate_deg: int = 0):
+    img_file.seek(0)
     image = ImageOps.exif_transpose(Image.open(img_file)).convert("RGB")
     deg = rotate_deg % 360
     if deg != 0:
@@ -780,8 +793,8 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
     if not PILL_DB:
         return [], False
 
-    f_norm = re.sub(r"[\s\-|]", "", front_txt).upper() if front_txt else ""
-    b_norm = re.sub(r"[\s\-|]", "", back_txt).upper() if back_txt else ""
+    f_norm = clean_imprint_key(front_txt)
+    b_norm = clean_imprint_key(back_txt)
     targets = [t for t in [f_norm, b_norm] if t]
 
     f_sim = to_similar_imprint(front_txt)
@@ -875,7 +888,7 @@ def search_local_drug_by_name(drug_query: str):
     matched.sort(key=lambda x: x[0])
     return [x[1] for x in matched[:4]]
 
-# 콜백 함수들 (위젯 렌더링 이후 세션 상태 변경 에러 방지용)
+# 콜백 함수들
 def apply_pouch_pill(p_obj: dict):
     st.session_state["pill_front"] = p_obj["front"]
     st.session_state["pill_back"] = p_obj["back"]
@@ -956,7 +969,7 @@ if not PILL_DB:
     st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
 # ==========================================
-# 메인 내비게이션 바 (버튼 클릭 시 Python 상태로 즉시 탭 전환)
+# 메인 내비게이션 바
 # ==========================================
 selected_tab = st.radio(
     "메뉴 선택",
@@ -981,9 +994,7 @@ if selected_tab == TAB_PILL:
         key="pill_scan_target",
     )
 
-    # --------------------------------------
     # 모드 A: 낱알 1정 근접 촬영 (기본)
-    # --------------------------------------
     if "낱알 1정" in scan_target:
         pill_file = render_image_input(
             "📸 알약 1정 촬영 또는 앨범 선택 (Browse files 누르면 카메라/앨범 선택 가능)",
@@ -1005,7 +1016,7 @@ if selected_tab == TAB_PILL:
             cap_txt = f"스캔된 알약 이미지 (회전: {cur_deg}°)" if cur_deg else "스캔된 알약 이미지"
             st.image(p_orig, caption=cap_txt, width=260)
 
-            cur_pill_id = f"{pill_file.name}_{pill_file.size}_{cur_deg}"
+            cur_pill_id = f"{getattr(pill_file, 'file_id', pill_file.name)}_{pill_file.size}_{cur_deg}"
             if cur_pill_id != st.session_state["last_pill_file_id"]:
                 pill_prompt = """
                 당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
@@ -1016,7 +1027,7 @@ if selected_tab == TAB_PILL:
                 (각인과 외형으로 추정되는 대표 한국 의약품 핵심명 1개만 적기. 예: 타이레놀, 아스피린, 노바스크. 확실치 않으면 '없음')
 
                 [앞면각인]
-                (알약 표면에 새겨진 영어/숫자 각인만 띄어쓰기 없이 대문자로 적기. 없으면 '없음')
+                (알약 표면에 새겨진 영어/숫자 각인만 대문자로 적기. 분할선 위아래로 두 줄 각인이 있으면 위→아래 순서대로 붙여서 적고, 가운뎃점(·)·하이픈(-)·슬래시(/)는 제거할 것. 예: 위 D·W / 아래 LXN → DWLXN. 없으면 '없음')
 
                 [뒷면각인]
                 (반대편 각인이 함께 보이면 대문자로 적고, 한 면만 보이거나 각인 문자가 없으면 '없음')
@@ -1086,9 +1097,7 @@ if selected_tab == TAB_PILL:
 
             render_rotation_controls("pill_rotate_deg", "last_pill_file_id", "pill")
 
-    # --------------------------------------
     # 모드 B: 약포지(여러 알 혼합) 분리 스캔 (보조)
-    # --------------------------------------
     else:
         st.caption("⚠️ 비닐 빛 반사나 뒤집힌 알약은 각인이 안 보일 수 있습니다. 각인이 안 보이면 알약을 뒤집거나 2번 칸에 직접 식별문자를 입력해 주세요.")
         pouch_file = render_image_input(
@@ -1111,7 +1120,7 @@ if selected_tab == TAB_PILL:
             p_cap = f"스캔된 약포지 이미지 (회전: {cur_p_deg}°)" if cur_p_deg else "스캔된 약포지 이미지"
             st.image(po_orig, caption=p_cap, use_container_width=True)
 
-            cur_pouch_id = f"{pouch_file.name}_{pouch_file.size}_{cur_p_deg}"
+            cur_pouch_id = f"{getattr(pouch_file, 'file_id', pouch_file.name)}_{pouch_file.size}_{cur_p_deg}"
             if cur_pouch_id != st.session_state["last_pouch_file_id"]:
                 pouch_prompt = """
                 당신은 119 구급대원을 보조하는 의약품 외형 분리 AI입니다.
@@ -1120,7 +1129,7 @@ if selected_tab == TAB_PILL:
 
                 각 객체 형식:
                 {
-                  "front": "표면에 보이는 영어/숫자 각인 (대문자, 없으면 빈 문자열 '')",
+                  "front": "표면에 보이는 영어/숫자 각인 (대문자, 분할선 위아래 두 줄 각인은 위→아래 순서대로 합치고 ·/-/공백 제거. 예: D·W / LXN → DWLXN. 없으면 '')",
                   "back": "반대편 각인이 보이면 기재 (없으면 '')",
                   "color": "식약처 16색 중 1개만: 하양, 노랑, 주황, 분홍, 빨강, 갈색, 연두, 초록, 청록, 파랑, 남색, 자주, 보라, 회색, 검정, 투명",
                   "shape": "식약처 모양 중 1개만: 원형, 타원형, 반원형, 삼각형, 사각형, 마름모, 장방형, 오각형, 육각형, 팔각형, 기타",
@@ -1202,14 +1211,14 @@ if selected_tab == TAB_PILL:
     # 2번 섹션: 식별 표시 (앞 · 뒤) 및 식약처 낱알검색 외형 선택
     st.divider()
     st.subheader("2. 식별문자(앞·뒤) · 외형 선택")
-    st.caption("※ 유사 문자 자동 보정(0↔O, 1↔I↔L, 5↔S, 8↔B) 및 식약처 표준(모양 11종·색상 16종·제형·분할선)과 1:1 연동됩니다.")
+    st.caption("※ 위아래 두 줄 각인은 붙여서 입력(예: DWLXN) · 유사 문자 자동 보정(0↔O, 1↔I↔L, 5↔S, 8↔B) 지원")
 
     col_f, col_b = st.columns(2)
     with col_f:
         front_raw = st.text_input(
             "앞면 식별문자 (앞)",
             key="pill_front",
-            placeholder="예: TYNL, 75, AML 5",
+            placeholder="예: TYNL, DWLXN, AML 5",
         )
     with col_b:
         back_raw = st.text_input(
@@ -1229,7 +1238,6 @@ if selected_tab == TAB_PILL:
 
     front_clean, back_clean, effective_line = normalize_imprint_inputs(front_raw, back_raw, sel_line)
 
-    # 사용자가 수동으로 조건을 바꿨을 때 이전 검색 약품명·브리핑 잔류 방지
     cur_pill_sig = (front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line)
     if st.session_state["prev_pill_sig"] is not None and st.session_state["prev_pill_sig"] != cur_pill_sig:
         st.session_state["pill_drug_name"] = ""
@@ -1246,7 +1254,6 @@ if selected_tab == TAB_PILL:
         if not st.session_state["pill_drug_name"] and pill_items:
             st.session_state["pill_drug_name"] = simplify_drug_keyword(pill_items[0].get("ITEM_NAME", ""))
 
-    # 0.01초 즉시 컬러 레드플래그 경고 표시 (낱알 탭 전용 정밀 모드 + 부록 바로가기 버튼)
     render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items, is_single_pill_tab=True, prefix="pill_rf")
 
     col_run, col_reset = st.columns([2.2, 1])
@@ -1404,7 +1411,6 @@ if selected_tab == TAB_PILL:
     if pill_kw:
         render_kpic_drug_button(pill_kw)
 
-    # [시연용 샘플 블록 - 낱알 식별용]
     st.divider()
     with st.expander("🧪 시연용 샘플 케이스 불러오기 (낱알 식별)"):
         sc1, sc2 = st.columns(2)
@@ -1440,7 +1446,7 @@ elif selected_tab == TAB_RX:
         rx_cap = f"스캔된 처방전 (회전: {cur_rx_deg}°)" if cur_rx_deg else "스캔된 처방전"
         st.image(rx_orig, caption=rx_cap, use_container_width=True)
 
-        cur_rx_id = f"{rx_file.name}_{rx_file.size}_{cur_rx_deg}"
+        cur_rx_id = f"{getattr(rx_file, 'file_id', rx_file.name)}_{rx_file.size}_{cur_rx_deg}"
         if cur_rx_id != st.session_state["last_rx_file_id"]:
             rx_prompt = """
             당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
@@ -1491,7 +1497,6 @@ elif selected_tab == TAB_RX:
 
         render_rotation_controls("rx_rotate_deg", "last_rx_file_id", "rx")
 
-    # 추출된 다중 약품 리스트 파싱
     rx_raw_input = mask_sensitive_info(st.session_state.get("rx_drug_list", "")).strip()
     rx_drugs = []
     if rx_raw_input:
@@ -1500,7 +1505,6 @@ elif selected_tab == TAB_RX:
             if d_clean and d_clean not in rx_drugs:
                 rx_drugs.append(d_clean)
 
-    # 각 약품별 식약처 DB 조회 결과 미리 확보 (레드플래그 자동 탐지 연계)
     rx_db_map = {}
     all_rx_db_items = []
     for d_kw in rx_drugs:
@@ -1508,7 +1512,6 @@ elif selected_tab == TAB_RX:
         rx_db_map[d_kw] = matched_items
         all_rx_db_items.extend(matched_items)
 
-    # 0.01초 즉시 컬러 레드플래그 경고 표시 (다중 약품 전체 스캔 + 부록 바로가기 버튼)
     if rx_drugs:
         st.divider()
         render_redflag_alerts(rx_drugs, all_rx_db_items, is_single_pill_tab=False, prefix="rx_rf")
@@ -1517,7 +1520,6 @@ elif selected_tab == TAB_RX:
         st.subheader("🩺 AI 현장 브리핑 · 표준지침 활용")
         render_structured_briefing(st.session_state["rx_analysis"], prefix="rx")
 
-    # 추출된 다중 약품 식약처 DB 동시 조회 (기본 접힘으로 스크롤 부담 최소화)
     st.divider()
     st.subheader("2. 🏛️ 식약처(MFDS) 다중 약품 조회")
     st.text_input(
@@ -1539,7 +1541,6 @@ elif selected_tab == TAB_RX:
     else:
         st.caption("처방전을 촬영하거나 약품명을 쉼표(,)로 구분해 입력하면 약품별 식약처 정보를 펼쳐 볼 수 있습니다.")
 
-    # [별도 섹션] 약학정보원 (KPIC) 개별 원클릭 조회
     st.divider()
     st.subheader("3. 💊 약학정보원(KPIC) 원클릭 조회")
     if rx_drugs:
@@ -1558,7 +1559,6 @@ elif selected_tab == TAB_RX:
                     use_container_width=True,
                 )
 
-    # [시연용 샘플 블록 - 다중 처방전용]
     st.divider()
     with st.expander("🧪 시연용 샘플 케이스 불러오기 (다중 처방전)"):
         st.button("시연③ 심혈관·항혈소판·당뇨 다중 처방 환자 불러오기", on_click=apply_sample_rx, use_container_width=True)
@@ -1621,7 +1621,6 @@ else:
             if app_query in searchable:
                 matched_rules.append(r)
 
-    # 지침 버튼으로 넘어온 경우 해당 항목을 맨 위로 정렬
     if focus_id and matched_rules:
         matched_rules.sort(key=lambda x: 0 if x["id"] == focus_id else 1)
 
