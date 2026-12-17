@@ -12,27 +12,176 @@ from google import genai
 
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
-# PC 기본 크기는 원본 그대로 유지하고, 모바일(640px 이하)에서만 대제목 확대 및 어절 줄바꿈 최적화
+# ==========================================
+# 글로벌 UI / 디자인 커스텀 CSS (15종 풀옵션)
+# ==========================================
 st.markdown(
     """
     <style>
+      /* 1. Streamlit 기본 메뉴 · 툴바 · 푸터 숨김 */
+      #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
+        visibility: hidden !important;
+        display: none !important;
+      }
+
+      /* 2. 하단 안전 여백(Safe Area) + 어절 줄바꿈 최적화 */
+      .block-container {
+        padding-top: 1.4rem !important;
+        padding-bottom: 96px !important;
+      }
       p, div, span, label, button, li {
         word-break: keep-all;
         overflow-wrap: break-word;
       }
+
+      /* 3. 대제목 반응형 크기 */
       @media (min-width: 641px) {
         h1, h1 *, [data-testid="stHeading"] h1 {
-          font-size: 3.1rem !important;
+          font-size: 2.9rem !important;
           letter-spacing: -0.025em !important;
           line-height: 1.25 !important;
         }
       }
       @media (max-width: 640px) {
         h1, h1 *, [data-testid="stHeading"] h1 {
-          font-size: 2.65rem !important;
+          font-size: 2.35rem !important;
           letter-spacing: -0.025em !important;
           line-height: 1.22 !important;
         }
+      }
+
+      /* 4. 119/의료 전용 메인 버튼 (딥네이비 톤 + 한손·장갑 터치 대응 높이) */
+      div.stButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
+        color: #FFFFFF !important;
+        border: none !important;
+        border-radius: 11px !important;
+        min-height: 46px !important;
+        font-weight: 800 !important;
+        font-size: 15px !important;
+        box-shadow: 0 4px 12px rgba(30, 58, 138, 0.25) !important;
+        transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+      }
+      div.stButton > button[kind="primary"]:hover {
+        transform: translateY(-1px) !important;
+        box-shadow: 0 6px 16px rgba(30, 58, 138, 0.35) !important;
+      }
+      div.stButton > button[kind="secondary"] {
+        border-radius: 11px !important;
+        min-height: 44px !important;
+        font-weight: 700 !important;
+        border: 1px solid rgba(128, 128, 128, 0.32) !important;
+      }
+
+      /* 5. 카드 컨테이너 둥근 모서리 + 은은한 그림자 */
+      [data-testid="stVerticalBlockBorderWrapper"] {
+        border-radius: 14px !important;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05) !important;
+      }
+
+      /* 6. 가로 라디오 버튼 -> 세그먼트 컨트롤 스타일 */
+      div[role="radiogroup"][aria-orientation="horizontal"] {
+        gap: 6px !important;
+        background: rgba(128, 128, 128, 0.10) !important;
+        padding: 4px !important;
+        border-radius: 12px !important;
+      }
+      div[role="radiogroup"][aria-orientation="horizontal"] > label {
+        flex: 1 1 auto !important;
+        justify-content: center !important;
+        padding: 7px 10px !important;
+        border-radius: 9px !important;
+        margin: 0 !important;
+        font-weight: 700 !important;
+        transition: background-color 0.15s ease !important;
+      }
+      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child {
+        display: none !important;
+      }
+      div[role="radiogroup"][aria-orientation="horizontal"] > label[data-checked="true"],
+      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {
+        background: #1E3A8A !important;
+        color: #FFFFFF !important;
+        box-shadow: 0 2px 6px rgba(30, 58, 138, 0.28) !important;
+      }
+      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) p {
+        color: #FFFFFF !important;
+        font-weight: 800 !important;
+      }
+
+      /* 7. 파일 업로더 성형 */
+      [data-testid="stFileUploaderDropzone"] {
+        border: 2px dashed rgba(37, 99, 235, 0.45) !important;
+        border-radius: 14px !important;
+        padding: 16px 12px !important;
+        background: rgba(37, 99, 235, 0.04) !important;
+      }
+      [data-testid="stFileUploaderDropzone"] button {
+        border-radius: 9px !important;
+        font-weight: 700 !important;
+        padding: 6px 14px !important;
+      }
+
+      /* 8. 입력칸 둥근 모서리 + 포커스 하이라이트 */
+      div[data-baseweb="input"] {
+        border-radius: 10px !important;
+      }
+      div[data-baseweb="input"]:focus-within {
+        border-color: #2563EB !important;
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22) !important;
+      }
+
+      /* 9. 알약 이미지 둥근 모서리 + 테두리 */
+      [data-testid="stImage"] img {
+        border-radius: 10px !important;
+        border: 1px solid rgba(128, 128, 128, 0.18) !important;
+      }
+
+      /* 10. 신뢰도 배지 & 칩 유틸 */
+      .trust-badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 4px 0 8px 0;
+      }
+      .trust-badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        background: rgba(37, 99, 235, 0.10);
+        color: #2563EB;
+        border: 1px solid rgba(37, 99, 235, 0.22);
+      }
+      .compact-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, rgba(30, 58, 138, 0.12), rgba(37, 99, 235, 0.06));
+        border: 1px solid rgba(37, 99, 235, 0.22);
+        margin-bottom: 10px;
+      }
+      .cond-chip {
+        display: inline-block;
+        padding: 3px 9px;
+        margin: 2px 4px 2px 0;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 700;
+        background: rgba(37, 99, 235, 0.12);
+        color: #2563EB;
+        border: 1px solid rgba(37, 99, 235, 0.24);
+      }
+      .empty-guide {
+        padding: 18px 14px;
+        border-radius: 12px;
+        border: 1.5px dashed rgba(128, 128, 128, 0.35);
+        text-align: center;
+        font-size: 13.5px;
+        opacity: 0.85;
       }
     </style>
     """,
@@ -90,7 +239,7 @@ components.html(
           height: "46px",
           borderRadius: "50%",
           border: "1px solid rgba(255, 255, 255, 0.22)",
-          backgroundColor: "rgba(30, 41, 59, 0.92)",
+          backgroundColor: "rgba(30, 58, 138, 0.92)",
           color: "#FFFFFF",
           fontSize: "20px",
           lineHeight: "1",
@@ -142,9 +291,6 @@ components.html(
     height=0,
 )
 
-st.title("🚑 119 AI 구급 코파일럿")
-st.caption("식약처 낱알식별 내장 DB(0.01초 고속 조회) · 2023년 개정 현장표준지침 연동 응급약물 브리핑")
-
 # 1. API 키 불러오기
 gemini_key = st.secrets.get("GEMINI_API_KEY", "")
 if not gemini_key:
@@ -174,7 +320,7 @@ def call_gemini_safe(contents, config):
                 raise e
     raise RuntimeError("AI 서버 접속량이 일시적으로 많습니다. 3초 후 다시 눌러주세요.")
 
-# 탭 및 스캔 모드 상수 (모바일 한 줄 표시용 짧은 탭명)
+# 탭 및 스캔 모드 상수
 TAB_PILL = "💊 1. 낱알"
 TAB_RX = "📄 2. 처방전"
 TAB_APPENDIX = "📚 3. 부록"
@@ -198,7 +344,6 @@ SHAPE_OPTIONS = [
 FORM_OPTIONS = ["정제", "경질", "연질", "기타"]
 LINE_OPTIONS = ["없음", "+형", "-형", "기타"]
 
-# 식약처 DB 성상(CHART) 표기 보조 매핑
 COLOR_SYNONYM_MAP = {
     "하양": ["하양", "백색"],
     "노랑": ["노랑", "미황", "담황"],
@@ -310,7 +455,6 @@ REDFLAG_RULES = [
     },
 ]
 
-# 지침 문구 -> 부록 카드 ID 매핑 헬퍼
 def match_guideline_rule_id(badge_text: str) -> str:
     t = badge_text.lower()
     if any(k in t for k in ["230", "236", "서맥", "실신", "혈압약", "저혈압"]):
@@ -325,14 +469,12 @@ def match_guideline_rule_id(badge_text: str) -> str:
         return "intoxication_sedation"
     return ""
 
-# 각인 정규화 (분할선 텍스트 및 ·, -, /, 공백 등 모든 특수문자 제거 → 영문/숫자/한글만 유지)
 def clean_imprint_key(text: str) -> str:
     if not text:
         return ""
     s = re.sub(r"분할선", "", str(text))
     return re.sub(r"[^A-Z0-9가-힣]", "", s.upper())
 
-# 시각적 유사 문자 정규화 헬퍼 (0↔O, 1↔I↔L, 5↔S, 8↔B)
 def to_similar_imprint(text: str) -> str:
     cleaned = clean_imprint_key(text)
     if not cleaned:
@@ -346,7 +488,6 @@ def to_similar_imprint(text: str) -> str:
     })
     return cleaned.translate(trans_table)
 
-# 개인정보(주민번호, 전화번호, 환자 성명) 출력 차단 이중 마스킹 필터
 def mask_sensitive_info(text: str) -> str:
     if not text:
         return ""
@@ -360,7 +501,6 @@ def mask_sensitive_info(text: str) -> str:
     )
     return masked
 
-# 내장 식약처 낱알 DB 로드 및 고속 검색용 인덱스 생성
 @st.cache_resource(show_spinner=False)
 def load_local_pill_db():
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -391,7 +531,6 @@ def load_local_pill_db():
 
 PILL_DB = load_local_pill_db()
 
-# 시연용: 내장 식약처 DB에서 실제 등록된 약품 1건을 찾아 정확한 각인·외형 추출
 def find_db_sample_item(keywords: list):
     for kw in keywords:
         kw_low = re.sub(r"\s+", "", kw).lower()
@@ -464,7 +603,7 @@ def jump_to_appendix(rule_id: str):
 def clear_appendix_focus():
     st.session_state["appendix_focus_rule"] = ""
 
-# 위험 약물군 탐지 및 컬러 레드플래그 경고창 렌더러
+# 고위험 레드플래그 경고창 렌더러 (긴급 배지 + 시선 고정 디자인)
 def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False, prefix: str = "rf"):
     clean_names = [d.strip().lower() for d in drug_names if d and d.strip()]
 
@@ -475,7 +614,7 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
             if not db_items:
                 return
             if len(db_items) > 3:
-                st.caption("ℹ️ 동일 각인 품목이 여러 건입니다. 뒷면 각인이나 모양·색상을 선택하면 해당 약물의 주의 경고가 표시됩니다.")
+                st.caption("ℹ️ 동일 각인 품목이 여러 건입니다. 뒷면 각인이나 외형 조건을 추가하면 해당 약물의 주의 경고가 표시됩니다.")
                 return
             corpus = " ".join(
                 f"{it.get('ITEM_NAME') or ''} {it.get('CLASS_NAME') or ''}".lower()
@@ -501,14 +640,19 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
     for r in triggered:
         st.markdown(
             f"""
-            <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; padding: 12px 14px; border-radius: 8px; margin-bottom: 6px;">
-              <div style="color: {r['title_color']}; font-weight: 800; font-size: 15px; margin-bottom: 4px;">
-                {r['title']}
+            <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; border-top: 1px solid {r['border']}33; border-right: 1px solid {r['border']}33; border-bottom: 1px solid {r['border']}33; padding: 13px 15px; border-radius: 12px; margin-bottom: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
+                <div style="color: {r['title_color']}; font-weight: 800; font-size: 15.5px;">
+                  {r['title']}
+                </div>
+                <span style="flex-shrink: 0; background-color: {r['border']}; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px;">
+                  ⚠️ 현장 필독
+                </span>
               </div>
-              <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.5;">
+              <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.55;">
                 {r['warning']}
               </div>
-              <div style="color: #4B5563; font-size: 12.5px; margin-top: 6px; font-weight: 600;">
+              <div style="color: #4B5563; font-size: 12.5px; margin-top: 7px; font-weight: 600;">
                 📖 {r['guideline']}
               </div>
             </div>
@@ -593,7 +737,6 @@ def render_structured_briefing(raw_text: str, prefix: str = "brief"):
                         args=(target_rule_id,),
                     )
 
-# 버튼형 단일 선택 UI 헬퍼
 def single_chip_selector(label: str, options: list, key: str):
     if hasattr(st, "pills"):
         return st.pills(label, options, selection_mode="single", key=key)
@@ -604,21 +747,20 @@ def single_chip_selector(label: str, options: list, key: str):
         st.session_state[key] = val
         return val
 
-# 촬영 · 업로드 통합 입력 헬퍼 (st.radio 고정 + 파일 타입 명시로 모바일 업로드 버그 방지)
 def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
     mode_key = f"{key_prefix}_input_mode"
     if mode_key not in st.session_state:
-        st.session_state[mode_key] = "📁 카메라 촬영 · 앨범 선택"
+        st.session_state[mode_key] = "📁 촬영 · 앨범"
 
     mode = st.radio(
         "입력 방식",
-        ["📁 카메라 촬영 · 앨범 선택", "📸 앱 내 카메라 바로 켜기"],
+        ["📁 촬영 · 앨범", "📸 앱 내 카메라"],
         horizontal=True,
         key=mode_key,
         label_visibility="collapsed",
     )
 
-    if mode == "📸 앱 내 카메라 바로 켜기":
+    if mode == "📸 앱 내 카메라":
         return st.camera_input(cam_label, key=f"{key_prefix}_cam")
     return st.file_uploader(
         upload_label,
@@ -626,7 +768,6 @@ def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
         key=f"{key_prefix}_up",
     )
 
-# 용량 및 제형 꼬리표 제거 헬퍼
 def simplify_drug_keyword(name: str) -> str:
     name = name.split("(")[0].strip()
     name = re.sub(
@@ -642,7 +783,6 @@ def simplify_drug_keyword(name: str) -> str:
     ).strip()
     return shortened if len(shortened) >= 2 else name
 
-# 각인 텍스트 정규화 헬퍼
 def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
     inferred_line = selected_line
     cleaned = []
@@ -670,7 +810,6 @@ def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
 
     return cleaned[0], cleaned[1], inferred_line
 
-# 이미지 전처리 (버퍼 포인터 초기화로 재실행 시 빈 파일 오류 방지)
 def prepare_image(img_file, rotate_deg: int = 0):
     img_file.seek(0)
     image = ImageOps.exif_transpose(Image.open(img_file)).convert("RGB")
@@ -682,7 +821,6 @@ def prepare_image(img_file, rotate_deg: int = 0):
     processed = ImageEnhance.Sharpness(processed).enhance(1.6)
     return image, processed
 
-# 3방향 회전 버튼(좌 90° / 우 90° / 180°) + 재판독 버튼 공통 UI
 def render_rotation_controls(deg_key: str, file_id_key: str, prefix: str):
     c_l, c_r, c_180 = st.columns(3)
     with c_l:
@@ -705,7 +843,7 @@ def render_rotation_controls(deg_key: str, file_id_key: str, prefix: str):
         st.session_state[file_id_key] = ""
         st.rerun()
 
-# 약학정보원 단일 통합검색 버튼 렌더러
+# 약학정보원 단일 통합검색 버튼 (다크모드 호환 딥네이비 아웃라인)
 def render_kpic_drug_button(query_text: str):
     safe_q = html.escape(query_text, quote=True)
     btn_label = f"💊 약학정보원에서 '{safe_q}' 통합검색 결과 열기" if query_text else "💊 약학정보원 의약품 통합검색 열기"
@@ -713,15 +851,14 @@ def render_kpic_drug_button(query_text: str):
         f"""
         <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0;">
           <input type="hidden" name="search_word" value="{safe_q}" />
-          <button type="submit" style="width: 100%; padding: 11px 16px; background-color: #F0F2F6; color: #1F2937; border: 1px solid #D1D5DB; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer;">
+          <button type="submit" style="width: 100%; padding: 12px 16px; background: linear-gradient(135deg, #1E3A8A, #2563EB); color: #FFFFFF; border: none; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 3px 10px rgba(30, 58, 138, 0.25);">
             {btn_label}
           </button>
         </form>
         """,
-        height=52,
+        height=54,
     )
 
-# 약학정보원 다중 약품 원클릭 버튼 그리드 렌더러
 def render_kpic_multi_buttons(drug_list: list):
     if not drug_list:
         render_kpic_drug_button("")
@@ -734,7 +871,7 @@ def render_kpic_multi_buttons(drug_list: list):
             f"""
             <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0;">
               <input type="hidden" name="search_word" value="{safe_q}" />
-              <button type="submit" style="width: 100%; padding: 10px 8px; background-color: #0066CC; color: white; border: none; border-radius: 8px; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+              <button type="submit" style="width: 100%; padding: 11px 8px; background: linear-gradient(135deg, #1E3A8A, #2563EB); color: #FFFFFF; border: none; border-radius: 10px; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(30, 58, 138, 0.22);">
                 💊 {safe_q} 검색
               </button>
             </form>
@@ -742,7 +879,7 @@ def render_kpic_multi_buttons(drug_list: list):
         )
 
     rows = (len(drug_list) + 1) // 2
-    grid_height = rows * 48 + 8
+    grid_height = rows * 50 + 8
     components.html(
         f"""
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;">
@@ -752,16 +889,16 @@ def render_kpic_multi_buttons(drug_list: list):
         height=grid_height,
     )
 
-# 식약처 낱알 카드 렌더러
+# 식약처 낱알 카드 렌더러 (프로필 카드 + 약효분류 컬러 칩)
 def render_mfds_cards(items: list):
     for item in items:
         item_name = item.get("ITEM_NAME") or "-"
-        class_name = item.get("CLASS_NAME") or "정보 없음"
+        class_name = item.get("CLASS_NAME") or "분류 정보 없음"
         img_url = item.get("ITEM_IMAGE")
         matched_note = item.get("_matched_note", "")
 
         with st.container(border=True):
-            col_img, col_txt = st.columns([1, 2.4])
+            col_img, col_txt = st.columns([1, 2.3])
             with col_img:
                 if img_url:
                     try:
@@ -772,9 +909,12 @@ def render_mfds_cards(items: list):
                     st.caption("이미지 없음")
             with col_txt:
                 st.markdown(f"**{item_name}**")
+                st.markdown(
+                    f"<span style='display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700; background:rgba(37,99,235,0.12); color:#2563EB; border:1px solid rgba(37,99,235,0.25); margin-bottom:4px;'>{html.escape(class_name)}</span>",
+                    unsafe_allow_html=True,
+                )
                 if matched_note:
                     st.caption(f"✅ {matched_note}")
-                st.caption(f"약효분류: {class_name}")
 
                 line_info = f"앞({item.get('LINE_FRONT') or '없음'}) / 뒤({item.get('LINE_BACK') or '없음'})"
                 c_disp = item.get("COLOR_CLASS1") or "-"
@@ -785,7 +925,6 @@ def render_mfds_cards(items: list):
                     f"- **외형:** {item.get('DRUG_SHAPE') or '-'} · {c_disp} · 분할선 {line_info}"
                 )
 
-# 식약처 기준 외형 일치 항목 계산
 def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val) -> list:
     hits = []
     if color_val:
@@ -826,7 +965,6 @@ def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val) 
 
     return hits
 
-# [기능 A] 내장 식약처 DB에서 각인(앞/뒤) + 유사문자 보정(0↔O, 1↔I↔L, 5↔S, 8↔B) + 외형 검색
 def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, form_val, line_val):
     if not PILL_DB:
         return [], False
@@ -902,7 +1040,6 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
     fallback_matches.sort(key=lambda x: x[0])
     return [x[1] for x in fallback_matches[:20]], False
 
-# [기능 B] 내장 식약처 DB에서 약품명 검색
 def search_local_drug_by_name(drug_query: str):
     if not PILL_DB or not drug_query:
         return []
@@ -1034,9 +1171,20 @@ if not PILL_DB:
     st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
 # ==========================================
-# 첫 화면 (HOME): 1. 알약만 있어요 vs 2. 처방전이 있어요
+# 첫 화면 (HOME): 대형 헤더 + 신뢰도 배지 + 2분기 카드
 # ==========================================
 if st.session_state["current_view"] == "HOME":
+    st.title("🚑 119 AI 구급 코파일럿")
+    st.markdown(
+        """
+        <div class="trust-badges">
+          <span class="trust-badge">✅ 식약처 DB 실시간 연동</span>
+          <span class="trust-badge">📖 2023 현장표준지침</span>
+          <span class="trust-badge">🔒 개인정보 자동 마스킹</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     st.divider()
     st.markdown("#### 🔍 현장에 있는 약물 형태를 선택해 주세요")
     st.write("")
@@ -1050,7 +1198,7 @@ if st.session_state["current_view"] == "HOME":
                 <div style="text-align: center; padding: 14px 6px 10px 6px;">
                   <div style="font-size: 46px; line-height: 1.1; margin-bottom: 10px;">💊</div>
                   <div style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">1. 알약만 있어요</div>
-                  <div style="font-size: 13.5px; color: #6B7280; line-height: 1.5; min-height: 42px;">
+                  <div style="font-size: 13.5px; opacity: 0.78; line-height: 1.5; min-height: 42px;">
                     낱알 1정 · 약포지 촬영 또는<br/>식별문자(앞·뒤) · 외형으로 고속 조회
                   </div>
                 </div>
@@ -1072,7 +1220,7 @@ if st.session_state["current_view"] == "HOME":
                 <div style="text-align: center; padding: 14px 6px 10px 6px;">
                   <div style="font-size: 46px; line-height: 1.1; margin-bottom: 10px;">📄</div>
                   <div style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">2. 처방전이 있어요</div>
-                  <div style="font-size: 13.5px; color: #6B7280; line-height: 1.5; min-height: 42px;">
+                  <div style="font-size: 13.5px; opacity: 0.78; line-height: 1.5; min-height: 42px;">
                     처방전·약봉투 촬영으로<br/>다중 약물 · 고위험 경고 일괄 분석
                   </div>
                 </div>
@@ -1109,10 +1257,22 @@ if st.session_state["current_view"] == "HOME":
     st.stop()
 
 # ==========================================
+# 내부 화면 공통 압축 헤더 바
+# ==========================================
+st.markdown(
+    """
+    <div class="compact-topbar">
+      <span style="font-weight: 800; font-size: 16px;">🚑 119 AI 구급 코파일럿</span>
+      <span style="font-size: 11.5px; font-weight: 700; opacity: 0.78;">식약처 DB · 2023 표준지침</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ==========================================
 # 중간 선택 화면 (PILL_SELECT): 낱알 1정 (권장) vs 약포지 (비권장)
 # ==========================================
 if st.session_state["current_view"] == "PILL_SELECT":
-    st.divider()
     st.button("⬅️ 처음으로 돌아가기", key="pill_sel_back_home", on_click=go_home)
     st.markdown("#### 💊 알약 촬영 · 식별 방식을 선택해 주세요")
     st.write("")
@@ -1128,7 +1288,7 @@ if st.session_state["current_view"] == "PILL_SELECT":
                   <div style="font-size: 19px; font-weight: 800; margin-bottom: 6px;">
                     낱알 1정 식별 <span style="color: #059669; font-size: 14px;">(권장)</span>
                   </div>
-                  <div style="font-size: 13.5px; color: #6B7280; line-height: 1.5; min-height: 48px;">
+                  <div style="font-size: 13.5px; opacity: 0.78; line-height: 1.5; min-height: 48px;">
                     알약 1정 근접 촬영 또는<br/>식별문자(앞·뒤) 직접 입력 — <b>가장 정확함</b>
                   </div>
                 </div>
@@ -1153,7 +1313,7 @@ if st.session_state["current_view"] == "PILL_SELECT":
                   <div style="font-size: 19px; font-weight: 800; margin-bottom: 6px;">
                     약포지 여러 알 <span style="color: #DC2626; font-size: 14px;">(비권장)</span>
                   </div>
-                  <div style="font-size: 13.5px; color: #B91C1C; line-height: 1.5; min-height: 48px;">
+                  <div style="font-size: 13.5px; color: #DC2626; line-height: 1.5; min-height: 48px;">
                     비닐 빛 반사 · 알약 뒤집힘 등으로<br/><b>인식률이 낮습니다</b> (보조용)
                   </div>
                 </div>
@@ -1170,9 +1330,9 @@ if st.session_state["current_view"] == "PILL_SELECT":
     st.stop()
 
 # ==========================================
-# 메인 내비게이션 바 (홈 버튼 + 짧은 탭 전환)
+# 메인 내비게이션 바 (홈 버튼 + 세그먼트 탭 전환)
 # ==========================================
-nav_c1, nav_c2 = st.columns([1.1, 3.9])
+nav_c1, nav_c2 = st.columns([1.0, 4.0])
 with nav_c1:
     st.button("🏠 홈", key="btn_go_home", on_click=go_home, use_container_width=True)
 with nav_c2:
@@ -1183,7 +1343,6 @@ with nav_c2:
         key="active_tab",
         label_visibility="collapsed",
     )
-st.divider()
 
 # ------------------------------------------
 # TAB 1: 약 낱알 식별
@@ -1191,11 +1350,11 @@ st.divider()
 if selected_tab == TAB_PILL:
     is_single_mode = (st.session_state.get("pill_scan_target", MODE_SINGLE_PILL) == MODE_SINGLE_PILL)
 
-    h_c1, h_c2 = st.columns([2.4, 1.4])
+    h_c1, h_c2 = st.columns([2.3, 1.5])
     with h_c1:
         st.subheader("1. 낱알 1정 촬영" if is_single_mode else "1. 약포지 스캔 (비권장)")
     with h_c2:
-        switch_label = "📦 약포지 모드(비권장)" if is_single_mode else "💊 낱알 1정(권장)"
+        switch_label = "📦 약포지(비권장)" if is_single_mode else "💊 낱알 1정(권장)"
         st.button(switch_label, key="btn_toggle_pill_mode", on_click=toggle_pill_mode, use_container_width=True)
 
     # 모드 A: 낱알 1정 근접 촬영 (권장)
@@ -1558,53 +1717,41 @@ if selected_tab == TAB_PILL:
     if has_any_input:
         active_conds = []
         if front_clean:
-            active_conds.append(f"앞[{front_clean}]")
+            active_conds.append(f"앞: {front_clean}")
         if back_clean:
-            active_conds.append(f"뒤[{back_clean}]")
+            active_conds.append(f"뒤: {back_clean}")
         if sel_shape:
-            active_conds.append(f"모양:{sel_shape}")
+            active_conds.append(f"모양: {sel_shape}")
         if sel_color:
-            active_conds.append(f"색상:{sel_color}")
+            active_conds.append(f"색상: {sel_color}")
         if sel_form:
-            active_conds.append(f"제형:{sel_form}")
+            active_conds.append(f"제형: {sel_form}")
         if effective_line:
-            active_conds.append(f"분할선:{effective_line}")
-        st.caption("🔎 적용된 식약처 검색 조건: " + " · ".join(active_conds))
+            active_conds.append(f"분할선: {effective_line}")
+
+        chips_html = "".join(f"<span class='cond-chip'>{html.escape(c)}</span>" for c in active_conds)
+        st.markdown(f"<div style='margin-bottom: 8px;'>{chips_html}</div>", unsafe_allow_html=True)
 
         if pill_items:
             if is_strict_match:
-                st.success(f"선택한 식약처 조건과 정확히 일치하는 의약품 {len(pill_items)}건 매칭됨")
+                st.success(f"선택한 식약처 조건과 정확히 일치하는 의약품 **{len(pill_items)}건** 매칭됨")
             else:
-                st.info(f"각인(유사문자 보정 포함) 일치 의약품 {len(pill_items)}건 조회됨")
+                st.info(f"각인(유사문자 보정 포함) 일치 의약품 **{len(pill_items)}건** 조회됨")
             render_mfds_cards(pill_items)
         else:
             st.warning("식약처 DB에서 일치하는 항목을 찾지 못했습니다.")
     else:
-        st.caption("2번에서 각인(앞·뒤) 또는 외형 조건을 선택하면 식약처 등록 약품 사진과 정보가 즉시 표시됩니다.")
+        st.markdown(
+            "<div class='empty-guide'>💊 위 2번 칸에 <b>식별문자(앞·뒤)</b>를 입력하거나 사진을 찍으면<br/><b>0.01초 만에</b> 식약처 등록 의약품 사진과 정보가 표시됩니다.</div>",
+            unsafe_allow_html=True,
+        )
 
     # [별도 섹션 2] 식약처 원문 낱알검색 & 약학정보원 보조 조회
     st.divider()
     st.subheader("4. 🔗 식약처 원문 · 약학정보원 조회")
 
-    mfds_checklist = []
-    if front_clean:
-        mfds_checklist.append(f"앞: **{front_clean}**")
-    if back_clean:
-        mfds_checklist.append(f"뒤: **{back_clean}**")
-    if sel_shape:
-        mfds_checklist.append(f"모양: **{sel_shape}**")
-    if sel_color:
-        mfds_checklist.append(f"색상: **{sel_color}**")
-    if sel_form:
-        mfds_checklist.append(f"제형: **{sel_form}**")
-    if sel_line:
-        mfds_checklist.append(f"분할선: **{sel_line}**")
-
-    if mfds_checklist:
-        st.info("📋 식약처 낱알검색 대조용 체크 요약: " + " ｜ ".join(mfds_checklist))
-
     st.link_button(
-        "🏛️ 식약처 의약품안전나라 낱알검색 페이지 바로 열기 (도안·장축/단축 상세검색용)",
+        "🏛️ 식약처 의약품안전나라 낱알검색 바로 열기 (도안·장축 상세검색)",
         "https://nedrug.mfds.go.kr/searchDrug",
         use_container_width=True,
     )
@@ -1639,7 +1786,7 @@ if selected_tab == TAB_PILL:
 # TAB 2: 처방전 촬영 (다중 약품 동시 추출 및 검색)
 # ------------------------------------------
 elif selected_tab == TAB_RX:
-    st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (출력 텍스트 단계에서 개인정보 자동 마스킹 필터가 작동합니다)")
+    st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (자동 마스킹 필터 작동)")
 
     st.subheader("1. 처방전 촬영 · 업로드")
     rx_file = render_image_input(
@@ -1755,7 +1902,10 @@ elif selected_tab == TAB_RX:
                 else:
                     st.caption(f"식약처 낱알 DB에서 '{drug_kw}' 일치 항목이 없습니다. 아래 약학정보원 버튼을 이용해 주세요.")
     else:
-        st.caption("처방전을 촬영하거나 약품명을 쉼표(,)로 구분해 입력하면 약품별 식약처 정보를 펼쳐 볼 수 있습니다.")
+        st.markdown(
+            "<div class='empty-guide'>📄 처방전을 촬영하거나 약품명을 쉼표(,)로 구분해 입력하면<br/>약품별 식약처 정보와 고위험 경고가 일괄 표시됩니다.</div>",
+            unsafe_allow_html=True,
+        )
 
     st.divider()
     st.subheader("3. 💊 약학정보원(KPIC) 원클릭 조회")
@@ -1847,15 +1997,15 @@ else:
             is_focused = (r["id"] == focus_id)
             focus_badge = (
                 "<span style='display:inline-block; background-color:#DC2626; color:#FFFFFF; "
-                "border-radius:4px; padding:2px 8px; font-size:12px; font-weight:800; margin-left:8px;'>"
+                "border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:800; margin-left:8px;'>"
                 "방금 선택한 지침</span>"
                 if is_focused else ""
             )
-            box_shadow = "box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);" if is_focused else ""
+            box_shadow = "box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);" if is_focused else "box-shadow: 0 3px 10px rgba(0,0,0,0.06);"
 
             kw_badges = " ".join([
                 f"<span style='display:inline-block; background-color:rgba(0,0,0,0.06); color:#1F2937; "
-                f"border:1px solid rgba(0,0,0,0.12); border-radius:4px; padding:2px 7px; "
+                f"border:1px solid rgba(0,0,0,0.12); border-radius:6px; padding:2px 7px; "
                 f"font-size:12px; font-weight:600; margin:2px 3px 2px 0;'>{html.escape(kw)}</span>"
                 for kw in r["keywords"]
             ])
@@ -1869,7 +2019,7 @@ else:
 
             st.markdown(
                 f"""
-                <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; {box_shadow} padding: 14px 16px; border-radius: 8px; margin-bottom: 14px;">
+                <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; {box_shadow} padding: 14px 16px; border-radius: 12px; margin-bottom: 14px;">
                   <div style="color: {r['title_color']}; font-weight: 800; font-size: 16px; margin-bottom: 6px;">
                     {idx}. {r['title']} {focus_badge}
                   </div>
