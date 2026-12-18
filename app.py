@@ -33,7 +33,7 @@ def get_asset_path(filename: str) -> str:
     return os.path.join(BASE_DIR, "assets", filename)
 
 # ==========================================
-# 글로벌 UI / 디자인 커스텀 CSS (시스템 테마 자동 추종)
+# 글로벌 UI / 디자인 커스텀 CSS (시스템 테마 자동 추종 + 야간 눈부심 방지)
 # ==========================================
 st.markdown(
     """
@@ -44,9 +44,9 @@ st.markdown(
         display: none !important;
       }
 
-      /* 2. 하단 안전 여백(Safe Area) + 어절 줄바꿈 최적화 */
+      /* 2. 상·하단 여백 최적화 + 어절 줄바꿈 */
       .block-container {
-        padding-top: 1.4rem !important;
+        padding-top: 1.0rem !important;
         padding-bottom: 96px !important;
       }
       p, div, span, label, button, li {
@@ -57,20 +57,20 @@ st.markdown(
       /* 3. 대제목 반응형 크기 */
       @media (min-width: 641px) {
         h1, h1 *, [data-testid="stHeading"] h1 {
-          font-size: 2.9rem !important;
+          font-size: 2.8rem !important;
           letter-spacing: -0.025em !important;
           line-height: 1.25 !important;
         }
       }
       @media (max-width: 640px) {
         h1, h1 *, [data-testid="stHeading"] h1 {
-          font-size: 2.35rem !important;
+          font-size: 2.25rem !important;
           letter-spacing: -0.025em !important;
           line-height: 1.22 !important;
         }
       }
 
-      /* 4. 119/의료 전용 메인 버튼 (딥네이비 톤 + 한손·장갑 터치 대응 높이) */
+      /* 4. 119/의료 전용 메인 버튼 */
       div.stButton > button[kind="primary"] {
         background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
         color: #FFFFFF !important;
@@ -96,15 +96,15 @@ st.markdown(
         border: 1px solid rgba(128, 128, 128, 0.32) !important;
       }
 
-      /* 5. 카드 컨테이너 둥근 모서리 + 은은한 그림자 */
+      /* 5. 카드 컨테이너 */
       [data-testid="stVerticalBlockBorderWrapper"] {
         border-radius: 14px !important;
         box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05) !important;
       }
 
-      /* 6. 가로 라디오 버튼 -> 세그먼트 컨트롤 스타일 */
+      /* 6. 가로 라디오 버튼 -> 세그먼트 컨트롤 */
       div[role="radiogroup"][aria-orientation="horizontal"] {
-        gap: 6px !important;
+        gap: 5px !important;
         background: rgba(128, 128, 128, 0.10) !important;
         padding: 4px !important;
         border-radius: 12px !important;
@@ -112,7 +112,7 @@ st.markdown(
       div[role="radiogroup"][aria-orientation="horizontal"] > label {
         flex: 1 1 auto !important;
         justify-content: center !important;
-        padding: 7px 10px !important;
+        padding: 7px 6px !important;
         border-radius: 9px !important;
         margin: 0 !important;
         font-weight: 700 !important;
@@ -132,7 +132,35 @@ st.markdown(
         font-weight: 800 !important;
       }
 
-      /* 7. 파일 업로더 성형 */
+      /* 7. 상단 슬림 내비게이션 바 (모바일에서도 홈 + 3탭 한 줄 고정) */
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) {
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 6px !important;
+        margin-bottom: 8px !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child {
+        flex: 0 0 46px !important;
+        width: 46px !important;
+        min-width: 46px !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton > button {
+        min-height: 42px !important;
+        height: 42px !important;
+        padding: 0 !important;
+        font-size: 18px !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child {
+        flex: 1 1 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+      }
+      .slim-nav-anchor {
+        display: none !important;
+      }
+
+      /* 8. 파일 업로더 성형 */
       [data-testid="stFileUploaderDropzone"] {
         border: 2px dashed rgba(37, 99, 235, 0.45) !important;
         border-radius: 14px !important;
@@ -145,7 +173,7 @@ st.markdown(
         padding: 6px 14px !important;
       }
 
-      /* 8. 입력칸 둥근 모서리 + 포커스 하이라이트 */
+      /* 9. 입력칸 · 이미지 */
       div[data-baseweb="input"] {
         border-radius: 10px !important;
       }
@@ -153,14 +181,12 @@ st.markdown(
         border-color: #2563EB !important;
         box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22) !important;
       }
-
-      /* 9. 알약 이미지 둥근 모서리 + 테두리 */
       [data-testid="stImage"] img {
         border-radius: 10px !important;
         border: 1px solid rgba(128, 128, 128, 0.18) !important;
       }
 
-      /* 10. 홈 삼색 신뢰도 배지 (초록 · 파랑 · 노랑) */
+      /* 10. 홈 신뢰도 배지 */
       .trust-badges {
         display: flex;
         flex-wrap: wrap;
@@ -195,17 +221,7 @@ st.markdown(
         .trust-badge-yellow { color: #FBBF24; }
       }
 
-      /* 11. 내부 화면 압축 헤더 + 조건 칩 + 대기 안내 */
-      .compact-topbar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 8px 12px;
-        border-radius: 12px;
-        background: linear-gradient(135deg, rgba(30, 58, 138, 0.12), rgba(37, 99, 235, 0.06));
-        border: 1px solid rgba(37, 99, 235, 0.22);
-        margin-bottom: 10px;
-      }
+      /* 11. 조건 칩 + 대기 안내 */
       .cond-chip {
         display: inline-block;
         padding: 3px 9px;
@@ -216,6 +232,9 @@ st.markdown(
         background: rgba(37, 99, 235, 0.12);
         color: #2563EB;
         border: 1px solid rgba(37, 99, 235, 0.24);
+      }
+      @media (prefers-color-scheme: dark) {
+        .cond-chip { color: #93C5FD; }
       }
       .empty-guide {
         padding: 18px 14px;
@@ -267,7 +286,7 @@ st.markdown(
         .imprint-code { color: #93C5FD; }
       }
 
-      /* 13. 섹션 제목 우측 원형 ? / ✕ 가이드 버튼 (모바일 한 줄 고정) */
+      /* 13. 섹션 제목 우측 원형 ? / ✕ 가이드 버튼 */
       div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) {
         flex-direction: row !important;
         flex-wrap: nowrap !important;
@@ -313,6 +332,108 @@ st.markdown(
       }
       .q-btn-anchor {
         display: none !important;
+      }
+
+      /* 14. 통일된 3단계 경고 · 부록 카드 (라이트: 파스텔 / 다크: 눈부심 없는 딥 틴트) */
+      .med-card {
+        padding: 13px 15px;
+        border-radius: 12px;
+        margin-bottom: 8px;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
+      }
+      .med-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 5px;
+      }
+      .med-card-title {
+        font-weight: 800;
+        font-size: 15.5px;
+        line-height: 1.35;
+      }
+      .med-card-badge {
+        flex-shrink: 0;
+        color: #FFFFFF;
+        font-size: 11px;
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+      .med-card-body {
+        font-weight: 700;
+        font-size: 13.8px;
+        line-height: 1.52;
+      }
+      .med-card-guide {
+        font-size: 12.5px;
+        margin-top: 6px;
+        font-weight: 600;
+        opacity: 0.82;
+      }
+
+      /* 위험 (빨강) */
+      .sev-danger {
+        background-color: #FEF2F2;
+        border: 1px solid rgba(220, 38, 38, 0.24);
+        border-left: 6px solid #DC2626;
+      }
+      .sev-danger .med-card-title { color: #B91C1C; }
+      .sev-danger .med-card-body { color: #7F1D1D; }
+      .sev-danger .med-card-guide { color: #7F1D1D; }
+      .sev-danger .med-card-badge { background-color: #DC2626; }
+
+      /* 주의 (주황) */
+      .sev-warning {
+        background-color: #FFFBEB;
+        border: 1px solid rgba(217, 119, 6, 0.28);
+        border-left: 6px solid #D97706;
+      }
+      .sev-warning .med-card-title { color: #B45309; }
+      .sev-warning .med-card-body { color: #78350F; }
+      .sev-warning .med-card-guide { color: #78350F; }
+      .sev-warning .med-card-badge { background-color: #D97706; }
+
+      /* 기본 처치 · 감별 (네이비/블루) */
+      .sev-info {
+        background-color: #EFF6FF;
+        border: 1px solid rgba(37, 99, 235, 0.24);
+        border-left: 6px solid #2563EB;
+      }
+      .sev-info .med-card-title { color: #1D4ED8; }
+      .sev-info .med-card-body { color: #1E3A8A; }
+      .sev-info .med-card-guide { color: #1E3A8A; }
+      .sev-info .med-card-badge { background-color: #2563EB; }
+
+      /* 다크모드 자동 눈부심 완화 */
+      @media (prefers-color-scheme: dark) {
+        .sev-danger {
+          background-color: rgba(220, 38, 38, 0.14);
+          border-color: rgba(248, 113, 113, 0.28);
+          border-left-color: #EF4444;
+        }
+        .sev-danger .med-card-title { color: #FCA5A5; }
+        .sev-danger .med-card-body { color: #FEE2E2; }
+        .sev-danger .med-card-guide { color: #FECACA; }
+
+        .sev-warning {
+          background-color: rgba(217, 119, 6, 0.15);
+          border-color: rgba(251, 191, 36, 0.28);
+          border-left-color: #F59E0B;
+        }
+        .sev-warning .med-card-title { color: #FCD34D; }
+        .sev-warning .med-card-body { color: #FEF3C7; }
+        .sev-warning .med-card-guide { color: #FDE68A; }
+
+        .sev-info {
+          background-color: rgba(37, 99, 235, 0.15);
+          border-color: rgba(96, 165, 250, 0.28);
+          border-left-color: #3B82F6;
+        }
+        .sev-info .med-card-title { color: #93C5FD; }
+        .sev-info .med-card-body { color: #DBEAFE; }
+        .sev-info .med-card-guide { color: #BFDBFE; }
       }
     </style>
     """,
@@ -504,18 +625,15 @@ COLOR_SYNONYM_MAP = {
     "투명": ["투명"],
 }
 
-# 2023년 개정 119구급대원 현장응급처치 표준지침 기반 고위험 약물군 룰셋
+# 2023년 개정 119구급대원 현장응급처치 표준지침 기반 고위험 약물군 (3단계 색상 통일)
 REDFLAG_RULES = [
     {
         "id": "ntg_contra",
+        "severity": "danger",
         "title": "🚨 NTG(니트로글리세린) 투여 절대 금기 약물",
         "warning": "발기부전치료제(PDE5 억제제) · 폐동맥고혈압약 복용 — 흉통 시에도 NTG 설하투여 절대 금기 (치명적 저혈압 유발)",
         "guideline": "2023년 개정 현장표준지침 225p(흉통) · 531p(Nitroglycerin) · 21p(체크리스트)",
         "sample_imprint": "비아그라정 50mg → 앞 [VGR 50] / 뒤 [PFIZER] · 마름모 · 파랑",
-        "bg": "#FEF2F2",
-        "border": "#DC2626",
-        "title_color": "#B91C1C",
-        "text_color": "#7F1D1D",
         "keywords": [
             "실데나필", "타다라필", "바데나필", "유데나필", "아바나필", "미로데나필",
             "비아그라", "시알리스", "팔팔", "구구", "자이데나", "엠빅스", "레바티오", "애드서카",
@@ -525,14 +643,11 @@ REDFLAG_RULES = [
     },
     {
         "id": "bleeding_risk",
+        "severity": "danger",
         "title": "🩸 출혈 · 지연성 뇌출혈 고위험 (항응고 · 항혈소판제)",
         "warning": "항응고 · 항혈소판제 복용 — 경미한 두부외상 · 낙상에도 두개내 출혈 위험 높음 (중증외상 평가기준 해당, 상급병원 이송 고려)",
         "guideline": "2023년 개정 현장표준지침 14p · 107p(중증외상 항응고 기준) · 249p(급성 뇌졸중의증)",
         "sample_imprint": "플라빅스정 75mg → 앞 [75] / 뒤 [1171] · 원형 · 분홍",
-        "bg": "#FFF7ED",
-        "border": "#EA580C",
-        "title_color": "#C2410C",
-        "text_color": "#7C2D12",
         "keywords": [
             "와파린", "쿠마딘", "리바록사반", "자렐토", "아픽사반", "엘리퀴스",
             "에독사반", "릭시아나", "다비가트란", "프라닥사", "클로피도그렐", "플라빅스",
@@ -543,14 +658,11 @@ REDFLAG_RULES = [
     },
     {
         "id": "hypoglycemia",
+        "severity": "warning",
         "title": "🍬 급성 저혈당 쇼크 주의 (인슐린 · 혈당강하제)",
         "warning": "혈당강하제 복용 — 의식저하 · 식은땀 · 경련 시 즉시 혈당 측정 (성인 70mg/dL, 소아 60mg/dL 미만 시 의료지도 하 포도당 투여)",
         "guideline": "2023년 개정 현장표준지침 259p(급성 저혈당 의증) · 529p(Dextrose) · 17p(체크리스트)",
         "sample_imprint": "포시가정 10mg → 앞 [10] / 뒤 [1428] · 마름모 · 노랑",
-        "bg": "#FFFBEB",
-        "border": "#D97706",
-        "title_color": "#B45309",
-        "text_color": "#78350F",
         "keywords": [
             "인슐린", "글리메피리드", "아마릴", "글리클라지드", "디아미크롱",
             "메트포르민", "글루코파지", "시타글립틴", "자누비아", "리나글립틴", "트라젠타",
@@ -559,33 +671,12 @@ REDFLAG_RULES = [
         "exclude": [],
     },
     {
-        "id": "cardio_hypotension",
-        "title": "💓 저혈압 · 서맥 · 실신 감별 주의 (혈압약 · 심혈관약)",
-        "warning": "강압제 · 베타차단제 · 항부정맥제 복용 — 실신 시 약물 유발 서맥 · 저혈압 확인, NTG 투여 전 수축기혈압(90mmHg 이하) · 맥박(50회 미만) 확인 필수",
-        "guideline": "2023년 개정 현장표준지침 230p(서맥) · 236p(실신) · 225p · 531p(NTG 활력징후 기준)",
-        "sample_imprint": "노바스크정 5mg → 앞 [AML 5] / 뒤 없음 · 팔각형 · 하양",
-        "bg": "#EFF6FF",
-        "border": "#2563EB",
-        "title_color": "#1D4ED8",
-        "text_color": "#1E3A8A",
-        "keywords": [
-            "암로디핀", "노바스크", "니페디핀", "아달라트", "딜티아젬", "헤르벤", "베라파밀",
-            "비소프롤롤", "콩코르", "카르베딜롤", "딜라트렌", "프로프라놀롤", "인데놀",
-            "메토프롤롤", "아테놀롤", "테놀민", "로사르탄", "코자", "발사르탄", "디오반",
-            "텔미사르탄", "미카르디스", "아미오다론", "코다론", "디곡신", "혈압강하제", "부정맥용제",
-        ],
-        "exclude": [],
-    },
-    {
         "id": "intoxication_sedation",
+        "severity": "warning",
         "title": "⚠️ 중독 · 의식저하 · 호흡억제 주의 (수면진정 · 진통약물)",
         "warning": "수면제 · 항정신병약 · 진통제 계열 — 과다복용(음독) 의심 시 기도개방 · 산소투여, 복용 시각 · 잔여 알약 수 파악 및 약봉투 지참 이송",
         "guideline": "2023년 개정 현장표준지침 387p(중독 표준지침) · 269p(행동 이상 및 자살)",
         "sample_imprint": "스틸녹스정 10mg → 앞 [SN 10] / 뒤 없음 · 장방형 · 하양 · -형",
-        "bg": "#F5F3FF",
-        "border": "#7C3AED",
-        "title_color": "#6D28D9",
-        "text_color": "#4C1D95",
         "keywords": [
             "졸피뎀", "스틸녹스", "로라제팜", "아티반", "디아제팜", "바리움",
             "알프라졸람", "자낙스", "클로나제팜", "리보트릴", "쿠에티아핀", "쎄로켈",
@@ -594,11 +685,27 @@ REDFLAG_RULES = [
         ],
         "exclude": [],
     },
+    {
+        "id": "cardio_hypotension",
+        "severity": "info",
+        "title": "💓 저혈압 · 서맥 · 실신 감별 주의 (혈압약 · 심혈관약)",
+        "warning": "강압제 · 베타차단제 · 항부정맥제 복용 — 실신 시 약물 유발 서맥 · 저혈압 확인, NTG 투여 전 수축기혈압(90mmHg 이하) · 맥박(50회 미만) 확인 필수",
+        "guideline": "2023년 개정 현장표준지침 230p(서맥) · 236p(실신) · 225p · 531p(NTG 활력징후 기준)",
+        "sample_imprint": "노바스크정 5mg → 앞 [AML 5] / 뒤 없음 · 팔각형 · 하양",
+        "keywords": [
+            "암로디핀", "노바스크", "니페디핀", "아달라트", "딜티아젬", "헤르벤", "베라파밀",
+            "비소프롤롤", "콩코르", "카르베딜롤", "딜라트렌", "프로프라놀롤", "인데놀",
+            "메토프롤롤", "아테놀롤", "테놀민", "로사르탄", "코자", "발사르탄", "디오반",
+            "텔미사르탄", "미카르디스", "아미오다론", "코다론", "디곡신", "혈압강하제", "부정맥용제",
+        ],
+        "exclude": [],
+    },
 ]
 
-# 부록 ②: 증상별 현장 기본 처치 가이드 (2023 표준지침 기반)
+# 부록 ②: 증상별 현장 기본 처치 가이드 (3단계 색상 통일)
 SYMPTOM_TREATMENTS = [
     {
+        "severity": "info",
         "title": "💧 저혈압 · 쇼크 ➔ 정맥로 확보 및 수액 처치",
         "criteria": "수축기혈압 90mmHg 미만 또는 빈맥 · 창백 · 식은땀 등 관류저하 징후",
         "actions": [
@@ -607,13 +714,10 @@ SYMPTOM_TREATMENTS = [
             "폐부종 · 심인성 쇼크 의심 시 폐음 청진 후 과다 수액 투여 주의",
         ],
         "guideline": "2023년 개정 현장표준지침 쇼크 · 수액요법 기준",
-        "bg": "#EFF6FF",
-        "border": "#2563EB",
-        "title_color": "#1D4ED8",
-        "text_color": "#1E3A8A",
         "tags": ["저혈압", "쇼크", "수액", "생리식염수", "정맥로", "NS"],
     },
     {
+        "severity": "info",
         "title": "🫁 저산소증 · 호흡곤란 ➔ 단계별 산소 투여",
         "criteria": "SpO2 94% 미만, 호흡수 이상, 청색증 또는 호흡곤란 호소",
         "actions": [
@@ -622,13 +726,10 @@ SYMPTOM_TREATMENTS = [
             "호흡부전 · 저환기 진행 시 BVM(백밸브마스크) 보조환기 및 기도유지기 적용",
         ],
         "guideline": "2023년 개정 현장표준지침 호흡곤란 · 산소투여 기준",
-        "bg": "#ECFDF5",
-        "border": "#059669",
-        "title_color": "#047857",
-        "text_color": "#064E3B",
         "tags": ["산소", "호흡곤란", "저산소증", "SpO2", "COPD", "BVM"],
     },
     {
+        "severity": "danger",
         "title": "🩸 외상 · 출혈 · 두부손상 ➔ 지혈 및 중증외상 평가",
         "criteria": "활동성 출혈, 두부외상, 낙상 또는 항응고 · 항혈소판제 복용 외상 환자",
         "actions": [
@@ -637,13 +738,10 @@ SYMPTOM_TREATMENTS = [
             "항응고 · 항혈소판제 복용자는 경미한 두부외상도 지연성 뇌출혈 고려해 상급병원 이송",
         ],
         "guideline": "2023년 개정 현장표준지침 14p · 107p(중증외상 항응고 기준)",
-        "bg": "#FFF7ED",
-        "border": "#EA580C",
-        "title_color": "#C2410C",
-        "text_color": "#7C2D12",
         "tags": ["출혈", "지혈", "외상", "두부손상", "토니켓", "항응고"],
     },
     {
+        "severity": "warning",
         "title": "🍬 의식저하 · 저혈당 ➔ 혈당 측정 및 포도당 처치",
         "criteria": "원인 불명 의식저하, 식은땀, 어지럼증, 경련 (성인 70 / 소아 60mg/dL 미만)",
         "actions": [
@@ -652,13 +750,10 @@ SYMPTOM_TREATMENTS = [
             "의식 저하 시 경구 투여 금지(흡인 위험), 정맥로 확보 후 의료지도 하 포도당 정주",
         ],
         "guideline": "2023년 개정 현장표준지침 259p(급성 저혈당) · 529p(Dextrose)",
-        "bg": "#FFFBEB",
-        "border": "#D97706",
-        "title_color": "#B45309",
-        "text_color": "#78350F",
         "tags": ["저혈당", "의식저하", "혈당", "포도당", "당뇨"],
     },
     {
+        "severity": "danger",
         "title": "💓 흉통 · 서맥 · 실신 ➔ 심전도 및 활력징후 감시",
         "criteria": "가슴 통증, 압박감, 어지럼증, 실신, 맥박 50회 미만 또는 불규칙",
         "actions": [
@@ -667,13 +762,10 @@ SYMPTOM_TREATMENTS = [
             "혈압약 · 베타차단제 복용자의 실신 시 약물 유발 서맥 · 기립성 저혈압 감별",
         ],
         "guideline": "2023년 개정 현장표준지침 225p(흉통) · 230p(서맥) · 236p(실신)",
-        "bg": "#FEF2F2",
-        "border": "#DC2626",
-        "title_color": "#B91C1C",
-        "text_color": "#7F1D1D",
         "tags": ["흉통", "서맥", "실신", "심전도", "NTG", "혈압약"],
     },
     {
+        "severity": "warning",
         "title": "⚡ 경련 · 발작 ➔ 기도 보호 및 2차 손상 방지",
         "criteria": "전신 강직-간대 발작, 발작 후 의식혼미 상태",
         "actions": [
@@ -682,13 +774,10 @@ SYMPTOM_TREATMENTS = [
             "산소 투여 및 저혈당 · 두부외상 · 약물 중독 동반 여부 확인",
         ],
         "guideline": "2023년 개정 현장표준지침 경련 · 발작 처치 기준",
-        "bg": "#F5F3FF",
-        "border": "#7C3AED",
-        "title_color": "#6D28D9",
-        "text_color": "#4C1D95",
         "tags": ["경련", "발작", "기도", "회복자세", "측위"],
     },
     {
+        "severity": "danger",
         "title": "☠️ 약물 중독 · 음독 ➔ 기도 유지 및 약물 정보 확보",
         "criteria": "수면제 · 진통제 · 농약 등 과다복용 또는 음독 의심",
         "actions": [
@@ -697,10 +786,6 @@ SYMPTOM_TREATMENTS = [
             "복용 시각 · 추정 복용량 파악 및 남은 약봉투 · 처방전 · 용기 지참 이송",
         ],
         "guideline": "2023년 개정 현장표준지침 387p(중독) · 269p(행동 이상 및 자살)",
-        "bg": "#F8FAFC",
-        "border": "#475569",
-        "title_color": "#334155",
-        "text_color": "#1E293B",
         "tags": ["중독", "음독", "과다복용", "기도", "수면제", "약봉투"],
     },
 ]
@@ -875,7 +960,7 @@ def render_section_with_guide(
     col_title, col_q = st.columns([9, 1], vertical_alignment="center")
     with col_title:
         st.markdown(
-            f"<h3 style='margin: 0; padding: 0; font-size: 1.28rem; font-weight: 800; line-height: 1.3;'>{html.escape(heading_text)}</h3>",
+            f"<h3 style='margin: 0; padding: 0; font-size: 1.25rem; font-weight: 800; line-height: 1.3;'>{html.escape(heading_text)}</h3>",
             unsafe_allow_html=True,
         )
     with col_q:
@@ -898,7 +983,7 @@ def render_section_with_guide(
                 unsafe_allow_html=True,
             )
 
-# 고위험 레드플래그 경고창 렌더러
+# 고위험 레드플래그 경고창 렌더러 (다크모드 눈부심 완화 적용)
 def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False, prefix: str = "rf"):
     clean_names = [d.strip().lower() for d in drug_names if d and d.strip()]
 
@@ -933,23 +1018,16 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
             triggered.append(rule)
 
     for r in triggered:
+        sev_cls = f"sev-{r.get('severity', 'danger')}"
         st.markdown(
             f"""
-            <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; border-top: 1px solid {r['border']}33; border-right: 1px solid {r['border']}33; border-bottom: 1px solid {r['border']}33; padding: 13px 15px; border-radius: 12px; margin-bottom: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);">
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
-                <div style="color: {r['title_color']}; font-weight: 800; font-size: 15.5px;">
-                  {r['title']}
-                </div>
-                <span style="flex-shrink: 0; background-color: {r['border']}; color: #FFFFFF; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px;">
-                  ⚠️ 현장 필독
-                </span>
+            <div class="med-card {sev_cls}">
+              <div class="med-card-header">
+                <div class="med-card-title">{r['title']}</div>
+                <span class="med-card-badge">⚠️ 현장 필독</span>
               </div>
-              <div style="color: {r['text_color']}; font-weight: 700; font-size: 14px; line-height: 1.55;">
-                {r['warning']}
-              </div>
-              <div style="color: #4B5563; font-size: 12.5px; margin-top: 7px; font-weight: 600;">
-                📖 {r['guideline']}
-              </div>
+              <div class="med-card-body">{r['warning']}</div>
+              <div class="med-card-guide">📖 {r['guideline']}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1042,6 +1120,7 @@ def single_chip_selector(label: str, options: list, key: str):
         st.session_state[key] = val
         return val
 
+# 모바일 갤러리 호환성 확보 (type 확장자 제한 제거 + 초기화 카운터)
 def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
     mode_key = f"{key_prefix}_input_mode"
     if mode_key not in st.session_state:
@@ -1061,7 +1140,6 @@ def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
         return st.camera_input(cam_label, key=f"{key_prefix}_cam_{ver}")
     return st.file_uploader(
         upload_label,
-        type=["jpg", "jpeg", "png", "webp"],
         key=f"{key_prefix}_up_{ver}",
     )
 
@@ -1566,19 +1644,6 @@ if st.session_state["current_view"] == "HOME":
     st.stop()
 
 # ==========================================
-# 내부 화면 공통 압축 헤더 바
-# ==========================================
-st.markdown(
-    """
-    <div class="compact-topbar">
-      <span style="font-weight: 800; font-size: 16px;">🚑 119 AI 구급 코파일럿</span>
-      <span style="font-size: 11.5px; font-weight: 700; opacity: 0.78;">식약처 DB · 2023 표준지침</span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-# ==========================================
 # 중간 선택 화면 (PILL_SELECT)
 # ==========================================
 if st.session_state["current_view"] == "PILL_SELECT":
@@ -1639,11 +1704,12 @@ if st.session_state["current_view"] == "PILL_SELECT":
     st.stop()
 
 # ==========================================
-# 메인 내비게이션 바
+# 상단 슬림 내비게이션 바 (홈 아이콘 + 3탭 한 줄 고정)
 # ==========================================
-nav_c1, nav_c2 = st.columns([1.0, 4.0])
+nav_c1, nav_c2 = st.columns([1, 8], vertical_alignment="center")
 with nav_c1:
-    st.button("🏠 홈", key="btn_go_home", on_click=go_home, use_container_width=True)
+    st.markdown("<span class='slim-nav-anchor'></span>", unsafe_allow_html=True)
+    st.button("🏠", key="btn_go_home", on_click=go_home, help="홈으로 이동", use_container_width=True)
 with nav_c2:
     selected_tab = st.radio(
         "메뉴 선택",
@@ -2330,7 +2396,7 @@ else:
     # 부록 ①: 주의 • 경고 (5대 고위험 약물)
     if sub_tab == APP_SUB_WARNING:
         st.subheader("⚠️ 부록) 고위험 약물 주의 • 경고")
-        st.caption("기본은 접힌 상태로 표시되며, 카드를 누르면 상세 기준과 각인 예시가 펼쳐집니다. (약물 화면에서 '부록 바로가기' 진입 시 해당 항목 자동 펼침)")
+        st.caption("기본은 접힌 상태로 표시되며, 카드를 누르면 상세 기준과 각인 예시가 펼쳐집니다.")
 
         focus_id = st.session_state.get("appendix_focus_rule", "")
         solo_only = bool(st.session_state.get("appendix_solo_only", False))
@@ -2381,16 +2447,13 @@ else:
             for idx, r in enumerate(matched_rules, start=1):
                 is_focused = (r["id"] == focus_id)
                 should_expand = True if (is_focused or bool(app_query)) else False
+                sev_cls = f"sev-{r.get('severity', 'danger')}"
 
                 st.markdown(
                     f"""
-                    <div style="background-color: {r['bg']}; border-left: 6px solid {r['border']}; padding: 12px 15px; border-radius: 12px; margin-bottom: 6px; box-shadow: 0 3px 10px rgba(0,0,0,0.06);">
-                      <div style="color: {r['title_color']}; font-weight: 800; font-size: 15.5px; margin-bottom: 4px;">
-                        {idx}. {r['title']}
-                      </div>
-                      <div style="color: {r['text_color']}; font-weight: 700; font-size: 13.8px; line-height: 1.5;">
-                        {r['warning']}
-                      </div>
+                    <div class="med-card {sev_cls}">
+                      <div class="med-card-title">{idx}. {r['title']}</div>
+                      <div class="med-card-body" style="margin-top: 4px;">{r['warning']}</div>
                     </div>
                     """,
                     unsafe_allow_html=True,
@@ -2448,15 +2511,12 @@ else:
             st.warning(f"'{tx_query}'에 해당하는 현장처치 항목이 없습니다.")
         else:
             for idx, t in enumerate(matched_tx, start=1):
+                sev_cls = f"sev-{t.get('severity', 'info')}"
                 st.markdown(
                     f"""
-                    <div style="background-color: {t['bg']}; border-left: 6px solid {t['border']}; padding: 12px 15px; border-radius: 12px; margin-bottom: 6px; box-shadow: 0 3px 10px rgba(0,0,0,0.06);">
-                      <div style="color: {t['title_color']}; font-weight: 800; font-size: 15.5px; margin-bottom: 4px;">
-                        {idx}. {t['title']}
-                      </div>
-                      <div style="color: {t['text_color']}; font-weight: 700; font-size: 13.5px; line-height: 1.48;">
-                        🎯 판단 기준 : {html.escape(t['criteria'])}
-                      </div>
+                    <div class="med-card {sev_cls}">
+                      <div class="med-card-title">{idx}. {t['title']}</div>
+                      <div class="med-card-body" style="margin-top: 4px;">🎯 판단 기준 : {html.escape(t['criteria'])}</div>
                     </div>
                     """,
                     unsafe_allow_html=True,
