@@ -2563,15 +2563,6 @@ if st.session_state["current_view"] == "HOME":
         args=(TAB_APPENDIX,),
     )
 
-    with st.expander("🧪 빠른 시연 (샘플 케이스 바로 실행)"):
-        hs1, hs2, hs3 = st.columns(3)
-        with hs1:
-            st.button("시연① 타이레놀", key="home_s1", on_click=apply_sample_tylenol, use_container_width=True)
-        with hs2:
-            st.button("시연② 흉통 금기약", key="home_s2", on_click=apply_sample_viagra, use_container_width=True)
-        with hs3:
-            st.button("시연③ 다중 처방전", key="home_s3", on_click=apply_sample_rx, use_container_width=True)
-
     st.stop()
 
 # ==========================================
@@ -3307,12 +3298,6 @@ if selected_tab == TAB_PILL:
         st.caption(" · ".join(summary_parts))
         st.caption(f"🏷️ 앱 버전 {APP_VERSION} · 📅 식약처 낱알 DB 기준일 {PILL_DB_BASELINE_DATE} · 식약처 DB 조회 후보 {pill_total_display}건")
     render_result_disclaimer()
-    with st.expander("🧪 시연용 샘플 케이스 불러오기 (낱알 식별)"):
-        sc1, sc2 = st.columns(2)
-        with sc1:
-            st.button("시연① 타이레놀 (DB 자동 매칭)", on_click=apply_sample_tylenol, use_container_width=True)
-        with sc2:
-            st.button("시연② 흉통 금기약 (비아그라/실데나필)", on_click=apply_sample_viagra, use_container_width=True)
 
 # ------------------------------------------
 # TAB 2: 처방전 촬영 (다중 약품 동시 추출 및 검색)
@@ -3485,8 +3470,6 @@ elif selected_tab == TAB_RX:
         st.caption(" · ".join(f"{i}. {d}" for i, d in enumerate(rx_drugs, start=1)))
         st.caption(f"🏷️ 앱 버전 {APP_VERSION} · 📅 식약처 낱알 DB 기준일 {PILL_DB_BASELINE_DATE} · 식약처 DB 조회 약품 {len(rx_drugs)}개")
     render_result_disclaimer()
-    with st.expander("🧪 시연용 샘플 케이스 불러오기 (다중 처방전)"):
-        st.button("시연③ 심혈관·항혈소판·당뇨 다중 처방 환자 불러오기", on_click=apply_sample_rx, use_container_width=True)
 
 # ------------------------------------------
 # TAB 3: 부록 (서브 탭: 주의 • 경고 / 증상별 현장처치)
