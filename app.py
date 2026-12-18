@@ -3620,9 +3620,14 @@ elif selected_tab == TAB_RX:
 # TAB 3: 부록 (서브 탭: 주의 • 경고 / 증상별 현장처치 / 테스트 · 특징 안내)
 # ------------------------------------------
 else:
-    if st.session_state.get("_last_rendered_tab") != TAB_APPENDIX:
+    _cur_sub = st.session_state.get("appendix_subtab", APP_SUB_WARNING)
+    if (
+        st.session_state.get("_last_rendered_tab") != TAB_APPENDIX
+        or st.session_state.get("_last_rendered_appendix_sub") != _cur_sub
+    ):
         _scroll_nonce = int(st.session_state.get("_scroll_nonce", 0)) + 1
         st.session_state["_scroll_nonce"] = _scroll_nonce
+        st.session_state["_last_rendered_appendix_sub"] = _cur_sub
         components.html(
             f"""
             <!-- scroll-top:{_scroll_nonce} -->
@@ -3631,9 +3636,18 @@ else:
               function goTop() {{
                 try {{
                   const pDoc = window.parent.document;
-                  ['section.main', '[data-testid="stAppViewContainer"]', '.main'].forEach(function(sel) {{
+                  [
+                    'section[data-testid="stMain"]',
+                    '[data-testid="stMain"]',
+                    '[data-testid="stAppViewContainer"]',
+                    'section.main',
+                    '.main'
+                  ].forEach(function(sel) {{
                     var el = pDoc.querySelector(sel);
-                    if (el) el.scrollTop = 0;
+                    if (el) {{
+                      el.scrollTop = 0;
+                      if (el.scrollTo) el.scrollTo({{ top: 0, left: 0, behavior: "instant" }});
+                    }}
                   }});
                   if (pDoc.body) pDoc.body.scrollTop = 0;
                   if (pDoc.documentElement) pDoc.documentElement.scrollTop = 0;
@@ -3642,7 +3656,9 @@ else:
               }}
               goTop();
               requestAnimationFrame(goTop);
-              setTimeout(goTop, 80);
+              setTimeout(goTop, 60);
+              setTimeout(goTop, 180);
+              setTimeout(goTop, 350);
             }})();
             </script>
             """,
