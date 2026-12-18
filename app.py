@@ -14,7 +14,7 @@ import streamlit.components.v1 as components
 from PIL import Image, ImageOps, ImageEnhance, ImageDraw, ImageFilter
 from google import genai
 
-st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
+st.set_page_config(page_title="119 약물스캔", page_icon="🚑", layout="centered")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 logger = logging.getLogger("119copilot.timing")
@@ -2491,7 +2491,7 @@ if not PILL_DB:
 # 첫 화면 (HOME): 대형 헤더 + 삼색 신뢰도 배지 + 2분기 카드
 # ==========================================
 if st.session_state["current_view"] == "HOME":
-    st.title("🚑 119 AI 구급 코파일럿")
+    st.title("🚑 119 약물스캔")
     st.markdown(
         """
         <div class="trust-badges">
@@ -2629,7 +2629,7 @@ if st.session_state["current_view"] == "PILL_SELECT":
 st.markdown(
     """
     <div style="display:flex; align-items:center; justify-content:space-between; padding: 2px 4px 8px 4px;">
-      <span style="font-weight:900; font-size:17px; letter-spacing:-0.02em;">🚑 119 AI 구급 코파일럿</span>
+      <span style="font-weight:900; font-size:17px; letter-spacing:-0.02em;">🚑 119 약물스캔</span>
       <span style="font-size:11.5px; font-weight:700; opacity:0.65;">식약처 DB · 2023 표준지침</span>
     </div>
     """,
