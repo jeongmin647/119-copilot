@@ -527,13 +527,21 @@ components.html(
             }
           }
 
-          const topBlock =
-            pDoc.querySelector('[data-testid="stMainBlockContainer"]') ||
-            pDoc.querySelector(".block-container");
-          if (topBlock && topBlock.firstElementChild) {
-            try {
-              topBlock.firstElementChild.scrollIntoView({ behavior: "smooth", block: "start" });
-            } catch (err) {}
+          const targets = [
+            pDoc.querySelector('[data-testid="stMain"]'),
+            pDoc.querySelector('[data-testid="stAppViewContainer"]'),
+            pDoc.documentElement,
+            pDoc.body,
+          ];
+          for (let i = 0; i < targets.length; i++) {
+            const t = targets[i];
+            if (t) {
+              try {
+                t.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+              } catch (err) {
+                t.scrollTop = 0;
+              }
+            }
           }
 
           try {
@@ -1723,10 +1731,10 @@ st.markdown(
 # ==========================================
 # 상단 슬림 내비게이션 바 (처음 버튼 + 3탭 한 줄 고정)
 # ==========================================
-nav_c1, nav_c2 = st.columns([1.4, 7.6], vertical_alignment="center")
+nav_c1, nav_c2 = st.columns([1.8, 7.2], vertical_alignment="center")
 with nav_c1:
     st.markdown("<span class='slim-nav-anchor'></span>", unsafe_allow_html=True)
-    st.button("🏠 처음", key="btn_go_home", on_click=go_home, help="홈으로 이동", use_container_width=True)
+    st.button("🏠 처음으로", key="btn_go_home", on_click=go_home, help="홈으로 이동", use_container_width=True)
 with nav_c2:
     selected_tab = st.radio(
         "메뉴 선택",
