@@ -349,9 +349,17 @@ st.markdown(
         margin: 2px 0 6px 0 !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:first-child {
-        flex: 0 0 54px !important;
-        width: 54px !important;
-        min-width: 54px !important;
+        flex: 0 0 40px !important;
+        width: 40px !important;
+        min-width: 40px !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:first-child [data-testid="stElementContainer"]:has(.offline-toggle-anchor),
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:first-child div:has(> .slim-nav-anchor),
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:first-child div:has(> .offline-toggle-anchor) {
+        display: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: 0 !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:last-child {
         flex: 1 1 auto !important;
