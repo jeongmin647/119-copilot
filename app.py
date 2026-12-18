@@ -131,36 +131,23 @@ st.markdown(
         color: #FFFFFF !important;
         font-weight: 800 !important;
       }
-
-      /* 7. 상단 슬림 내비게이션 바 (모바일에서도 '🏠 처음' + 3탭 한 줄 고정) */
-      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) {
-        flex-direction: row !important;
-        flex-wrap: nowrap !important;
-        align-items: center !important;
-        gap: 6px !important;
-        margin-bottom: 8px !important;
-      }
-      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child {
-        flex: 0 0 74px !important;
-        width: 74px !important;
-        min-width: 74px !important;
-      }
-      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton > button {
-        min-height: 42px !important;
-        height: 42px !important;
-        padding: 0 6px !important;
-        font-size: 13.5px !important;
-        white-space: nowrap !important;
-      }
-      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child {
-        flex: 1 1 auto !important;
-        width: auto !important;
-        min-width: 0 !important;
-      }
-      .slim-nav-anchor {
+      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child,
+      div[role="radiogroup"][aria-orientation="horizontal"] > label > span:first-child,
+      div[role="radiogroup"][aria-orientation="horizontal"] [data-testid="stRadio"] > div:first-child {
         display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        overflow: hidden !important;
       }
-
+      /* 7. 상단 슬림 내비게이션 바 (모바일에서도 '🏠 처음' + 3탭 한 줄 고정) */
+      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child,
+      div[role="radiogroup"][aria-orientation="horizontal"] > label > span:first-child,
+      div[role="radiogroup"][aria-orientation="horizontal"] [data-testid="stRadio"] > div:first-child {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        overflow: hidden !important;
+      }
       /* 8. 파일 업로더 성형 */
       [data-testid="stFileUploaderDropzone"] {
         border: 2px dashed rgba(37, 99, 235, 0.45) !important;
