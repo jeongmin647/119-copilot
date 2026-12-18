@@ -342,7 +342,7 @@ if st.session_state.get("scroll_top_on_next_render"):
         height=0,
     )
 
-# 화면 우측 아래 고정 '맨 위로' 플로팅 버튼
+# 화면 우측 아래 고정 '맨 위로' 플로팅 버튼 (전체 스크롤 컨테이너 강제 스캔)
 components.html(
     """
     <script>
@@ -382,11 +382,17 @@ components.html(
           transition: "transform 0.15s ease, opacity 0.2s ease",
         });
 
+        btn.addEventListener("mouseenter", function() {
+          btn.style.transform = "translateY(-2px) scale(1.04)";
+        });
+        btn.addEventListener("mouseleave", function() {
+          btn.style.transform = "translateY(0) scale(1)";
+        });
+
         btn.addEventListener("click", function(e) {
           e.preventDefault();
           e.stopPropagation();
 
-          // 1. 현재 스크롤이 내려가 있는 모든 요소 강제 스캔 후 최상단 이동
           const allEls = pDoc.querySelectorAll("*");
           for (let i = 0; i < allEls.length; i++) {
             const el = allEls[i];
@@ -399,7 +405,6 @@ components.html(
             }
           }
 
-          // 2. 본문 최상단 블록으로 포커스 이동
           const topBlock =
             pDoc.querySelector('[data-testid="stMainBlockContainer"]') ||
             pDoc.querySelector(".block-container");
@@ -409,7 +414,6 @@ components.html(
             } catch (err) {}
           }
 
-          // 3. 최상위 윈도우 스크롤 초기화
           try {
             pWin.scrollTo({ top: 0, left: 0, behavior: "smooth" });
           } catch (err) {
@@ -790,6 +794,7 @@ for key, default in [
     ("active_tab", TAB_PILL),
     ("appendix_subtab", APP_SUB_WARNING),
     ("pill_scan_target", MODE_SINGLE_PILL),
+    ("pill_uploader_ver", 0),
     ("last_pill_file_id", ""),
     ("pill_rotate_deg", 0),
     ("last_pouch_file_id", ""),
@@ -1050,12 +1055,14 @@ def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
         label_visibility="collapsed",
     )
 
+    ver = st.session_state.get("pill_uploader_ver", 0) if key_prefix in ("pill", "pouch") else 0
+
     if mode == "📸 앱 내 카메라":
-        return st.camera_input(cam_label, key=f"{key_prefix}_cam")
+        return st.camera_input(cam_label, key=f"{key_prefix}_cam_{ver}")
     return st.file_uploader(
         upload_label,
         type=["jpg", "jpeg", "png", "webp"],
-        key=f"{key_prefix}_up",
+        key=f"{key_prefix}_up_{ver}",
     )
 
 def simplify_drug_keyword(name: str) -> str:
@@ -1394,6 +1401,7 @@ def reset_pill_form():
     st.session_state["pill_form"] = None
     st.session_state["pill_line"] = None
     st.session_state["prev_pill_sig"] = None
+    st.session_state["pill_uploader_ver"] = st.session_state.get("pill_uploader_ver", 0) + 1
 
 def _apply_db_pill_to_state(item, fallback_f, fallback_b, fallback_shape, fallback_color, drug_label, brief_text):
     if item:
