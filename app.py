@@ -148,14 +148,21 @@ st.markdown(
         margin-bottom: 8px !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child {
-        flex: 0 0 96px !important;
-        width: 96px !important;
-        min-width: 96px !important;
+        flex: 0 0 114px !important;
+        width: 114px !important;
+        min-width: 114px !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child [data-testid="stElementContainer"]:has(.slim-nav-anchor),
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div:has(> .slim-nav-anchor) {
+        display: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: 0 !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton > button {
         min-height: 42px !important;
         height: 42px !important;
-        padding: 0 6px !important;
+        padding: 0 8px !important;
         font-size: 13px !important;
         white-space: nowrap !important;
       }
@@ -187,9 +194,9 @@ st.markdown(
       }
       @media (max-width: 480px) {
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child {
-          flex: 0 0 96px !important;
-          width: 96px !important;
-          min-width: 96px !important;
+          flex: 0 0 110px !important;
+          width: 110px !important;
+          min-width: 110px !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton > button {
           min-height: 40px !important;
