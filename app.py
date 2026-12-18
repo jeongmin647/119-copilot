@@ -1080,6 +1080,7 @@ for key, default in [
     ("pill_front", ""),
     ("pill_back", ""),
     ("pill_color", None),
+    ("pill_color2", None),
     ("pill_shape", None),
     ("pill_form", None),
     ("pill_line", None),
@@ -1677,6 +1678,7 @@ def parse_pill_reading_text(p_text: str) -> dict:
     raw_f = extract_tag("앞면각인")
     raw_b = extract_tag("뒷면각인")
     raw_c = extract_tag("색상")
+    raw_c2 = extract_tag("보조색상")
     raw_s = extract_tag("모양")
     raw_fm = extract_tag("제형")
     raw_ln = extract_tag("분할선")
@@ -1687,6 +1689,9 @@ def parse_pill_reading_text(p_text: str) -> dict:
     new_f = "" if raw_f in ["", "없음"] else raw_f.upper()
     new_b = "" if raw_b in ["", "없음"] else raw_b.upper()
     new_c = normalize_visual_condition(raw_c, COLOR_OPTIONS)
+    new_c2 = normalize_visual_condition(raw_c2, COLOR_OPTIONS)
+    if new_c2 and new_c2 == new_c:
+        new_c2 = None
     new_s = normalize_visual_condition(raw_s, SHAPE_OPTIONS)
     new_fm = normalize_visual_condition(raw_fm, FORM_OPTIONS)
     new_ln = normalize_line_value(raw_ln)
@@ -1696,6 +1701,7 @@ def parse_pill_reading_text(p_text: str) -> dict:
         "front": new_f,
         "back": new_b,
         "color": new_c,
+        "color2": new_c2,
         "shape": new_s,
         "form": new_fm,
         "line": new_ln,
@@ -2170,8 +2176,11 @@ def calc_mfds_line_match(item: dict, line_val):
         return ("+" in lines_combined or "-" in lines_combined)
     return None
 
-def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val) -> list:
+def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val, color2_val=None) -> list:
     color_val = normalize_visual_condition(color_val, COLOR_OPTIONS)
+    color2_val = normalize_visual_condition(color2_val, COLOR_OPTIONS)
+    if color2_val and color2_val == color_val:
+        color2_val = None
     shape_val = normalize_visual_condition(shape_val, SHAPE_OPTIONS)
     form_val = normalize_visual_condition(form_val, FORM_OPTIONS)
     line_val = normalize_line_value(line_val)
@@ -2180,6 +2189,10 @@ def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val) 
         synonyms = COLOR_SYNONYM_MAP.get(color_val, [color_val])
         if any(s in item["_c1"] or s in item["_c2"] or s in item["_color_all"] for s in synonyms):
             hits.append(color_val)
+    if color2_val:
+        synonyms2 = COLOR_SYNONYM_MAP.get(color2_val, [color2_val])
+        if any(s in item["_c1"] or s in item["_c2"] or s in item["_color_all"] for s in synonyms2):
+            hits.append(color2_val)
 
     if shape_val:
         item_shape = str(item.get("DRUG_SHAPE") or "")
@@ -2217,7 +2230,7 @@ def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val) 
 PILL_DB_RESULT_PAGE_SIZE = 20
 PILL_DB_RESULT_MAX = 100
 
-def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, form_val, line_val, name_hint: str = "", return_total: bool = False):
+def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, form_val, line_val, name_hint: str = "", return_total: bool = False, color2_val=None):
     """식약처 낱알 DB 검색.
 
     - name_hint(AI 추정 약품명)와 ITEM_NAME이 부분 일치하는 항목을 정렬 최우선으로 부스트한다.
@@ -2230,6 +2243,9 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
     # v1.3: 색·모양·제형의 모름 계열 값은 필터하지 않는다(내부에서 None 처리).
     #       분할선은 필터에서 아예 빼고, 확인된 값일 때만 정렬 가점/감점에 쓴다.
     color_val = normalize_visual_condition(color_val, COLOR_OPTIONS)
+    color2_val = normalize_visual_condition(color2_val, COLOR_OPTIONS)
+    if color2_val and color2_val == color_val:
+        color2_val = None
     shape_val = normalize_visual_condition(shape_val, SHAPE_OPTIONS)
     form_val = normalize_visual_condition(form_val, FORM_OPTIONS)
     line_norm = normalize_line_value(line_val)
@@ -2243,7 +2259,7 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
     sim_targets = [t for t in [f_sim, b_sim] if t]
 
     # 분할선은 selected_vis_count(필터 조건 수)에 포함하지 않는다.
-    selected_vis_count = sum(1 for x in [color_val, shape_val, form_val] if x)
+    selected_vis_count = sum(1 for x in [color_val, color2_val, shape_val, form_val] if x)
 
     def line_penalty_of(item):
         line_hit = calc_mfds_line_match(item, line_norm)
@@ -2297,7 +2313,7 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
             else:
                 rank = 3
 
-            hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, None)
+            hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, None, color2_val=color2_val)
             line_penalty, line_hit = line_penalty_of(item)
             name_boost = name_hint_boost(item)
             item_copy = dict(item)
@@ -2321,7 +2337,7 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
         else:
             if selected_vis_count == 0:
                 continue
-            hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, None)
+            hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, None, color2_val=color2_val)
             if len(hits) == selected_vis_count:
                 line_penalty, line_hit = line_penalty_of(item)
                 item_copy = dict(item)
@@ -2393,6 +2409,7 @@ def reset_pill_form():
     st.session_state["pill_front"] = ""
     st.session_state["pill_back"] = ""
     st.session_state["pill_color"] = None
+    st.session_state["pill_color2"] = None
     st.session_state["pill_shape"] = None
     st.session_state["pill_form"] = None
     st.session_state["pill_line"] = None
@@ -2424,6 +2441,7 @@ def _apply_db_pill_to_state(item, fallback_f, fallback_b, fallback_shape, fallba
     st.session_state["pill_back"] = pb
     st.session_state["pill_shape"] = shape_v
     st.session_state["pill_color"] = color_v
+    st.session_state["pill_color2"] = None
     st.session_state["pill_form"] = None
     st.session_state["pill_line"] = None
     st.session_state["pill_drug_name"] = drug_label
@@ -2852,6 +2870,9 @@ if selected_tab == TAB_PILL:
                 [색상]
                 (식약처 16색 중 가장 가까운 1개만 정확히 선택: 하양, 노랑, 주황, 분홍, 빨강, 갈색, 연두, 초록, 청록, 파랑, 남색, 자주, 보라, 회색, 검정, 투명)
 
+                [보조색상]
+                (2색 캡슐처럼 색이 2개인 경우 두 번째 색상을 위 16색 중에서 1개 선택, 단색이면 '없음')
+
                 [모양]
                 (식약처 모양 중 가장 가까운 1개만 정확히 선택: 원형, 타원형, 반원형, 삼각형, 사각형, 마름모, 장방형, 오각형, 육각형, 팔각형, 기타)
 
@@ -2904,6 +2925,7 @@ if selected_tab == TAB_PILL:
                             new_f = majority_pick([r["front"] for r in readings], readings[0]["front"])
                             new_b = majority_pick([r["back"] for r in readings], readings[0]["back"])
                             new_c = majority_pick([r["color"] for r in readings], readings[0]["color"])
+                            new_c2 = majority_pick([r.get("color2") for r in readings], readings[0].get("color2"))
                             new_s = majority_pick([r["shape"] for r in readings], readings[0]["shape"])
                             new_fm = majority_pick([r["form"] for r in readings], readings[0]["form"])
                             new_ln = majority_pick([r["line"] for r in readings], LINE_UNKNOWN)
@@ -2911,7 +2933,8 @@ if selected_tab == TAB_PILL:
                             brief = readings[0]["brief"]
                         else:
                             new_f, new_b = _r0["front"], _r0["back"]
-                            new_c, new_s, new_fm, new_ln = _r0["color"], _r0["shape"], _r0["form"], _r0["line"]
+                            new_c, new_c2 = _r0["color"], _r0.get("color2")
+                            new_s, new_fm, new_ln = _r0["shape"], _r0["form"], _r0["line"]
                             new_drug = _r0["drug"]
                             brief = _r0["brief"]
 
@@ -2933,11 +2956,12 @@ if selected_tab == TAB_PILL:
                         st.session_state["pill_front"] = new_f
                         st.session_state["pill_back"] = new_b
                         st.session_state["pill_color"] = new_c
+                        st.session_state["pill_color2"] = new_c2
                         st.session_state["pill_shape"] = new_s
                         st.session_state["pill_form"] = new_fm
                         st.session_state["pill_line"] = new_ln
                         fc, bc, el = normalize_imprint_inputs(new_f, new_b, new_ln)
-                        st.session_state["prev_pill_sig"] = (fc, bc, new_c, new_s, new_fm, el)
+                        st.session_state["prev_pill_sig"] = (fc, bc, new_c, new_c2, new_s, new_fm, el)
                         st.session_state["pill_analysis"] = brief
                         st.session_state["auto_fill_kpic_from_mfds"] = True
 
@@ -3106,7 +3130,11 @@ if selected_tab == TAB_PILL:
     with st.container(border=True):
         st.markdown("**🎨 외형 조건 선택 (모양 · 색상 · 제형 · 분할선)**")
         sel_shape = single_chip_selector("모양선택", SHAPE_OPTIONS, "pill_shape")
-        sel_color = single_chip_selector("색상선택 (식약처 16색 기준)", COLOR_OPTIONS, "pill_color")
+        col_c1, col_c2 = st.columns(2)
+        with col_c1:
+            sel_color = single_chip_selector("주색상 (식약처 16색)", COLOR_OPTIONS, "pill_color")
+        with col_c2:
+            sel_color2 = single_chip_selector("보조색상 (2색 캡슐용 · 선택)", COLOR_OPTIONS, "pill_color2")
         col_fm, col_ln = st.columns(2)
         with col_fm:
             sel_form = single_chip_selector("제형선택", FORM_OPTIONS, "pill_form")
@@ -3118,14 +3146,14 @@ if selected_tab == TAB_PILL:
     effective_line_norm = normalize_line_value(effective_line)
     line_for_cond = effective_line if effective_line_norm not in (None, LINE_UNKNOWN) else None
 
-    cur_pill_sig = (front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line)
+    cur_pill_sig = (front_clean, back_clean, sel_color, sel_color2, sel_shape, sel_form, effective_line)
     if st.session_state["prev_pill_sig"] is not None and st.session_state["prev_pill_sig"] != cur_pill_sig:
         st.session_state["pill_drug_name"] = ""
         st.session_state["pill_analysis"] = ""
         st.session_state["pill_result_page"] = 1
     st.session_state["prev_pill_sig"] = cur_pill_sig
 
-    has_any_input = any([front_clean, back_clean, sel_color, sel_shape, sel_form, line_for_cond])
+    has_any_input = any([front_clean, back_clean, sel_color, sel_color2, sel_shape, sel_form, line_for_cond])
     if has_any_input:
         # AI 추정 약품명(pill_drug_name) 일치 항목을 정렬 최우선으로 부스트 + 전체 건수 반환
         _t_db0 = time.perf_counter()
@@ -3133,6 +3161,7 @@ if selected_tab == TAB_PILL:
             front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line,
             name_hint=st.session_state.get("pill_drug_name", ""),
             return_total=True,
+            color2_val=sel_color2,
         )
         _db_ms = round((time.perf_counter() - _t_db0) * 1000, 2)
         if st.session_state.get("pill_timing_pending"):
@@ -3180,6 +3209,8 @@ if selected_tab == TAB_PILL:
                 cond_list.append(f"모양:{sel_shape}")
             if sel_color:
                 cond_list.append(f"색상:{sel_color}")
+            if sel_color2 and sel_color2 != sel_color:
+                cond_list.append(f"보조색상:{sel_color2}")
             if sel_form:
                 cond_list.append(f"제형:{sel_form}")
             if line_for_cond:
@@ -3284,6 +3315,8 @@ if selected_tab == TAB_PILL:
             active_conds.append(f"모양: {sel_shape}")
         if sel_color:
             active_conds.append(f"색상: {sel_color}")
+        if sel_color2 and sel_color2 != sel_color:
+            active_conds.append(f"보조색: {sel_color2}")
         if sel_form:
             active_conds.append(f"제형: {sel_form}")
         if line_for_cond:
@@ -3811,7 +3844,7 @@ else:
             st.markdown("#### ✨ 핵심 특징 5가지")
             st.markdown(
                 "- **① 즉시 검색 + DB 분업 (0.06초)**: 이름 검색·사진 판독 모두 내장 **식약처 25,551건 DB**로 고속 조회\n"
-                "- **② 오독 보정 & 자동 재판독**: 유사문자·분할선 보정 + 저확신 시 자동 3회 재판독\n"
+                "- **② 오독 보정 & 2색 캡슐 · 재판독**: 유사문자·분할선 보정, 2색 캡슐(주·보조색) + 저확신 자동 3회 재판독\n"
                 "- **③ 2023 표준지침 · 고위험 경고**: 위험 약물 감지 시 상단 경고·지침 연결 + 부록 하이라이트\n"
                 "- **④ 개인정보 가림 + 오프라인 모드**: 전송 전 상단 픽셀 가림 + 통신 없이 DB 단독 검색\n"
                 "- **⑤ 확신도 배지 + 후보 나란히 표시**: 1순위 단정 없이 후보를 함께 보여 용량 오인 방지"
