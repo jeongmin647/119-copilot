@@ -350,14 +350,12 @@ components.html(
       try {
         const pDoc = window.parent.document;
         const pWin = window.parent;
-        const existing = pDoc.getElementById("copilot-scroll-top-btn");
-        if (existing) {
-          existing.style.bottom = "80px";
-          return;
-        }
+        const oldBtn = pDoc.getElementById("copilot-scroll-top-btn");
+        if (oldBtn) oldBtn.remove();
 
         const btn = pDoc.createElement("button");
         btn.id = "copilot-scroll-top-btn";
+        btn.type = "button";
         btn.innerHTML = "⬆️";
         btn.title = "맨 위로 이동";
         btn.setAttribute("aria-label", "맨 위로 이동");
@@ -384,32 +382,37 @@ components.html(
           transition: "transform 0.15s ease, opacity 0.2s ease",
         });
 
-        btn.addEventListener("mouseenter", function() {
-          btn.style.transform = "translateY(-2px) scale(1.04)";
-        });
-        btn.addEventListener("mouseleave", function() {
-          btn.style.transform = "translateY(0) scale(1)";
-        });
+        btn.addEventListener("click", function(e) {
+          e.preventDefault();
+          e.stopPropagation();
 
-        btn.addEventListener("click", function() {
-          const targets = [
-            pDoc.querySelector("section.main"),
-            pDoc.querySelector('[data-testid="stAppViewContainer"]'),
-            pDoc.querySelector('[data-testid="stMain"]'),
-            pDoc.scrollingElement,
-            pDoc.documentElement,
-            pDoc.body,
-          ];
-          targets.forEach(function(el) {
-            if (el && typeof el.scrollTo === "function") {
-              try { el.scrollTo({ top: 0, left: 0, behavior: "smooth" }); } catch (e) { el.scrollTop = 0; }
-            } else if (el) {
-              el.scrollTop = 0;
+          // 1. 현재 스크롤이 내려가 있는 모든 요소 강제 스캔 후 최상단 이동
+          const allEls = pDoc.querySelectorAll("*");
+          for (let i = 0; i < allEls.length; i++) {
+            const el = allEls[i];
+            if (el.scrollTop && el.scrollTop > 0) {
+              try {
+                el.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+              } catch (err) {
+                el.scrollTop = 0;
+              }
             }
-          });
+          }
+
+          // 2. 본문 최상단 블록으로 포커스 이동
+          const topBlock =
+            pDoc.querySelector('[data-testid="stMainBlockContainer"]') ||
+            pDoc.querySelector(".block-container");
+          if (topBlock && topBlock.firstElementChild) {
+            try {
+              topBlock.firstElementChild.scrollIntoView({ behavior: "smooth", block: "start" });
+            } catch (err) {}
+          }
+
+          // 3. 최상위 윈도우 스크롤 초기화
           try {
             pWin.scrollTo({ top: 0, left: 0, behavior: "smooth" });
-          } catch (e) {
+          } catch (err) {
             pWin.scrollTo(0, 0);
           }
         });
