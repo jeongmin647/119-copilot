@@ -1,5 +1,6 @@
 import os
 import time
+import logging
 import gzip
 import json
 import re
@@ -14,7 +15,8 @@ from google import genai
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-APP_VERSION = "v1.2"
+logger = logging.getLogger("119copilot.timing")
+APP_VERSION = "v1.3"
 RESULT_DISCLAIMER = "본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요."
 
 # 확장자(.png/.jpg/.jpeg/.webp) 자동 탐색 헬퍼
@@ -659,7 +661,15 @@ MODE_POUCH_PILL = "POUCH"
 PRIVACY_MASK_MODE_BLACK = "검정 채우기"
 PRIVACY_MASK_MODE_BLUR = "흐림(블러)"
 PRIVACY_MASK_MODES = [PRIVACY_MASK_MODE_BLACK, PRIVACY_MASK_MODE_BLUR]
-PRIVACY_MASK_DEFAULT_PCT = 20
+PRIVACY_MASK_DEFAULT_PCT = 20            # 처방전 · 약포지 기본값 (환자 정보가 있을 수 있음)
+PRIVACY_MASK_DEFAULT_PCT_SINGLE_PILL = 0  # 낱알 1정 기본값 (알약 사진에는 개인정보 없음 · v1.3)
+
+# v1.3: AI 판독 자동 재판독 — 사용자 스위치 없이 앱이 확신도를 보고 결정한다.
+#       1차 판독이 확신하면 1회로 끝내고, 확신이 낮을 때만 2회 더 판독해 다수결로 확정한다.
+#       (비용·시간 보호: 고확신 사진은 1회 호출 그대로, 저확신 사진만 최대 3회 호출)
+AI_REREAD_LOW_CONFIDENCE = True
+AI_REREAD_EXTRA_COUNT = 2
+AI_MULTI_VOTE_COUNT = 1 + AI_REREAD_EXTRA_COUNT  # 최대 3회
 
 COLOR_OPTIONS = [
     "하양", "노랑", "주황", "분홍",
@@ -673,7 +683,17 @@ SHAPE_OPTIONS = [
     "육각형", "팔각형", "기타",
 ]
 FORM_OPTIONS = ["정제", "경질", "연질", "기타"]
-LINE_OPTIONS = ["없음", "+형", "-형", "기타"]
+
+# v1.3: 분할선은 '없음(홈 없음 확인)'과 '모름(확인 불가)'을 구분하고,
+#      필터가 아니라 정렬 가점/감점에만 쓴다. 색·모양·제형도 모름 계열 값은 필터하지 않는다.
+LINE_NONE = "없음"
+LINE_UNKNOWN = "모름"
+LINE_OPTIONS = ["없음", "+형", "-형", "기타", "모름"]
+UNKNOWN_STATE_LABELS = {
+    "", "모름", "모름(확인 안 함)", "확인 안 함", "확인안함", "확인불가", "확인 불가",
+    "미상", "불확실", "판단불가", "unknown", "none", "null", "-", "미선택",
+    "선택 안 함", "선택안함", "전체(미선택)",
+}
 
 COLOR_SYNONYM_MAP = {
     "하양": ["하양", "백색"],
@@ -995,7 +1015,7 @@ for key, default in [
     ("rx_rotate_deg", 0),
     ("rx_analysis", ""),
     ("rx_drug_list", ""),
-    ("pill_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT),
+    ("pill_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT_SINGLE_PILL),
     ("pill_mask_mode", PRIVACY_MASK_MODE_BLACK),
     ("pouch_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT),
     ("pouch_mask_mode", PRIVACY_MASK_MODE_BLACK),
@@ -1363,8 +1383,61 @@ def simplify_drug_keyword(name: str) -> str:
     ).strip()
     return shortened if len(shortened) >= 2 else name
 
+def normalize_visual_condition(value, options=None):
+    """색·모양·제형처럼 필터로 쓰는 조건값을 정규화한다.
+
+    None · 빈값 · '모름'/'확인 안 함' 계열은 None(= 필터하지 않음)으로 돌려준다.
+    options를 주면 해당 선택지에 없는 값도 None으로 처리한다.
+    """
+    if value is None:
+        return None
+    s = str(value).strip()
+    if not s:
+        return None
+    if s in UNKNOWN_STATE_LABELS or s.lower() in UNKNOWN_STATE_LABELS:
+        return None
+    if options is not None and s not in options:
+        return None
+    return s
+
+def normalize_line_value(value):
+    """분할선 입력값을 정규화한다. '없음(확인된 홈 없음)'과 '모름(확인 불가)'을 구분한다.
+
+    - None/빈값 → None (미선택)
+    - '없음' → LINE_NONE (홈 없음 확인)
+    - '모름'/'확인 안 함' 등 → LINE_UNKNOWN (확인 불가 · 필터·감점 없음)
+    - '+형' / '-형' / '기타' / '분할선있음'
+    """
+    if value is None:
+        return None
+    s = str(value).strip()
+    if not s:
+        return None
+    low = s.lower()
+    if low in {"none", "no", "x"}:
+        return LINE_NONE
+    if s.startswith("없음") or s.startswith("무지") or s in {"무", "민무늬", "각인없음"}:
+        return LINE_NONE
+    if s.startswith("모름") or s in UNKNOWN_STATE_LABELS or low in UNKNOWN_STATE_LABELS:
+        return LINE_UNKNOWN
+    if s in {"+형", "+", "십자", "십자분할선", "(+)형", "십자홈"}:
+        return "+형"
+    if s in {"-형", "-", "/", "일자", "일자분할선", "(-)형", "가로분할선", "세로분할선"}:
+        return "-형"
+    if s == "기타":
+        return "기타"
+    if s == "분할선있음":
+        return "분할선있음"
+    if "+" in s:
+        return "+형"
+    if "-" in s:
+        return "-형"
+    return LINE_UNKNOWN
+
 def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
-    inferred_line = selected_line
+    selected_line_norm = normalize_line_value(selected_line)
+    # '모름'은 추론을 막지 않도록 미선택과 같이 취급하고, 반환 시 선택값을 살린다.
+    inferred_line = selected_line_norm if selected_line_norm not in (None, LINE_UNKNOWN) else None
     cleaned = []
 
     for raw in [front_raw, back_raw]:
@@ -1394,7 +1467,89 @@ def normalize_imprint_inputs(front_raw: str, back_raw: str, selected_line):
             merged = re.sub(r"[\-/·•\s]+", "", val).upper()
             cleaned.append(merged)
 
-    return cleaned[0], cleaned[1], inferred_line
+    effective_line = inferred_line if inferred_line else selected_line_norm
+    return cleaned[0], cleaned[1], effective_line
+
+def parse_pill_reading_text(p_text: str) -> dict:
+    """AI 1회 판독 응답에서 각인·외형·분할선·추정약품명·브리핑을 꺼내 정규화한다."""
+    def extract_tag(tag_name):
+        if f"[{tag_name}]" in p_text:
+            return p_text.split(f"[{tag_name}]")[1].split("[")[0].strip().splitlines()[0].strip()
+        return ""
+
+    raw_drug = extract_tag("추정약품명")
+    raw_f = extract_tag("앞면각인")
+    raw_b = extract_tag("뒷면각인")
+    raw_c = extract_tag("색상")
+    raw_s = extract_tag("모양")
+    raw_fm = extract_tag("제형")
+    raw_ln = extract_tag("분할선")
+
+    sec_marker = "[유력 약품 · 부작용 및 현장표준지침 활용방안]"
+    brief = (sec_marker + "\n" + p_text.split(sec_marker)[1].strip()) if sec_marker in p_text else ""
+
+    new_f = "" if raw_f in ["", "없음"] else raw_f.upper()
+    new_b = "" if raw_b in ["", "없음"] else raw_b.upper()
+    new_c = normalize_visual_condition(raw_c, COLOR_OPTIONS)
+    new_s = normalize_visual_condition(raw_s, SHAPE_OPTIONS)
+    new_fm = normalize_visual_condition(raw_fm, FORM_OPTIONS)
+    new_ln = normalize_line_value(raw_ln)
+    new_drug = simplify_drug_keyword(raw_drug) if raw_drug not in ["", "없음"] else ""
+    return {
+        "drug": new_drug,
+        "front": new_f,
+        "back": new_b,
+        "color": new_c,
+        "shape": new_s,
+        "form": new_fm,
+        "line": new_ln,
+        "brief": brief,
+    }
+
+def majority_pick(values: list, tie_fallback=None):
+    """2~3회 판독값 중 과반(>=2) 값을 고른다. 과반이 없으면 tie_fallback."""
+    if not values:
+        return tie_fallback
+    counts = {}
+    for v in values:
+        counts[v] = counts.get(v, 0) + 1
+    best = max(counts.values())
+    if best >= 2:
+        for v in values:
+            if counts[v] == best:
+                return v
+    return tie_fallback
+
+def is_low_confidence_reading(reading: dict, db_items=None, db_total=None) -> bool:
+    """AI 1차 판독이 불확실해 자동 재판독(2회 추가)이 필요한지 결정한다.
+
+    낮은 확신으로 보는 경우:
+      - 앞·뒤 각인이 모두 없음
+      - 분할선이 모름/미기재
+      - 색·모양·제형이 모두 비어 있음
+      - DB 후보 0건
+      - DB 후보 6건 이상이면서 추정 약품명이 후보와 일치하지 않음
+    고확신이면 1회로 끝내고, 저확신일 때만 최대 3회 판독·다수결로 간다.
+    """
+    if not reading:
+        return True
+    if not (reading.get("front") or reading.get("back")):
+        return True
+    if reading.get("line") in (None, LINE_UNKNOWN):
+        return True
+    if not (reading.get("color") or reading.get("shape") or reading.get("form")):
+        return True
+    if db_total is not None:
+        if int(db_total) == 0:
+            return True
+        if int(db_total) >= 6:
+            name_matched = any(
+                "추정 약품명 일치" in str(it.get("_matched_note", ""))
+                for it in (db_items or [])[:20]
+            )
+            if not name_matched:
+                return True
+    return False
 
 def prepare_image(img_file, rotate_deg: int = 0):
     img_file.seek(0)
@@ -1474,9 +1629,74 @@ def local_privacy_ocr_check(img_bytes: bytes):
         return False, [], f"tesseract 사용 불가({type(e).__name__})"
     return True, _find_privacy_patterns(ocr_text or ""), ""
 
-def render_privacy_mask_controls(prefix: str, processed_img, file_id_key: str, default_pct: int = PRIVACY_MASK_DEFAULT_PCT, offline: bool = False):
+def detect_pill_mask_overlap(image, top_pct: int) -> bool:
+    """상단 가림 밴드(top_pct%)가 알약(전경 덩어리)과 겹치는지 결정적으로 추정한다.
+
+    - AI를 쓰지 않고 픽셀만으로 판단한다. (개인정보 가림과 같은 결정적 방식)
+    - 이미지를 96px 이내로 축소 + 약한 가우시안 블러를 적용해 격자선·눈금 글자 같은
+      얇은 선/글씨를 없앤 뒤, 테두리 중앙값을 배경색으로 보고 배경과 충분히 다른
+      픽셀이 일정 비율 이상인 '알약이 있는 행'이 가림 밴드 안에 드는지 본다.
+    - top_pct가 0이면 항상 False.
+    """
+    pct = max(0, min(50, int(top_pct or 0)))
+    if pct <= 0:
+        return False
+    width, height = image.size
+    if width <= 0 or height <= 0:
+        return False
+    band_h = int(round(height * pct / 100.0))
+    if band_h <= 0:
+        return False
+
+    scale = 96.0 / float(max(width, height))
+    sw = max(16, int(round(width * scale)))
+    sh = max(16, int(round(height * scale)))
+    try:
+        small = image.convert("RGB").resize((sw, sh), Image.BILINEAR)
+        small = small.filter(ImageFilter.GaussianBlur(radius=1.0))
+    except Exception:
+        return False
+    px = small.load()
+
+    border = []
+    for x in range(sw):
+        for y in (0, 1, sh - 2, sh - 1):
+            border.append(px[x, y])
+    for y in range(sh):
+        for x in (0, 1, sw - 2, sw - 1):
+            border.append(px[x, y])
+    if not border:
+        return False
+    br = sorted(p[0] for p in border)[len(border) // 2]
+    bg = sorted(p[1] for p in border)[len(border) // 2]
+    bb = sorted(p[2] for p in border)[len(border) // 2]
+
+    thr_row = max(2, int(sw * 0.04))
+    color_dist_threshold = 45.0
+    first_fg_row = None
+    for y in range(sh):
+        cnt = 0
+        for x in range(sw):
+            r, g, b = px[x, y]
+            d2 = (r - br) ** 2 + (g - bg) ** 2 + (b - bb) ** 2
+            if d2 > color_dist_threshold ** 2:
+                cnt += 1
+                if cnt >= thr_row:
+                    first_fg_row = y
+                    break
+        if first_fg_row is not None:
+            break
+    if first_fg_row is None:
+        return False
+    fg_y_orig = first_fg_row * height / float(sh)
+    return fg_y_orig < band_h
+
+def render_privacy_mask_controls(prefix: str, processed_img, file_id_key: str, default_pct: int = PRIVACY_MASK_DEFAULT_PCT, offline: bool = False, pill_overlap_check: bool = False):
     """상단 띠 방식 개인정보 가림 UI + 미리보기 + 로컬 OCR 검사를 렌더링하고,
     가림이 적용된 이미지와 전송 가능 여부를 반환한다.
+
+    pill_overlap_check=True(낱알 1정 모드)이면 가림 밴드가 알약을 덮는지
+    결정적으로 검사해 선제 경고를 띄운다.
 
     반환: (masked_img, privacy_safe, top_pct, mask_mode)
     """
@@ -1489,7 +1709,12 @@ def render_privacy_mask_controls(prefix: str, processed_img, file_id_key: str, d
 
     with st.container(border=True):
         st.markdown("**🔒 개인정보 가림 설정 — AI 전송 전 이미지에 직접 적용**")
-        if offline:
+        if pill_overlap_check:
+            if offline:
+                st.caption("낱알 1정 모드 기본값은 0%(가림 없음)입니다. 알약 사진에는 환자 성명·주민등록번호가 없어 보통 그대로 두면 되고, 필요할 때만 비율을 올리세요. 오프라인 모드에서는 이미지를 외부로 전송하지 않습니다.")
+            else:
+                st.caption("낱알 1정 모드 기본값은 0%(가림 없음)입니다. 알약 사진에는 환자 성명·주민등록번호가 없어 보통 그대로 두면 되고, 필요할 때만 비율을 올리세요. 가림이 알약을 덮으면 아래에 경고가 표시됩니다.")
+        elif offline:
             st.caption("상단의 환자 성명·주민등록번호 등이 보이는 부분을 '위에서부터 가릴 비율'로 지정하세요. 오프라인 모드에서는 이미지를 외부로 전송하지 않습니다. (알약이 가려지면 0%로 낮추세요)")
         else:
             st.caption("상단의 환자 성명·주민등록번호 등이 보이는 부분을 '위에서부터 가릴 비율'로 지정하세요. 지정한 영역은 AI 전송 전에 픽셀 단위로 가려집니다. (알약이 가려지면 0%로 낮추세요)")
@@ -1511,7 +1736,11 @@ def render_privacy_mask_controls(prefix: str, processed_img, file_id_key: str, d
                 key=mode_key,
             )
 
+        # 시간 로깅용(화면 노출 안 함 · 동작 변경 없음)
+        _t_mask0 = time.perf_counter()
         masked_img = apply_privacy_mask(processed_img, top_pct, mask_mode)
+        _overlap_hit = bool(pill_overlap_check and top_pct > 0 and detect_pill_mask_overlap(processed_img, top_pct))
+        st.session_state[f"{prefix}_mask_ms_last"] = round((time.perf_counter() - _t_mask0) * 1000, 2)
         if offline:
             if top_pct > 0:
                 prev_cap = f"🔒 가림 미리보기 — 상단 {top_pct}% {mask_mode} (오프라인 모드 · 전송 안 함)"
@@ -1521,17 +1750,27 @@ def render_privacy_mask_controls(prefix: str, processed_img, file_id_key: str, d
             prev_cap = f"🔒 가림 적용 미리보기 — 상단 {top_pct}% {mask_mode} (AI에는 이 이미지만 전송됨)"
         else:
             prev_cap = "가림 미적용 미리보기 — 이 이미지가 그대로 AI로 전송됩니다"
+        # v1.3: 가림 밴드가 알약을 덮으면 미리보기·기존 안내문보다 먼저, 눈에 띄게 경고
+        if _overlap_hit:
+            st.warning("⚠️ 가림 영역이 알약을 덮고 있습니다. 가림 비율을 낮추거나 알약을 아래쪽에 놓아 주세요.")
+
         st.image(masked_img, caption=prev_cap, use_container_width=True)
 
         if offline:
             if top_pct > 0:
                 st.info(f"🔒 개인정보 가림 영역: 상단 {top_pct}% ({mask_mode}) — 오프라인 모드에서는 이미지를 전송하지 않습니다")
             else:
-                st.warning("⚠️ 개인정보 가림 영역: 없음 (0%) — 오프라인 모드에서는 전송하지 않지만, 화면 공유 시 주의하세요.")
+                if pill_overlap_check:
+                    st.info("🔓 개인정보 가림 없음(0%) — 오프라인 모드에서는 이미지를 전송하지 않습니다.")
+                else:
+                    st.warning("⚠️ 개인정보 가림 영역: 없음 (0%) — 오프라인 모드에서는 전송하지 않지만, 화면 공유 시 주의하세요.")
         elif top_pct > 0:
             st.success(f"🔒 개인정보 가림 영역: 상단 {top_pct}% ({mask_mode}) — 전송 전 적용됨")
         else:
-            st.warning("⚠️ 개인정보 가림 영역: 없음 (0%) — 원본 그대로 전송됩니다. 상단에 환자 정보가 있으면 가림 비율을 올려 주세요.")
+            if pill_overlap_check:
+                st.info("🔓 개인정보 가림 없음(0%) — 낱알 사진은 그대로 AI로 전송됩니다. (알약 사진에는 환자 정보가 없습니다)")
+            else:
+                st.warning("⚠️ 개인정보 가림 영역: 없음 (0%) — 원본 그대로 전송됩니다. 상단에 환자 정보가 있으면 가림 비율을 올려 주세요.")
 
         buf = io.BytesIO()
         masked_img.save(buf, format="PNG")
@@ -1666,7 +1905,32 @@ def render_mfds_cards(items: list):
                     c_disp = f"{c_disp}·{item.get('COLOR_CLASS2')}"
                 st.caption(f"외형: {item.get('DRUG_SHAPE') or '-'} · {c_disp} · 분할선 {line_info}")
 
+def calc_mfds_line_match(item: dict, line_val):
+    """분할선 일치 여부를 반환한다. True/False, 판단하지 않음(None).
+
+    '모름(unknown)'과 미선택은 None — 필터도 감점도 하지 않는다.
+    """
+    ln = normalize_line_value(line_val)
+    if ln is None or ln == LINE_UNKNOWN:
+        return None
+    lines_combined = f"{item.get('LINE_FRONT') or ''} {item.get('LINE_BACK') or ''}"
+    if ln == LINE_NONE:
+        return ("+" not in lines_combined and "-" not in lines_combined)
+    if ln == "+형":
+        return ("+" in lines_combined)
+    if ln == "-형":
+        return ("-" in lines_combined)
+    if ln == "기타":
+        return bool(lines_combined.strip()) and "+" not in lines_combined and "-" not in lines_combined
+    if ln == "분할선있음":
+        return ("+" in lines_combined or "-" in lines_combined)
+    return None
+
 def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val) -> list:
+    color_val = normalize_visual_condition(color_val, COLOR_OPTIONS)
+    shape_val = normalize_visual_condition(shape_val, SHAPE_OPTIONS)
+    form_val = normalize_visual_condition(form_val, FORM_OPTIONS)
+    line_val = normalize_line_value(line_val)
     hits = []
     if color_val:
         synonyms = COLOR_SYNONYM_MAP.get(color_val, [color_val])
@@ -1691,7 +1955,7 @@ def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val) 
         elif form_val == "기타" and not any(k in form_text for k in ["정", "경질", "연질"]):
             hits.append("기타")
 
-    if line_val:
+    if line_val and line_val != LINE_UNKNOWN:
         lines_combined = item["_line_all"]
         if line_val == "없음" and ("+" not in lines_combined and "-" not in lines_combined):
             hits.append("분할선없음")
@@ -1719,6 +1983,13 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
     if not PILL_DB:
         return ([], False, 0) if return_total else ([], False)
 
+    # v1.3: 색·모양·제형의 모름 계열 값은 필터하지 않는다(내부에서 None 처리).
+    #       분할선은 필터에서 아예 빼고, 확인된 값일 때만 정렬 가점/감점에 쓴다.
+    color_val = normalize_visual_condition(color_val, COLOR_OPTIONS)
+    shape_val = normalize_visual_condition(shape_val, SHAPE_OPTIONS)
+    form_val = normalize_visual_condition(form_val, FORM_OPTIONS)
+    line_norm = normalize_line_value(line_val)
+
     f_norm = clean_imprint_key(front_txt)
     b_norm = clean_imprint_key(back_txt)
     targets = [t for t in [f_norm, b_norm] if t]
@@ -1727,7 +1998,14 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
     b_sim = to_similar_imprint(back_txt)
     sim_targets = [t for t in [f_sim, b_sim] if t]
 
-    selected_vis_count = sum(1 for x in [color_val, shape_val, form_val, line_val] if x)
+    # 분할선은 selected_vis_count(필터 조건 수)에 포함하지 않는다.
+    selected_vis_count = sum(1 for x in [color_val, shape_val, form_val] if x)
+
+    def line_penalty_of(item):
+        line_hit = calc_mfds_line_match(item, line_norm)
+        if line_hit is None:
+            return 0, None
+        return (0 if line_hit else 1), line_hit
 
     # AI 추정 약품명 부분 일치 부스트용 키 (공백 제거·소문자, 제형/용량 접미사 제거본 포함)
     hint_keys = []
@@ -1775,7 +2053,8 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
             else:
                 rank = 3
 
-            hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, line_val)
+            hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, None)
+            line_penalty, line_hit = line_penalty_of(item)
             name_boost = name_hint_boost(item)
             item_copy = dict(item)
             notes = []
@@ -1783,27 +2062,33 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
                 notes.append("유사문자 보정 일치(0↔O/1↔I↔L/5↔S/8↔B)")
             if hits:
                 notes.append(f"식약처 조건 일치 ({', '.join(hits)})")
+            if line_hit is True:
+                notes.append("분할선 일치")
             if name_boost == 0:
                 notes.append("추정 약품명 일치")
             if notes:
                 item_copy["_matched_note"] = " · ".join(notes)
 
-            sort_key = (name_boost, rank, -len(hits), len(item.get("ITEM_NAME", "")))
+            # 분할선은 감점으로만 반영(사라지지 않음)
+            sort_key = (name_boost, rank, -len(hits), line_penalty, len(item.get("ITEM_NAME", "")))
             if selected_vis_count > 0 and len(hits) == selected_vis_count:
                 strict_matches.append((sort_key, item_copy))
             fallback_matches.append((sort_key, item_copy))
         else:
             if selected_vis_count == 0:
                 continue
-            hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, line_val)
+            hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, None)
             if len(hits) == selected_vis_count:
+                line_penalty, line_hit = line_penalty_of(item)
                 item_copy = dict(item)
                 note_parts = [f"식약처 조건 일치 ({', '.join(hits)})"]
+                if line_hit is True:
+                    note_parts.append("분할선 일치")
                 name_boost = name_hint_boost(item)
                 if name_boost == 0:
                     note_parts.append("추정 약품명 일치")
                 item_copy["_matched_note"] = " · ".join(note_parts)
-                strict_matches.append(((name_boost, 0, -len(hits), len(item.get("ITEM_NAME", ""))), item_copy))
+                strict_matches.append(((name_boost, 0, -len(hits), line_penalty, len(item.get("ITEM_NAME", ""))), item_copy))
 
     if strict_matches:
         strict_matches.sort(key=lambda x: x[0])
@@ -2177,19 +2462,27 @@ if selected_tab == TAB_PILL:
         else:
             try:
                 cur_deg = st.session_state["pill_rotate_deg"]
+                _t_prep0 = time.perf_counter()
                 p_orig, p_proc = prepare_image(pill_file, cur_deg)
+                _prep_ms = (time.perf_counter() - _t_prep0) * 1000
             except Exception:
                 st.error("이미지 파일(JPG/PNG)만 업로드해 주세요.")
                 st.stop()
 
             # 🔒 AI 전송 전 결정적 개인정보 가림(상단 띠 방식) + 미리보기 + 로컬 OCR 검사
             p_masked, pill_privacy_safe, pill_mask_pct, pill_mask_mode = render_privacy_mask_controls(
-                "pill", p_proc, "last_pill_file_id", default_pct=PRIVACY_MASK_DEFAULT_PCT, offline=offline_mode
+                "pill", p_proc, "last_pill_file_id",
+                default_pct=PRIVACY_MASK_DEFAULT_PCT_SINGLE_PILL, offline=offline_mode, pill_overlap_check=True
             )
+            _mask_ms = st.session_state.get("pill_mask_ms_last", 0.0)
             if cur_deg:
                 st.caption(f"↻ 회전 {cur_deg}° 적용됨")
 
             cur_pill_id = f"{getattr(pill_file, 'file_id', pill_file.name)}_{pill_file.size}_{cur_deg}"
+            if cur_pill_id != st.session_state.get("pill_flow_file_id"):
+                st.session_state["pill_flow_file_id"] = cur_pill_id
+                st.session_state["pill_flow_started_at"] = time.perf_counter()
+            st.session_state["pill_timing_prep_ms"] = round(_prep_ms, 2)
             if offline_mode:
                 st.info("🔌 오프라인 모드 — 사진 자동 판독(AI)을 실행하지 않습니다. 아래 2번 칸에 각인·외형을 직접 입력해 검색하세요.")
             elif not pill_privacy_safe:
@@ -2229,7 +2522,7 @@ if selected_tab == TAB_PILL:
                 (식약처 제형 중 가장 가까운 1개만 정확히 선택: 정제, 경질, 연질, 기타)
 
                 [분할선]
-                (식약처 분할선 중 가장 가까운 1개만 정확히 선택: 없음, +형, -형, 기타)
+                (식약처 분할선 중 가장 가까운 1개만 선택: 없음, +형, -형, 기타. 홈이 없다는 것을 확인했을 때만 '없음', 사진에서 홈 유무가 불확실하면 '모름'으로 적으세요.)
 
                 [유력 약품 · 부작용 및 현장표준지침 활용방안]
                 - 유력 약품 : (추정 약품명과 성분·효능을 1줄로 간결하게)
@@ -2238,41 +2531,68 @@ if selected_tab == TAB_PILL:
                 """
                 with st.status("⚡ AI 알약 판독 진행 중...", expanded=True) as status:
                     try:
-                        st.write(f"① 이미지 선명도 · 대비 보정 · 개인정보 가림 적용 완료 (상단 {pill_mask_pct}% {pill_mask_mode})")
+                        mask_note = f"상단 {pill_mask_pct}% {pill_mask_mode}" if pill_mask_pct > 0 else "가림 없음(0%)"
+                        st.write(f"① 이미지 선명도 · 대비 보정 · 개인정보 가림 적용 완료 ({mask_note})")
                         st.write("② 각인 문자 · 분할선 · 외형 AI 판독 중...")
+                        _t_ai0 = time.perf_counter()
                         p_res = call_gemini_safe(
                             [pill_prompt, p_masked],
                             {"temperature": 0.1, "max_output_tokens": 450},
                         )
-                        p_text = mask_sensitive_info(p_res.text)
+                        _ai_ms_list = [round((time.perf_counter() - _t_ai0) * 1000, 1)]
+                        readings = [parse_pill_reading_text(mask_sensitive_info(p_res.text))]
 
                         st.write("③ 식약처 낱알 DB · 2023 표준지침 대조 중...")
+                        # 1차 판독의 확신도를 먼저 본다. 확신이 낮을 때만 앱이 알아서 2회 더 판독한다.
+                        _r0 = readings[0]
+                        _fc0, _bc0, _el0 = normalize_imprint_inputs(_r0["front"], _r0["back"], _r0["line"])
+                        _probe_items, _, _probe_total = search_local_pill_db(
+                            _fc0, _bc0, _r0["color"], _r0["shape"], _r0["form"], _el0,
+                            name_hint=_r0["drug"], return_total=True,
+                        )
+                        _low_conf = AI_REREAD_LOW_CONFIDENCE and is_low_confidence_reading(_r0, _probe_items, _probe_total)
+                        if _low_conf:
+                            st.write(f"④ 확신도가 낮아 자동 재판독 {AI_REREAD_EXTRA_COUNT}회 추가 중... (최대 {AI_MULTI_VOTE_COUNT}회)")
+                            for _extra_i in range(AI_REREAD_EXTRA_COUNT):
+                                _t_ai1 = time.perf_counter()
+                                p_res = call_gemini_safe(
+                                    [pill_prompt, p_masked],
+                                    {"temperature": 0.1, "max_output_tokens": 450},
+                                )
+                                _ai_ms_list.append(round((time.perf_counter() - _t_ai1) * 1000, 1))
+                                readings.append(parse_pill_reading_text(mask_sensitive_info(p_res.text)))
 
-                        def extract_tag(tag_name):
-                            if f"[{tag_name}]" in p_text:
-                                return p_text.split(f"[{tag_name}]")[1].split("[")[0].strip().splitlines()[0].strip()
-                            return ""
+                        if len(readings) >= 2:
+                            # 필드별 다수결. 분할선은 과반이 없으면 '모름'(필터·감점 없음)으로 안전 처리.
+                            new_f = majority_pick([r["front"] for r in readings], readings[0]["front"])
+                            new_b = majority_pick([r["back"] for r in readings], readings[0]["back"])
+                            new_c = majority_pick([r["color"] for r in readings], readings[0]["color"])
+                            new_s = majority_pick([r["shape"] for r in readings], readings[0]["shape"])
+                            new_fm = majority_pick([r["form"] for r in readings], readings[0]["form"])
+                            new_ln = majority_pick([r["line"] for r in readings], LINE_UNKNOWN)
+                            new_drug = majority_pick([r["drug"] for r in readings], readings[0]["drug"])
+                            brief = readings[0]["brief"]
+                        else:
+                            new_f, new_b = _r0["front"], _r0["back"]
+                            new_c, new_s, new_fm, new_ln = _r0["color"], _r0["shape"], _r0["form"], _r0["line"]
+                            new_drug = _r0["drug"]
+                            brief = _r0["brief"]
 
-                        raw_drug = extract_tag("추정약품명")
-                        raw_f = extract_tag("앞면각인")
-                        raw_b = extract_tag("뒷면각인")
-                        raw_c = extract_tag("색상")
-                        raw_s = extract_tag("모양")
-                        raw_fm = extract_tag("제형")
-                        raw_ln = extract_tag("분할선")
+                        # 시간 로깅용(화면 미노출 · 동작 변경 없음)
+                        _flow_total_ms = round((time.perf_counter() - st.session_state.get("pill_flow_started_at", time.perf_counter())) * 1000, 1)
+                        st.session_state["pill_timing_ai_ms"] = _ai_ms_list
+                        st.session_state["pill_timing_readings"] = len(readings)
+                        st.session_state["pill_timing_low_conf"] = bool(_low_conf)
+                        st.session_state["pill_timing_total_ms"] = _flow_total_ms
+                        logger.info(
+                            "[TIMING] pill_readings=%d low_conf=%s prep_ms=%.1f mask_ms=%.1f ai_ms=%s db_probe_total=%s total_ms=%.1f",
+                            len(readings), _low_conf, st.session_state.get("pill_timing_prep_ms", -1.0),
+                            _mask_ms, _ai_ms_list, _probe_total, _flow_total_ms,
+                        )
 
-                        sec_marker = "[유력 약품 · 부작용 및 현장표준지침 활용방안]"
-                        brief = (sec_marker + "\n" + p_text.split(sec_marker)[1].strip()) if sec_marker in p_text else ""
-
-                        new_f = "" if raw_f in ["", "없음"] else raw_f.upper()
-                        new_b = "" if raw_b in ["", "없음"] else raw_b.upper()
-                        new_c = raw_c if raw_c in COLOR_OPTIONS else None
-                        new_s = raw_s if raw_s in SHAPE_OPTIONS else None
-                        new_fm = raw_fm if raw_fm in FORM_OPTIONS else None
-                        new_ln = raw_ln if raw_ln in LINE_OPTIONS else None
-
+                        st.session_state["pill_timing_pending"] = True
                         st.session_state["last_pill_file_id"] = cur_pill_id
-                        st.session_state["pill_drug_name"] = simplify_drug_keyword(raw_drug) if raw_drug not in ["", "없음"] else ""
+                        st.session_state["pill_drug_name"] = new_drug
                         st.session_state["pill_front"] = new_f
                         st.session_state["pill_back"] = new_b
                         st.session_state["pill_color"] = new_c
@@ -2347,7 +2667,7 @@ if selected_tab == TAB_PILL:
                   "color": "식약처 16색 중 1개만: 하양, 노랑, 주황, 분홍, 빨강, 갈색, 연두, 초록, 청록, 파랑, 남색, 자주, 보라, 회색, 검정, 투명",
                   "shape": "식약처 모양 중 1개만: 원형, 타원형, 반원형, 삼각형, 사각형, 마름모, 장방형, 오각형, 육각형, 팔각형, 기타",
                   "form": "식약처 제형 중 1개만: 정제, 경질, 연질, 기타",
-                  "line": "식약처 분할선 중 1개만: 없음, +형, -형, 기타",
+                  "line": "식약처 분할선 중 1개만: 없음, +형, -형, 기타 (홈 유무가 불확실하면 '모름')",
                   "note": "각인 유무 또는 뒤집힘 여부 등 1줄 현장 메모"
                 }
                 """
@@ -2380,10 +2700,10 @@ if selected_tab == TAB_PILL:
                                 f_txt = ""
                             if b_txt in ["없음", "NONE", "NULL"]:
                                 b_txt = ""
-                            c_val = p_item.get("color") if p_item.get("color") in COLOR_OPTIONS else None
-                            s_val = p_item.get("shape") if p_item.get("shape") in SHAPE_OPTIONS else None
-                            fm_val = p_item.get("form") if p_item.get("form") in FORM_OPTIONS else None
-                            ln_val = p_item.get("line") if p_item.get("line") in LINE_OPTIONS else None
+                            c_val = normalize_visual_condition(p_item.get("color"), COLOR_OPTIONS)
+                            s_val = normalize_visual_condition(p_item.get("shape"), SHAPE_OPTIONS)
+                            fm_val = normalize_visual_condition(p_item.get("form"), FORM_OPTIONS)
+                            ln_val = normalize_line_value(p_item.get("line"))
                             note_val = mask_sensitive_info(str(p_item.get("note") or "").strip())
 
                             clean_pills.append({
@@ -2462,6 +2782,9 @@ if selected_tab == TAB_PILL:
             sel_line = single_chip_selector("분할선", LINE_OPTIONS, "pill_line")
 
     front_clean, back_clean, effective_line = normalize_imprint_inputs(front_raw, back_raw, sel_line)
+    # '모름'은 입력 조건으로 세지 않고, 분할선이 확인된 경우에만 조건 표시·AI 설명에 넣는다.
+    effective_line_norm = normalize_line_value(effective_line)
+    line_for_cond = effective_line if effective_line_norm not in (None, LINE_UNKNOWN) else None
 
     cur_pill_sig = (front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line)
     if st.session_state["prev_pill_sig"] is not None and st.session_state["prev_pill_sig"] != cur_pill_sig:
@@ -2470,14 +2793,24 @@ if selected_tab == TAB_PILL:
         st.session_state["pill_result_page"] = 1
     st.session_state["prev_pill_sig"] = cur_pill_sig
 
-    has_any_input = any([front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line])
+    has_any_input = any([front_clean, back_clean, sel_color, sel_shape, sel_form, line_for_cond])
     if has_any_input:
         # AI 추정 약품명(pill_drug_name) 일치 항목을 정렬 최우선으로 부스트 + 전체 건수 반환
+        _t_db0 = time.perf_counter()
         pill_items, is_strict_match, pill_total_count = search_local_pill_db(
             front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line,
             name_hint=st.session_state.get("pill_drug_name", ""),
             return_total=True,
         )
+        _db_ms = round((time.perf_counter() - _t_db0) * 1000, 2)
+        if st.session_state.get("pill_timing_pending"):
+            st.session_state["pill_timing_pending"] = False
+            _total_to_result_ms = round((time.perf_counter() - st.session_state.get("pill_flow_started_at", time.perf_counter())) * 1000, 1)
+            logger.info(
+                "[TIMING] pill_result db_ms=%.2f readings=%s ai_ms=%s total_to_result_ms=%.1f candidates=%s",
+                _db_ms, st.session_state.get("pill_timing_readings"), st.session_state.get("pill_timing_ai_ms"),
+                _total_to_result_ms, pill_total_count,
+            )
     else:
         pill_items, is_strict_match, pill_total_count = [], False, 0
 
@@ -2517,8 +2850,8 @@ if selected_tab == TAB_PILL:
                 cond_list.append(f"색상:{sel_color}")
             if sel_form:
                 cond_list.append(f"제형:{sel_form}")
-            if effective_line:
-                cond_list.append(f"분할선:{effective_line}")
+            if line_for_cond:
+                cond_list.append(f"분할선:{line_for_cond}")
 
             db_context_lines = []
             for it in pill_items[:10]:
@@ -2621,8 +2954,8 @@ if selected_tab == TAB_PILL:
             active_conds.append(f"색상: {sel_color}")
         if sel_form:
             active_conds.append(f"제형: {sel_form}")
-        if effective_line:
-            active_conds.append(f"분할선: {effective_line}")
+        if line_for_cond:
+            active_conds.append(f"분할선: {line_for_cond}")
 
         chips_html = "".join(f"<span class='cond-chip'>{html.escape(c)}</span>" for c in active_conds)
         st.markdown(f"<div style='margin-bottom: 8px;'>{chips_html}</div>", unsafe_allow_html=True)
