@@ -2582,7 +2582,7 @@ if st.session_state["current_view"] == "HOME":
             else:
                 break
 
-        _db_all = load_pill_db()
+        _db_all = PILL_DB or []
         _hq_scored = []
         for _it in _db_all:
             _nm = str(_it.get("ITEM_NAME") or "")
