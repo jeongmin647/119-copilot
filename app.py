@@ -3472,31 +3472,37 @@ elif selected_tab == TAB_RX:
     render_result_disclaimer()
 
 # ------------------------------------------
-# TAB 3: 부록 (서브 탭: 주의 • 경고 / 증상별 현장처치)
+# TAB 3: 부록 (서브 탭: 주의 • 경고 / 증상별 현장처치 / 테스트 · 특징 안내)
 # ------------------------------------------
 else:
-    st.markdown('<div id="appendix-top"></div>', unsafe_allow_html=True)
-    components.html(
-        """
-        <script>
-        (function() {
-          try {
-            const pDoc = window.parent.document;
-            const anchor = pDoc.getElementById("appendix-top");
-            if (anchor) {
-              anchor.scrollIntoView({ behavior: "auto", block: "start" });
-            }
-            const mainEl = pDoc.querySelector("section.main") || pDoc.querySelector('[data-testid="stAppViewContainer"]');
-            if (mainEl) mainEl.scrollTop = 0;
-            if (pDoc.body) pDoc.body.scrollTop = 0;
-            if (pDoc.documentElement) pDoc.documentElement.scrollTop = 0;
-            window.parent.scrollTo(0, 0);
-          } catch (e) {}
-        })();
-        </script>
-        """,
-        height=0,
-    )
+    if st.session_state.get("_last_rendered_tab") != TAB_APPENDIX:
+        _scroll_nonce = int(st.session_state.get("_scroll_nonce", 0)) + 1
+        st.session_state["_scroll_nonce"] = _scroll_nonce
+        components.html(
+            f"""
+            <!-- scroll-top:{_scroll_nonce} -->
+            <script>
+            (function() {{
+              function goTop() {{
+                try {{
+                  const pDoc = window.parent.document;
+                  ['section.main', '[data-testid="stAppViewContainer"]', '.main'].forEach(function(sel) {{
+                    var el = pDoc.querySelector(sel);
+                    if (el) el.scrollTop = 0;
+                  }});
+                  if (pDoc.body) pDoc.body.scrollTop = 0;
+                  if (pDoc.documentElement) pDoc.documentElement.scrollTop = 0;
+                  window.parent.scrollTo({{ top: 0, left: 0, behavior: "instant" }});
+                }} catch (e) {{}}
+              }}
+              goTop();
+              requestAnimationFrame(goTop);
+              setTimeout(goTop, 80);
+            }})();
+            </script>
+            """,
+            height=0,
+        )
 
     sub_tab = st.radio(
         "부록 선택",
@@ -3557,22 +3563,31 @@ else:
         if not matched_rules:
             st.warning(f"'{app_query}'에 해당하는 주의 • 경고 항목이 없습니다.")
         else:
+            _short_warn = {
+                "ntg_contra": "흉통 시에도 NTG 설하투여 절대 금기 (치명적 저혈압 유발)",
+                "bleeding_risk": "경미한 두부외상·낙상에도 두개내 출혈 위험 — 상급병원 이송 고려",
+                "hypoglycemia": "의식저하·식은땀 시 즉시 혈당 측정 (성인 70 / 소아 60 미만 포도당)",
+                "intoxication_sedation": "과다복용 의심 시 기도개방·산소투여 · 잔여 알약·약봉투 지참",
+                "cardio_hypotension": "어지럼·실신 시 기립성 저혈압·서맥 확인 · 낙상 2차 손상 주의",
+            }
             for idx, r in enumerate(matched_rules, start=1):
                 is_focused = (r["id"] == focus_id)
                 should_expand = True if (is_focused or bool(app_query)) else False
                 sev_cls = f"sev-{r.get('severity', 'danger')}"
+                short_line = _short_warn.get(r["id"], r["warning"])
 
                 st.markdown(
                     f"""
                     <div class="med-card {sev_cls}">
                       <div class="med-card-title">{idx}. {r['title']}</div>
-                      <div class="med-card-body" style="margin-top: 4px;">{r['warning']}</div>
+                      <div class="med-card-body" style="margin-top: 4px;">{html.escape(short_line)}</div>
                     </div>
                     """,
                     unsafe_allow_html=True,
                 )
 
                 with st.expander("📖 상세 지침 · 대표 각인 · 키워드 보기", expanded=should_expand):
+                    st.markdown(f"**핵심 주의:** {r['warning']}")
                     kw_badges = " ".join([
                         f"<span style='display:inline-block; background-color:rgba(37,99,235,0.14); color:#60A5FA; "
                         f"border:1px solid rgba(96,165,250,0.35); border-radius:6px; padding:2px 8px; "
@@ -3694,3 +3709,5 @@ else:
                 st.button("시연② 흉통 금기약", key="appx_s2", on_click=apply_sample_viagra, use_container_width=True)
             with _sc3:
                 st.button("시연③ 다중 처방전", key="appx_s3", on_click=apply_sample_rx, use_container_width=True)
+
+st.session_state["_last_rendered_tab"] = selected_tab
