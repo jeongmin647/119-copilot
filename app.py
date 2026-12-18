@@ -4,15 +4,18 @@ import gzip
 import json
 import re
 import html
+import io
 import urllib.parse
 import streamlit as st
 import streamlit.components.v1 as components
-from PIL import Image, ImageOps, ImageEnhance
+from PIL import Image, ImageOps, ImageEnhance, ImageDraw, ImageFilter
 from google import genai
 
 st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", layout="centered")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+APP_VERSION = "v1.2"
+RESULT_DISCLAIMER = "본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요."
 
 # 확장자(.png/.jpg/.jpeg/.webp) 자동 탐색 헬퍼
 def get_asset_path(filename: str) -> str:
@@ -436,6 +439,57 @@ st.markdown(
         .sev-info .med-card-body { color: #DBEAFE; }
         .sev-info .med-card-guide { color: #BFDBFE; }
       }
+
+      /* 15. 결과 확신도 배지 · 고정 고지문 (라이트/다크 모두 가독) */
+      .conf-badge {
+        display: inline-block;
+        padding: 9px 15px;
+        border-radius: 12px;
+        font-size: 15px;
+        font-weight: 800;
+        line-height: 1.35;
+        letter-spacing: -0.01em;
+        margin: 2px 0;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+      }
+      .conf-green {
+        background: rgba(16, 185, 129, 0.14);
+        color: #047857;
+        border: 1.5px solid rgba(16, 185, 129, 0.45);
+      }
+      .conf-amber {
+        background: rgba(245, 158, 11, 0.16);
+        color: #B45309;
+        border: 1.5px solid rgba(217, 119, 6, 0.50);
+      }
+      .conf-red {
+        background: rgba(220, 38, 38, 0.12);
+        color: #B91C1C;
+        border: 1.5px solid rgba(220, 38, 38, 0.45);
+      }
+      .result-disclaimer {
+        font-size: 11.5px;
+        line-height: 1.5;
+        opacity: 0.72;
+        margin: 2px 0;
+      }
+      @media (prefers-color-scheme: dark) {
+        .conf-green {
+          background: rgba(16, 185, 129, 0.18);
+          color: #6EE7B7;
+          border-color: rgba(52, 211, 153, 0.55);
+        }
+        .conf-amber {
+          background: rgba(245, 158, 11, 0.18);
+          color: #FCD34D;
+          border-color: rgba(251, 191, 36, 0.55);
+        }
+        .conf-red {
+          background: rgba(220, 38, 38, 0.20);
+          color: #FCA5A5;
+          border-color: rgba(248, 113, 113, 0.55);
+        }
+      }
     </style>
     """,
     unsafe_allow_html=True,
@@ -600,6 +654,12 @@ APP_SUB_OPTIONS = [APP_SUB_WARNING, APP_SUB_TREATMENT]
 
 MODE_SINGLE_PILL = "SINGLE"
 MODE_POUCH_PILL = "POUCH"
+
+# 🔒 개인정보 가림(마스킹) 모드 — AI 전송 전 결정적 픽셀 처리
+PRIVACY_MASK_MODE_BLACK = "검정 채우기"
+PRIVACY_MASK_MODE_BLUR = "흐림(블러)"
+PRIVACY_MASK_MODES = [PRIVACY_MASK_MODE_BLACK, PRIVACY_MASK_MODE_BLUR]
+PRIVACY_MASK_DEFAULT_PCT = 20
 
 COLOR_OPTIONS = [
     "하양", "노랑", "주황", "분홍",
@@ -874,6 +934,31 @@ def load_local_pill_db():
 
 PILL_DB = load_local_pill_db()
 
+def get_pill_db_baseline_date():
+    """식약처 낱알 DB 기준일을 메타데이터 파일 → gz 파일 갱신 시각 순으로 확인한다. 모르면 '확인 불가'."""
+    db_path = os.path.join(BASE_DIR, "pills_db.json.gz")
+    meta_path = os.path.join(BASE_DIR, "pills_db_meta.json")
+    try:
+        if os.path.exists(meta_path):
+            with open(meta_path, "r", encoding="utf-8") as mf:
+                meta = json.load(mf)
+            if isinstance(meta, dict):
+                for k in ["baseline_date", "updated_at", "updated", "date", "as_of"]:
+                    val = str(meta.get(k) or "").strip()
+                    if val:
+                        m = re.search(r"\d{4}-\d{2}-\d{2}", val)
+                        return m.group(0) if m else val
+    except Exception:
+        pass
+    try:
+        if os.path.exists(db_path):
+            return time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(db_path)))
+    except Exception:
+        pass
+    return "확인 불가"
+
+PILL_DB_BASELINE_DATE = get_pill_db_baseline_date()
+
 def find_db_sample_item(keywords: list):
     for kw in keywords:
         kw_low = re.sub(r"\s+", "", kw).lower()
@@ -889,6 +974,8 @@ for key, default in [
     ("appendix_subtab", APP_SUB_WARNING),
     ("pill_scan_target", MODE_SINGLE_PILL),
     ("pill_uploader_ver", 0),
+    ("pill_result_page", 1),
+    ("pill_offline_mode", False),
     ("last_pill_file_id", ""),
     ("pill_rotate_deg", 0),
     ("last_pouch_file_id", ""),
@@ -908,6 +995,12 @@ for key, default in [
     ("rx_rotate_deg", 0),
     ("rx_analysis", ""),
     ("rx_drug_list", ""),
+    ("pill_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT),
+    ("pill_mask_mode", PRIVACY_MASK_MODE_BLACK),
+    ("pouch_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT),
+    ("pouch_mask_mode", PRIVACY_MASK_MODE_BLACK),
+    ("rx_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT),
+    ("rx_mask_mode", PRIVACY_MASK_MODE_BLACK),
     ("appendix_focus_rule", ""),
     ("appendix_solo_only", False),
     ("scroll_top_on_next_render", False),
@@ -993,7 +1086,7 @@ def render_section_with_guide(
             )
 
 # 고위험 레드플래그 경고창 렌더러 (다크모드 눈부심 완화 적용)
-def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False, prefix: str = "rf"):
+def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False, prefix: str = "rf", skip_rule_ids: set = None):
     clean_names = [d.strip().lower() for d in drug_names if d and d.strip()]
 
     if is_single_pill_tab:
@@ -1002,13 +1095,13 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
         else:
             if not db_items:
                 return set()
+            item_texts = []
+            for it in db_items[:300]:
+                txt = f"{it.get('ITEM_NAME') or ''} {it.get('CLASS_NAME') or ''}".strip().lower()
+                if txt:
+                    item_texts.append(txt)
             if len(db_items) > 3:
-                st.caption("ℹ️ 동일 각인 품목이 여러 건입니다. 뒷면 각인이나 외형 조건을 추가하면 해당 약물의 주의 경고가 표시됩니다.")
-                return set()
-            item_texts = [
-                f"{it.get('ITEM_NAME') or ''} {it.get('CLASS_NAME') or ''}".lower()
-                for it in db_items
-            ]
+                st.caption(f"ℹ️ 동일 각인이 {len(db_items)}건이라 약 이름·분류까지 함께 대조해 경고를 판정했습니다. 뒷면 각인이나 외형 조건을 추가하면 더 정확해집니다.")
     else:
         item_texts = list(clean_names)
         for it in db_items:
@@ -1028,6 +1121,17 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
             if any(kw in txt for kw in rule["keywords"]):
                 triggered.append(rule)
                 break
+
+    # 이미 같은 화면에서 렌더링된 규칙 ID는 중복 표시하지 않음
+    skip_ids = set(skip_rule_ids or set())
+    if skip_ids:
+        triggered = [r for r in triggered if r.get("id") not in skip_ids]
+
+    if not triggered:
+        return set()
+
+    st.subheader("⚠️ 현장 필독 경고")
+    st.caption("식약처 DB · 2023 개정 현장표준지침 기준 고위험 약물 경고입니다. 같은 규칙은 아래 AI 현장 브리핑에서 중복 표시하지 않습니다.")
 
     for r in triggered:
         sev_cls = f"sev-{r.get('severity', 'danger')}"
@@ -1054,8 +1158,16 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
 
 # AI 현장 브리핑 카드 렌더러
 def render_structured_briefing(raw_text: str, prefix: str = "brief", skip_rule_ids: set = None):
+    """AI 브리핑을 섹션별 카드로 렌더링한다.
+
+    - skip_rule_ids: 이미 레드플래그 카드로 표시된 규칙 ID. 해당 규칙의 불렛은 브리핑에서 통째로 생략(중복 방지).
+    - 부록 바로가기 버튼은 한 화면에서 같은 규칙당 1개만 렌더링(브리핑 내 중복 버튼 제거).
+    """
     if not raw_text:
         return
+
+    skip_ids = set(skip_rule_ids or set())
+    emitted_rule_ids = set()
 
     sections = []
     cur_title = ""
@@ -1079,35 +1191,50 @@ def render_structured_briefing(raw_text: str, prefix: str = "brief", skip_rule_i
         sections.append((cur_title, cur_bullets))
 
     for sec_idx, (sec_title, bullets) in enumerate(sections):
+        rendered_bullets = []
+        for b_idx, b in enumerate(bullets):
+            guide_badge = ""
+            g_match = re.search(
+                r"[\[\(]\s*(?:지침\s*[:：]\s*)?((?:2023년\s*개정|지침)[^\]\)]+)[\]\)]",
+                b,
+            )
+            if g_match:
+                guide_badge = g_match.group(1).strip()
+                b = re.sub(
+                    r"\s*[\[\(]\s*(?:지침\s*[:：]\s*)?(?:2023년\s*개정|지침)[^\]\)]+[\]\)]",
+                    "",
+                    b,
+                ).strip()
+            elif "2023년 개정" in b:
+                raw_match = re.search(r"(2023년\s*개정.+)$", b)
+                if raw_match:
+                    guide_badge = raw_match.group(1).strip()
+                    b = b[:raw_match.start()].rstrip(" :-·")
+
+            target_rule_id = match_guideline_rule_id(guide_badge) if guide_badge else ""
+
+            # 이미 레드플래그 카드로 표시된 규칙 ID는 브리핑에서 불렛 전체를 생략
+            if target_rule_id and target_rule_id in skip_ids:
+                continue
+
+            escaped_b = html.escape(b)
+            escaped_b = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped_b)
+            if ":" in escaped_b and "<strong>" not in escaped_b:
+                head, rest = escaped_b.split(":", 1)
+                if len(head.strip()) <= 28:
+                    escaped_b = f"<strong>{head.strip()}</strong> : {rest.strip()}"
+
+            if escaped_b or guide_badge:
+                rendered_bullets.append((b_idx, escaped_b, guide_badge, target_rule_id))
+
+        # 생략 후 남은 불렛이 없는 섹션은 빈 카드를 만들지 않고 통째로 건너뜀
+        if not rendered_bullets:
+            continue
+
         with st.container(border=True):
             if sec_title:
                 st.markdown(f"#### 📌 {sec_title}")
-            for b_idx, b in enumerate(bullets):
-                guide_badge = ""
-                g_match = re.search(
-                    r"[\[\(]\s*(?:지침\s*[:：]\s*)?((?:2023년\s*개정|지침)[^\]\)]+)[\]\)]",
-                    b,
-                )
-                if g_match:
-                    guide_badge = g_match.group(1).strip()
-                    b = re.sub(
-                        r"\s*[\[\(]\s*(?:지침\s*[:：]\s*)?(?:2023년\s*개정|지침)[^\]\)]+[\]\)]",
-                        "",
-                        b,
-                    ).strip()
-                elif "2023년 개정" in b:
-                    raw_match = re.search(r"(2023년\s*개정.+)$", b)
-                    if raw_match:
-                        guide_badge = raw_match.group(1).strip()
-                        b = b[:raw_match.start()].rstrip(" :-·")
-
-                escaped_b = html.escape(b)
-                escaped_b = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped_b)
-                if ":" in escaped_b and "<strong>" not in escaped_b:
-                    head, rest = escaped_b.split(":", 1)
-                    if len(head.strip()) <= 28:
-                        escaped_b = f"<strong>{head.strip()}</strong> : {rest.strip()}"
-
+            for b_idx, escaped_b, guide_badge, target_rule_id in rendered_bullets:
                 if escaped_b:
                     st.markdown(
                         f"<div style='font-size: 15px; line-height: 1.65; margin-bottom: 6px;'>• {escaped_b}</div>",
@@ -1115,14 +1242,78 @@ def render_structured_briefing(raw_text: str, prefix: str = "brief", skip_rule_i
                     )
 
                 if guide_badge:
-                    target_rule_id = match_guideline_rule_id(guide_badge)
-                    if target_rule_id not in (skip_rule_ids or set()):
+                    if target_rule_id and target_rule_id not in emitted_rule_ids:
+                        emitted_rule_ids.add(target_rule_id)
                         st.button(
                             f"📖 {guide_badge}  ▸ 부록 바로가기",
                             key=f"{prefix}_guide_btn_{sec_idx}_{b_idx}",
                             on_click=jump_to_appendix,
                             args=(target_rule_id,),
                         )
+                    else:
+                        st.caption(f"📖 {guide_badge}")
+
+# ==========================================
+# 결과 화면 공통 UI — 확신도 배지 · 고정 고지문 · 입력값 요약
+# ==========================================
+def render_confidence_badge(level: str, text: str):
+    css = {"green": "conf-green", "amber": "conf-amber", "red": "conf-red"}.get(level, "conf-red")
+    st.markdown(f"<div class='conf-badge {css}'>{html.escape(text)}</div>", unsafe_allow_html=True)
+
+def render_result_disclaimer():
+    st.markdown(
+        f"<div class='result-disclaimer'>ℹ️ {html.escape(RESULT_DISCLAIMER)}</div>",
+        unsafe_allow_html=True,
+    )
+
+def render_result_badge_row(level: str, text: str):
+    """결과 최상단용: 확신도 배지 + 고정 고지문을 나란히 표시."""
+    c_badge, c_disc = st.columns([1.5, 2.1], vertical_alignment="center")
+    with c_badge:
+        render_confidence_badge(level, text)
+    with c_disc:
+        render_result_disclaimer()
+
+def calc_pill_confidence(pill_items: list, total_count: int, front_clean: str, back_clean: str):
+    """식약처 낱알 DB 매칭 결과를 3단계 확신도로 판정한다.
+
+    - green: 후보 1건 또는 추정 약품명과 DB 이름 일치 → "확정에 가까움"
+    - amber: 후보 2~5건 → "후보 N건 · 확인 필요"
+    - red:   후보 6건 이상 또는 각인 미입력(0건 포함) → "불확실"
+    반환: (level, 배지 문구)
+    """
+    items = pill_items or []
+    total_n = max(int(total_count or 0), len(items))
+    has_imprint = bool(front_clean or back_clean)
+
+    if not has_imprint:
+        return "red", "⚠️ 불확실 · 각인 미입력 — 앞·뒤 각인을 추가하세요"
+    if total_n == 0:
+        return "red", "⚠️ 불확실 · 일치 후보 없음 — 각인·외형을 다시 확인하세요"
+
+    name_matched = any(
+        "추정 약품명 일치" in str(it.get("_matched_note", "")) for it in items[:20]
+    )
+    if total_n == 1:
+        return "green", "✅ 확정에 가까움 · DB 1건 일치"
+    if name_matched:
+        return "green", "✅ 확정에 가까움 · 추정 약품명과 DB 이름 일치"
+    if total_n <= 5:
+        return "amber", f"🔍 후보 {total_n}건 · 확인 필요"
+    if back_clean:
+        return "red", f"⚠️ 불확실 · 후보 {total_n}건 — 각인·외형 조건을 추가하세요"
+    return "red", f"⚠️ 불확실 · 후보 {total_n}건 — 뒷면 각인을 추가하세요"
+
+def calc_rx_confidence(rx_drugs: list, rx_db_map: dict):
+    """처방전 탭: 인식된 약품명의 식약처 DB 매칭 커버리지로 확신도 배지 문구를 만든다."""
+    if not rx_drugs:
+        return "red", "⚠️ 불확실 · 약품명이 인식되지 않았습니다"
+    unmatched = [d for d in rx_drugs if not rx_db_map.get(d)]
+    if unmatched:
+        return "red", f"⚠️ 불확실 · DB 미매칭 약품 {len(unmatched)}개 — 약품명 철자를 확인하세요"
+    if len(rx_drugs) == 1 and len(rx_db_map.get(rx_drugs[0], [])) == 1:
+        return "green", "✅ 확정에 가까움 · DB 1건 일치"
+    return "green", f"✅ 약품 {len(rx_drugs)}개 모두 식약처 DB와 이름 일치"
 
 def single_chip_selector(label: str, options: list, key: str):
     if hasattr(st, "pills"):
@@ -1215,6 +1406,155 @@ def prepare_image(img_file, rotate_deg: int = 0):
     processed = ImageEnhance.Contrast(image).enhance(1.35)
     processed = ImageEnhance.Sharpness(processed).enhance(1.6)
     return image, processed
+
+# ==========================================
+# 🔒 개인정보 가림(마스킹) — AI 판단 없이 픽셀 단위로 결정적 적용
+# ==========================================
+def apply_privacy_mask(image, top_pct: int, mode: str):
+    """이미지 상단 띠(band) 영역을 결정적으로 가린 사본을 반환한다.
+
+    - 검정 채우기: 상단 band를 검은색으로 덮는다.
+    - 흐림(블러): 상단 band를 축소→확대(픽셀화) 후 가우시안 블러를 적용해 글자를 읽을 수 없게 한다.
+    원본 image 객체는 변경하지 않는다. (원본은 저장하지 않음)
+    """
+    masked = image.copy()
+    width, height = masked.size
+    if width <= 0 or height <= 0:
+        return masked
+    pct = max(0, min(50, int(top_pct or 0)))
+    band_h = int(round(height * pct / 100.0))
+    if band_h <= 0:
+        return masked
+    band_h = min(height, band_h)
+
+    if mode == PRIVACY_MASK_MODE_BLUR:
+        region = masked.crop((0, 0, width, band_h))
+        small_w = max(1, width // 40)
+        small_h = max(1, band_h // 40)
+        pixelated = region.resize((small_w, small_h), Image.BILINEAR).resize((width, band_h), Image.BILINEAR)
+        radius = max(10, int(min(width, band_h) * 0.06))
+        blurred = pixelated.filter(ImageFilter.GaussianBlur(radius=radius))
+        masked.paste(blurred, (0, 0))
+    else:
+        ImageDraw.Draw(masked).rectangle([0, 0, width, band_h], fill=(0, 0, 0))
+    return masked
+
+_PRIVACY_RRN_RE = re.compile(r"(?<!\d)\d{6}[\s\-–—]?[1-4]\d{6}(?!\d)")
+_PRIVACY_PHONE_RE = re.compile(r"(?<!\d)01[016789][\s.\-]?\d{3,4}[\s.\-]?\d{4}(?!\d)")
+
+def _find_privacy_patterns(text: str):
+    hits = []
+    if not text:
+        return hits
+    if _PRIVACY_RRN_RE.search(text):
+        hits.append("주민등록번호 패턴")
+    if _PRIVACY_PHONE_RE.search(text):
+        hits.append("휴대폰 번호 패턴")
+    return hits
+
+@st.cache_data(show_spinner=False, max_entries=24)
+def local_privacy_ocr_check(img_bytes: bytes):
+    """마스킹된 이미지를 로컬 OCR(pytesseract)로 다시 읽어 개인정보 패턴 잔존 여부를 검사한다.
+
+    반환: (available, hits, reason)
+      - available False: pytesseract 모듈 또는 tesseract 실행파일이 없는 환경 (앱은 계속 동작)
+      - hits: ['주민등록번호 패턴', '휴대폰 번호 패턴'] 중 감지된 항목
+    """
+    try:
+        import pytesseract
+    except Exception:
+        return False, [], "pytesseract 미설치"
+    try:
+        ocr_img = Image.open(io.BytesIO(img_bytes))
+        try:
+            ocr_text = pytesseract.image_to_string(ocr_img, lang="kor+eng")
+        except Exception:
+            ocr_text = pytesseract.image_to_string(ocr_img)
+    except Exception as e:
+        return False, [], f"tesseract 사용 불가({type(e).__name__})"
+    return True, _find_privacy_patterns(ocr_text or ""), ""
+
+def render_privacy_mask_controls(prefix: str, processed_img, file_id_key: str, default_pct: int = PRIVACY_MASK_DEFAULT_PCT, offline: bool = False):
+    """상단 띠 방식 개인정보 가림 UI + 미리보기 + 로컬 OCR 검사를 렌더링하고,
+    가림이 적용된 이미지와 전송 가능 여부를 반환한다.
+
+    반환: (masked_img, privacy_safe, top_pct, mask_mode)
+    """
+    pct_key = f"{prefix}_mask_top_pct"
+    mode_key = f"{prefix}_mask_mode"
+    if pct_key not in st.session_state:
+        st.session_state[pct_key] = default_pct
+    if mode_key not in st.session_state:
+        st.session_state[mode_key] = PRIVACY_MASK_MODE_BLACK
+
+    with st.container(border=True):
+        st.markdown("**🔒 개인정보 가림 설정 — AI 전송 전 이미지에 직접 적용**")
+        if offline:
+            st.caption("상단의 환자 성명·주민등록번호 등이 보이는 부분을 '위에서부터 가릴 비율'로 지정하세요. 오프라인 모드에서는 이미지를 외부로 전송하지 않습니다. (알약이 가려지면 0%로 낮추세요)")
+        else:
+            st.caption("상단의 환자 성명·주민등록번호 등이 보이는 부분을 '위에서부터 가릴 비율'로 지정하세요. 지정한 영역은 AI 전송 전에 픽셀 단위로 가려집니다. (알약이 가려지면 0%로 낮추세요)")
+        c_pct, c_mode = st.columns([1.15, 1])
+        with c_pct:
+            top_pct = st.slider(
+                "위에서부터 가릴 비율 (%)",
+                min_value=0,
+                max_value=50,
+                step=5,
+                key=pct_key,
+                help="0% = 가리지 않음 · 20% = 이미지 위쪽 1/5을 가림",
+            )
+        with c_mode:
+            mask_mode = st.radio(
+                "가림 방식",
+                PRIVACY_MASK_MODES,
+                horizontal=True,
+                key=mode_key,
+            )
+
+        masked_img = apply_privacy_mask(processed_img, top_pct, mask_mode)
+        if offline:
+            if top_pct > 0:
+                prev_cap = f"🔒 가림 미리보기 — 상단 {top_pct}% {mask_mode} (오프라인 모드 · 전송 안 함)"
+            else:
+                prev_cap = "가림 미적용 미리보기 (오프라인 모드 · 전송 안 함)"
+        elif top_pct > 0:
+            prev_cap = f"🔒 가림 적용 미리보기 — 상단 {top_pct}% {mask_mode} (AI에는 이 이미지만 전송됨)"
+        else:
+            prev_cap = "가림 미적용 미리보기 — 이 이미지가 그대로 AI로 전송됩니다"
+        st.image(masked_img, caption=prev_cap, use_container_width=True)
+
+        if offline:
+            if top_pct > 0:
+                st.info(f"🔒 개인정보 가림 영역: 상단 {top_pct}% ({mask_mode}) — 오프라인 모드에서는 이미지를 전송하지 않습니다")
+            else:
+                st.warning("⚠️ 개인정보 가림 영역: 없음 (0%) — 오프라인 모드에서는 전송하지 않지만, 화면 공유 시 주의하세요.")
+        elif top_pct > 0:
+            st.success(f"🔒 개인정보 가림 영역: 상단 {top_pct}% ({mask_mode}) — 전송 전 적용됨")
+        else:
+            st.warning("⚠️ 개인정보 가림 영역: 없음 (0%) — 원본 그대로 전송됩니다. 상단에 환자 정보가 있으면 가림 비율을 올려 주세요.")
+
+        buf = io.BytesIO()
+        masked_img.save(buf, format="PNG")
+        ocr_available, ocr_hits, _ocr_reason = local_privacy_ocr_check(buf.getvalue())
+        if not ocr_available:
+            st.caption("로컬 검사 미설치 — 가림 미리보기로 확인해 주세요")
+            privacy_safe = True
+        elif ocr_hits:
+            st.error(
+                "⚠️ 로컬 검사에서 "
+                + ", ".join(ocr_hits)
+                + "가 감지되었습니다. 가림 영역을 늘리거나 가림 방식을 바꾼 뒤 다시 시도해 주세요. (전송 차단됨)"
+            )
+            privacy_safe = False
+        else:
+            st.caption("✅ 로컬 검사 통과 — 가림 적용 이미지에서 주민등록번호 · 휴대폰 번호 패턴이 감지되지 않았습니다.")
+            privacy_safe = True
+
+        if st.button("🔁 이 가림 설정으로 다시 판독하기", key=f"{prefix}_mask_rescan", use_container_width=True):
+            st.session_state[file_id_key] = ""
+            st.rerun()
+
+    return masked_img, privacy_safe, top_pct, mask_mode
 
 def render_rotation_controls(deg_key: str, file_id_key: str, prefix: str):
     c_l, c_r, c_180 = st.columns(3)
@@ -1366,9 +1706,18 @@ def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val) 
 
     return hits
 
-def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, form_val, line_val):
+PILL_DB_RESULT_PAGE_SIZE = 20
+PILL_DB_RESULT_MAX = 100
+
+def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, form_val, line_val, name_hint: str = "", return_total: bool = False):
+    """식약처 낱알 DB 검색.
+
+    - name_hint(AI 추정 약품명)와 ITEM_NAME이 부분 일치하는 항목을 정렬 최우선으로 부스트한다.
+    - 상한을 20건에서 PILL_DB_RESULT_MAX(100)건으로 늘려 정답이 20건 밖으로 밀려 사라지지 않게 한다.
+    - return_total=True면 (items, is_strict_match, 전체건수) 3-튜플을 반환한다(기본은 기존과 동일한 2-튜플).
+    """
     if not PILL_DB:
-        return [], False
+        return ([], False, 0) if return_total else ([], False)
 
     f_norm = clean_imprint_key(front_txt)
     b_norm = clean_imprint_key(back_txt)
@@ -1379,6 +1728,21 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
     sim_targets = [t for t in [f_sim, b_sim] if t]
 
     selected_vis_count = sum(1 for x in [color_val, shape_val, form_val, line_val] if x)
+
+    # AI 추정 약품명 부분 일치 부스트용 키 (공백 제거·소문자, 제형/용량 접미사 제거본 포함)
+    hint_keys = []
+    hint_raw = re.sub(r"\s+", "", str(name_hint or "")).lower()
+    if hint_raw and hint_raw not in ("없음", "none", "null", "-"):
+        hint_short = re.sub(r"\s+", "", simplify_drug_keyword(str(name_hint or ""))).lower()
+        for hk in [hint_short, hint_raw]:
+            if hk and hk not in ("없음", "none", "null") and hk not in hint_keys:
+                hint_keys.append(hk)
+
+    def name_hint_boost(item):
+        if not hint_keys:
+            return 1
+        nm = item.get("_name_norm", "")
+        return 0 if any(hk in nm for hk in hint_keys) else 1
 
     strict_matches = []
     fallback_matches = []
@@ -1412,16 +1776,19 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
                 rank = 3
 
             hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, line_val)
+            name_boost = name_hint_boost(item)
             item_copy = dict(item)
             notes = []
             if rank == 3:
                 notes.append("유사문자 보정 일치(0↔O/1↔I↔L/5↔S/8↔B)")
             if hits:
                 notes.append(f"식약처 조건 일치 ({', '.join(hits)})")
+            if name_boost == 0:
+                notes.append("추정 약품명 일치")
             if notes:
                 item_copy["_matched_note"] = " · ".join(notes)
 
-            sort_key = (rank, -len(hits), len(item.get("ITEM_NAME", "")))
+            sort_key = (name_boost, rank, -len(hits), len(item.get("ITEM_NAME", "")))
             if selected_vis_count > 0 and len(hits) == selected_vis_count:
                 strict_matches.append((sort_key, item_copy))
             fallback_matches.append((sort_key, item_copy))
@@ -1431,15 +1798,23 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
             hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, line_val)
             if len(hits) == selected_vis_count:
                 item_copy = dict(item)
-                item_copy["_matched_note"] = f"식약처 조건 일치 ({', '.join(hits)})"
-                strict_matches.append(((0, -len(hits), len(item.get("ITEM_NAME", ""))), item_copy))
+                note_parts = [f"식약처 조건 일치 ({', '.join(hits)})"]
+                name_boost = name_hint_boost(item)
+                if name_boost == 0:
+                    note_parts.append("추정 약품명 일치")
+                item_copy["_matched_note"] = " · ".join(note_parts)
+                strict_matches.append(((name_boost, 0, -len(hits), len(item.get("ITEM_NAME", ""))), item_copy))
 
     if strict_matches:
         strict_matches.sort(key=lambda x: x[0])
-        return [x[1] for x in strict_matches[:20]], True
+        total_count = len(strict_matches)
+        out_items = [x[1] for x in strict_matches[:PILL_DB_RESULT_MAX]]
+        return (out_items, True, total_count) if return_total else (out_items, True)
 
     fallback_matches.sort(key=lambda x: x[0])
-    return [x[1] for x in fallback_matches[:20]], False
+    total_count = len(fallback_matches)
+    out_items = [x[1] for x in fallback_matches[:PILL_DB_RESULT_MAX]]
+    return (out_items, False, total_count) if return_total else (out_items, False)
 
 def search_local_drug_by_name(drug_query: str):
     if not PILL_DB or not drug_query:
@@ -1493,7 +1868,11 @@ def reset_pill_form():
     st.session_state["pill_form"] = None
     st.session_state["pill_line"] = None
     st.session_state["prev_pill_sig"] = None
+    st.session_state["pill_result_page"] = 1
     st.session_state["pill_uploader_ver"] = st.session_state.get("pill_uploader_ver", 0) + 1
+
+def show_more_pill_candidates():
+    st.session_state["pill_result_page"] = int(st.session_state.get("pill_result_page", 1)) + 1
 
 def _apply_db_pill_to_state(item, fallback_f, fallback_b, fallback_shape, fallback_color, drug_label, brief_text):
     if item:
@@ -1586,6 +1965,7 @@ if st.session_state["current_view"] == "HOME":
         """,
         unsafe_allow_html=True,
     )
+    st.caption(f"📅 식약처 낱알 DB 기준일: {PILL_DB_BASELINE_DATE} · 🏷️ 앱 버전 {APP_VERSION}")
     st.divider()
     st.markdown("#### 🔍 현장에 있는 약물 형태를 선택해 주세요")
     st.write("")
@@ -1758,6 +2138,23 @@ if selected_tab == TAB_PILL:
     )
     is_single_mode = (st.session_state.get("pill_scan_target", MODE_SINGLE_PILL) == MODE_SINGLE_PILL)
 
+    # 🔌 오프라인 모드: Gemini API 호출 없이 식약처 DB·로컬 규칙만 사용
+    if hasattr(st, "toggle"):
+        offline_mode = st.toggle(
+            "🔌 AI 없이 DB만으로 찾기 (오프라인 모드)",
+            key="pill_offline_mode",
+            help="켜면 Gemini API를 호출하지 않고 입력한 각인·외형 조건으로 식약처 낱알 DB만 검색합니다. 레드플래그 경고와 부록 연결은 로컬 규칙으로 그대로 동작합니다.",
+        )
+    else:
+        offline_mode = st.checkbox(
+            "🔌 AI 없이 DB만으로 찾기 (오프라인 모드)",
+            key="pill_offline_mode",
+            help="켜면 Gemini API를 호출하지 않고 식약처 낱알 DB만 검색합니다.",
+        )
+    offline_mode = bool(offline_mode)
+    if offline_mode:
+        st.info("🔌 AI 호출 없음 · 식약처 DB만 사용 중 — 사진 자동 판독과 AI 브리핑이 꺼지고, 각인·외형·약 이름 직접 검색만 동작합니다.")
+
     if is_single_mode:
         render_section_with_guide(
             "1. 낱알 1정 촬영",
@@ -1785,11 +2182,19 @@ if selected_tab == TAB_PILL:
                 st.error("이미지 파일(JPG/PNG)만 업로드해 주세요.")
                 st.stop()
 
-            cap_txt = f"스캔된 알약 이미지 (회전: {cur_deg}°)" if cur_deg else "스캔된 알약 이미지"
-            st.image(p_orig, caption=cap_txt, width=260)
+            # 🔒 AI 전송 전 결정적 개인정보 가림(상단 띠 방식) + 미리보기 + 로컬 OCR 검사
+            p_masked, pill_privacy_safe, pill_mask_pct, pill_mask_mode = render_privacy_mask_controls(
+                "pill", p_proc, "last_pill_file_id", default_pct=PRIVACY_MASK_DEFAULT_PCT, offline=offline_mode
+            )
+            if cur_deg:
+                st.caption(f"↻ 회전 {cur_deg}° 적용됨")
 
             cur_pill_id = f"{getattr(pill_file, 'file_id', pill_file.name)}_{pill_file.size}_{cur_deg}"
-            if cur_pill_id != st.session_state["last_pill_file_id"]:
+            if offline_mode:
+                st.info("🔌 오프라인 모드 — 사진 자동 판독(AI)을 실행하지 않습니다. 아래 2번 칸에 각인·외형을 직접 입력해 검색하세요.")
+            elif not pill_privacy_safe:
+                st.warning("🔒 가림 후에도 개인정보 패턴이 감지되어 AI 전송을 보류했습니다. 위 가림 비율을 늘리거나 가림 방식을 바꾼 뒤 다시 시도해 주세요.")
+            elif cur_pill_id != st.session_state["last_pill_file_id"]:
                 pill_prompt = """
                 당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
                 첨부된 알약 사진을 보고 대한민국 식약처(MFDS) 낱알식별 기준 및 「2023년 개정 119구급대원 현장응급처치 표준지침」에 맞춰 출력하세요.
@@ -1798,15 +2203,21 @@ if selected_tab == TAB_PILL:
                 1. 알약을 반으로 쪼개기 위해 파여 있는 음각 분할선(일자 '-' 또는 십자 '+')은 절대 문자가 아닙니다. 이를 '1', 'I', 'L', 'T', '-', '+', '/' 등의 각인 문자로 읽지 마세요.
                 2. 분할선 위아래로 두 줄 각인이 있으면 분할선을 제외하고 위→아래 순서대로 붙여서 적으세요. (예: 위 DW / 아래 LXN → DWLXN)
                 3. 보이지 않는 각인은 추측하지 말고 반드시 '없음'으로 적으세요.
+                4. 원형 테두리를 따라 둥글게 새겨진 곡선 각인은 12시 방향부터 시계방향으로 읽어 이어서 적으세요. (예: 테두리를 따라 A·M·L·5 → AML5)
+                5. 사진에 보이는 면이 실제 앞면인지 뒷면인지 단정하지 마세요. 보이는 문자를 그대로 옮겨 적고, 어느 면인지는 데이터베이스가 판정합니다.
+                6. 각인이 없는 무지 연질캡슐은 각인을 '없음'으로 적고, 색·모양·제형만 정확하게 적으세요.
+                7. 한 사진에 앞·뒤가 함께 보이면 양면을 모두 확인하되, 한 면이 무지(글자 없음, 분할선·홈만 있음)면 반드시 '없음'으로 적고 절대 각인을 만들어내지 마세요. 없는 각인을 지어내면 오인식으로 이어집니다.
+                8. 무지 면 판단 기준: 분할선·십자홈·원형 테두리만 있는 면은 각인이 아닌 것으로 본다.
+                9. 규칙 3('보이지 않는 각인은 반드시 없음으로 적기')은 규칙 7보다 우선합니다. 양면이 함께 보여도 한 면에 글자가 없거나 확신이 없으면 반드시 '없음'으로 적으세요. (예: 한쪽 면 각인 75, 반대 면이 십자홈만 있는 무지면 → [앞면각인] 75, [뒷면각인] 없음)
 
                 [추정약품명]
                 (각인과 외형으로 추정되는 대표 한국 의약품 핵심명 1개만 적기. 예: 타이레놀, 아스피린, 노바스크. 확실치 않으면 '없음')
 
                 [앞면각인]
-                (알약 표면에 새겨진 영어/숫자 각인만 대문자로 적기. 분할선·가운뎃점(·)·하이픈(-)·슬래시(/) 제거. 없으면 '없음')
+                (사진에서 한쪽 면에 보이는 영어/숫자 각인만 대문자로 적기. 분할선·가운뎃점(·)·하이픈(-)·슬래시(/) 제거. 앞·뒤가 함께 보이면 사진의 왼쪽/위쪽 면 각인을 적고, 없으면 '없음')
 
                 [뒷면각인]
-                (반대편 각인이 함께 보이면 대문자로 적고, 한 면만 보이거나 각인 문자가 없으면 '없음')
+                (같은 사진 안에 반대편 면이 함께 보이면 그 면의 각인을 대문자로 적되, 무지(분할선·십자홈·원형 테두리만 있는 면)이거나 글자가 없으면 반드시 '없음'으로 적으세요. 보이지 않는 각인을 만들어내지 마세요.)
 
                 [색상]
                 (식약처 16색 중 가장 가까운 1개만 정확히 선택: 하양, 노랑, 주황, 분홍, 빨강, 갈색, 연두, 초록, 청록, 파랑, 남색, 자주, 보라, 회색, 검정, 투명)
@@ -1827,10 +2238,10 @@ if selected_tab == TAB_PILL:
                 """
                 with st.status("⚡ AI 알약 판독 진행 중...", expanded=True) as status:
                     try:
-                        st.write("① 이미지 선명도 · 대비 보정 완료")
+                        st.write(f"① 이미지 선명도 · 대비 보정 · 개인정보 가림 적용 완료 (상단 {pill_mask_pct}% {pill_mask_mode})")
                         st.write("② 각인 문자 · 분할선 · 외형 AI 판독 중...")
                         p_res = call_gemini_safe(
-                            [pill_prompt, p_proc],
+                            [pill_prompt, p_masked],
                             {"temperature": 0.1, "max_output_tokens": 450},
                         )
                         p_text = mask_sensitive_info(p_res.text)
@@ -1908,20 +2319,31 @@ if selected_tab == TAB_PILL:
                 st.error("이미지 파일(JPG/PNG)만 업로드해 주세요.")
                 st.stop()
 
-            p_cap = f"스캔된 약포지 이미지 (회전: {cur_p_deg}°)" if cur_p_deg else "스캔된 약포지 이미지"
-            st.image(po_orig, caption=p_cap, use_container_width=True)
+            # 🔒 AI 전송 전 결정적 개인정보 가림(상단 띠 방식) + 미리보기 + 로컬 OCR 검사
+            po_masked, pouch_privacy_safe, pouch_mask_pct, pouch_mask_mode = render_privacy_mask_controls(
+                "pouch", po_proc, "last_pouch_file_id", default_pct=PRIVACY_MASK_DEFAULT_PCT, offline=offline_mode
+            )
+            if cur_p_deg:
+                st.caption(f"↻ 회전 {cur_p_deg}° 적용됨")
 
             cur_pouch_id = f"{getattr(pouch_file, 'file_id', pouch_file.name)}_{pouch_file.size}_{cur_p_deg}"
-            if cur_pouch_id != st.session_state["last_pouch_file_id"]:
+            if offline_mode:
+                st.info("🔌 오프라인 모드 — 약포지 자동 분리(AI)를 실행하지 않습니다. 낱알 1정 모드에서 각인·외형을 직접 입력하거나 아래 약 이름 검색을 이용하세요.")
+            elif not pouch_privacy_safe:
+                st.warning("🔒 가림 후에도 개인정보 패턴이 감지되어 AI 전송을 보류했습니다. 위 가림 비율을 늘리거나 가림 방식을 바꾼 뒤 다시 시도해 주세요.")
+            elif cur_pouch_id != st.session_state["last_pouch_file_id"]:
                 pouch_prompt = """
                 당신은 119 구급대원을 보조하는 의약품 외형 분리 AI입니다.
                 사진 속 약포지(또는 한 화면)에 있는 각각의 알약들을 하나씩 분리해 식약처(MFDS) 낱알검색 기준으로 JSON 배열로만 출력하세요.
                 음각 분할선(-, +)은 절대 문자(1, I, T 등)로 읽지 마세요.
+                원형 테두리를 따라 둥글게 새겨진 곡선 각인은 12시 방향부터 시계방향으로 읽어 이어서 적으세요.
+                사진에 보이는 면이 앞면인지 뒷면인지 단정하지 말고 보이는 문자만 그대로 적으세요.
+                같은 약이 앞·뒤로 함께 보이면 한 객체의 front와 back에 나누어 적으세요. 다만 한 면이 무지(글자 없음, 분할선·십자홈·원형 테두리만 있음)면 반드시 '' 또는 '없음'으로 적고 절대 각인을 만들어내지 마세요. 보이지 않는 각인은 추측하지 말고 '없음'으로 적으세요. (분할선·십자홈·원형 테두리만 있는 면은 각인이 아닌 것으로 본다.)
 
                 각 객체 형식:
                 {
                   "front": "표면에 보이는 영어/숫자 각인 (대문자, 분할선 위아래 두 줄 각인은 위→아래 순서대로 합치고 ·/-/공백 제거. 예: D·W / LXN → DWLXN. 없으면 '')",
-                  "back": "반대편 각인이 보이면 기재 (없으면 '')",
+                  "back": "반대편 면의 각인. 무지(분할선·십자홈만 있는 면)이거나 없으면 ''", 
                   "color": "식약처 16색 중 1개만: 하양, 노랑, 주황, 분홍, 빨강, 갈색, 연두, 초록, 청록, 파랑, 남색, 자주, 보라, 회색, 검정, 투명",
                   "shape": "식약처 모양 중 1개만: 원형, 타원형, 반원형, 삼각형, 사각형, 마름모, 장방형, 오각형, 육각형, 팔각형, 기타",
                   "form": "식약처 제형 중 1개만: 정제, 경질, 연질, 기타",
@@ -1931,10 +2353,10 @@ if selected_tab == TAB_PILL:
                 """
                 with st.status("⚡ 약포지 알약 분리 분석 중...", expanded=True) as status:
                     try:
-                        st.write("① 약포지 이미지 선명도 보정 완료")
+                        st.write(f"① 약포지 이미지 선명도 보정 · 개인정보 가림 적용 완료 (상단 {pouch_mask_pct}% {pouch_mask_mode})")
                         st.write("② 개별 알약 위치 · 외형 · 각인 분리 중...")
                         po_res = call_gemini_safe(
-                            [pouch_prompt, po_proc],
+                            [pouch_prompt, po_masked],
                             {
                                 "temperature": 0.1,
                                 "max_output_tokens": 900,
@@ -2012,7 +2434,7 @@ if selected_tab == TAB_PILL:
         "score_line",
         "분할선·두 줄 각인 입력 예시 보기/닫기",
     )
-    st.caption("※ 분할선 위아래 두 줄 각인은 붙여서 입력(예: `DWLXN`) · 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`) 자동 보정")
+    st.caption("※ 분할선 위아래 두 줄 각인은 붙여서 입력(예: `DWLXN`) · 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`) 자동 보정 · 각인 없는 무지 연질캡슐은 색·모양·제형만 입력해도 후보가 나옵니다")
 
     col_f, col_b = st.columns(2)
     with col_f:
@@ -2045,12 +2467,19 @@ if selected_tab == TAB_PILL:
     if st.session_state["prev_pill_sig"] is not None and st.session_state["prev_pill_sig"] != cur_pill_sig:
         st.session_state["pill_drug_name"] = ""
         st.session_state["pill_analysis"] = ""
+        st.session_state["pill_result_page"] = 1
     st.session_state["prev_pill_sig"] = cur_pill_sig
 
     has_any_input = any([front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line])
-    pill_items, is_strict_match = search_local_pill_db(
-        front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line
-    ) if has_any_input else ([], False)
+    if has_any_input:
+        # AI 추정 약품명(pill_drug_name) 일치 항목을 정렬 최우선으로 부스트 + 전체 건수 반환
+        pill_items, is_strict_match, pill_total_count = search_local_pill_db(
+            front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line,
+            name_hint=st.session_state.get("pill_drug_name", ""),
+            return_total=True,
+        )
+    else:
+        pill_items, is_strict_match, pill_total_count = [], False, 0
 
     if st.session_state["auto_fill_kpic_from_mfds"]:
         st.session_state["auto_fill_kpic_from_mfds"] = False
@@ -2059,9 +2488,19 @@ if selected_tab == TAB_PILL:
 
     col_run, col_reset = st.columns([2.2, 1])
     with col_run:
-        run_criteria_ai = st.button("🔍 AI 후보 약품 · 표준지침 판별", type="primary", use_container_width=True)
+        if offline_mode:
+            run_criteria_ai = False
+            st.caption("🔌 AI 호출 없음 · 식약처 DB만 사용 (AI 후보 판별 버튼 숨김)")
+        else:
+            run_criteria_ai = st.button("🔍 AI 후보 약품 · 표준지침 판별", type="primary", use_container_width=True)
     with col_reset:
         st.button("🔄 초기화", on_click=reset_pill_form, use_container_width=True)
+
+    pill_total_display = max(pill_total_count, len(pill_items))
+    if has_any_input:
+        # 결과 최상단: 식약처 DB 매칭 3단계 확신도 배지 + 고정 고지문
+        conf_level, conf_text = calc_pill_confidence(pill_items, pill_total_count, front_clean, back_clean)
+        render_result_badge_row(conf_level, conf_text)
 
     pill_rf_ids = render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items, is_single_pill_tab=True, prefix="pill_rf") or set()
 
@@ -2109,7 +2548,7 @@ if selected_tab == TAB_PILL:
             """
             with st.status("⚡ 식약처 DB 대조 및 표준지침 분석 중...", expanded=True) as status:
                 try:
-                    st.write(f"① 식약처 DB 후보 {len(pill_items)}건 추출 완료")
+                    st.write(f"① 식약처 DB 후보 {max(pill_total_count, len(pill_items))}건 추출 완료")
                     st.write("② 2023 현장표준지침 기반 유력 약품 · 주의사항 요약 중...")
                     c_res = call_gemini_safe(
                         [criteria_prompt],
@@ -2139,8 +2578,33 @@ if selected_tab == TAB_PILL:
         else:
             st.warning("앞·뒤 각인이나 모양·색상·제형·분할선 중 하나 이상을 먼저 입력/선택해 주세요.")
 
-    if st.session_state["pill_analysis"]:
+    if (not offline_mode) and st.session_state["pill_analysis"]:
+        st.subheader("🩺 AI 현장 브리핑")
+        st.caption("AI가 입력 조건과 식약처 DB 후보를 바탕으로 요약한 참고 브리핑입니다. 같은 규칙은 위 현장 필독 경고에서 이미 표시되어 중복 생략됩니다.")
         render_structured_briefing(st.session_state["pill_analysis"], prefix="pill", skip_rule_ids=pill_rf_ids)
+
+    if offline_mode:
+        st.markdown("**🔎 약 이름으로 직접 찾기 (오프라인 DB 검색)**")
+        st.caption("AI 호출 없이 식약처 낱알 DB에서 약품명이 부분 일치하는 항목을 최대 4건 찾습니다.")
+        offline_name_query = st.text_input(
+            "약품명 일부 입력 (예: 타이레놀, 플라빅스, 노바스크)",
+            key="pill_offline_name_query",
+            placeholder="예: 플라빅스",
+        ).strip()
+        if offline_name_query:
+            offline_name_items = search_local_drug_by_name(offline_name_query)
+            if offline_name_items:
+                st.caption(f"🔎 '{offline_name_query}' 이름 일치 **{len(offline_name_items)}건** (최대 4건 표시)")
+                render_mfds_cards(offline_name_items)
+                render_redflag_alerts(
+                    [offline_name_query],
+                    offline_name_items,
+                    is_single_pill_tab=True,
+                    prefix="pill_name_rf",
+                    skip_rule_ids=pill_rf_ids,
+                )
+            else:
+                st.warning(f"식약처 낱알 DB에서 '{offline_name_query}' 이름이 일치하는 항목을 찾지 못했습니다.")
 
     st.divider()
     st.subheader("3. 🏛️ 식약처(MFDS) 낱알 DB 결과")
@@ -2164,11 +2628,38 @@ if selected_tab == TAB_PILL:
         st.markdown(f"<div style='margin-bottom: 8px;'>{chips_html}</div>", unsafe_allow_html=True)
 
         if pill_items:
+            total_n = max(pill_total_count, len(pill_items))
+
+            # 앞면만 입력된 경우: 작업 3-2 안내와 연동해 결과 상단에 함께 표시
+            if front_clean and not back_clean and total_n >= 2:
+                st.warning("🔄 뒷면 각인이 함께 보이면 추가로 입력하거나, 알약을 뒤집어 한 번 더 촬영해 주세요 — 뒷면 각인을 추가하면 후보가 줄어듭니다")
+
+            cur_page = max(1, int(st.session_state.get("pill_result_page", 1)))
+            max_available = min(PILL_DB_RESULT_MAX, len(pill_items))
+            shown_n = min(cur_page * PILL_DB_RESULT_PAGE_SIZE, max_available)
+
             if is_strict_match:
-                st.success(f"선택한 식약처 조건과 정확히 일치하는 의약품 **{len(pill_items)}건** 매칭됨")
+                st.success(f"선택한 식약처 조건과 정확히 일치하는 의약품 **전체 {total_n}건** 중 **{shown_n}건** 표시")
             else:
-                st.info(f"각인(유사문자 보정 포함) 일치 의약품 **{len(pill_items)}건** 조회됨")
-            render_mfds_cards(pill_items)
+                st.info(f"각인(유사문자 보정 포함) 일치 의약품 **전체 {total_n}건** 중 **{shown_n}건** 표시")
+
+            if total_n > PILL_DB_RESULT_MAX:
+                st.caption(f"📋 전체 {total_n}건 중 상위 {PILL_DB_RESULT_MAX}건까지 표시합니다. 뒷면 각인 등 조건을 추가하면 후보를 좁힐 수 있습니다.")
+            elif shown_n < max_available:
+                st.caption(f"📋 전체 {total_n}건 중 {shown_n}건 표시 (아래 '후보 더 보기'로 최대 {max_available}건까지 볼 수 있습니다)")
+            else:
+                st.caption(f"📋 전체 {total_n}건 중 {shown_n}건 표시")
+
+            render_mfds_cards(pill_items[:shown_n])
+
+            if shown_n < max_available:
+                remain = max_available - shown_n
+                st.button(
+                    f"⬇️ 후보 더 보기 (+{min(PILL_DB_RESULT_PAGE_SIZE, remain)}건 · 남은 {remain}건)",
+                    key="pill_show_more_btn",
+                    on_click=show_more_pill_candidates,
+                    use_container_width=True,
+                )
         else:
             st.warning("식약처 DB에서 일치하는 항목을 찾지 못했습니다.")
     else:
@@ -2205,6 +2696,19 @@ if selected_tab == TAB_PILL:
         render_kpic_drug_button(pill_kw)
 
     st.divider()
+    if has_any_input:
+        summary_parts = [
+            f"앞 각인: {front_clean or '없음'}",
+            f"뒤 각인: {back_clean or '없음'}",
+            f"색상: {sel_color or '미선택'}",
+            f"모양: {sel_shape or '미선택'}",
+            f"제형: {sel_form or '미선택'}",
+            f"분할선: {effective_line or '미선택'}",
+        ]
+        st.markdown("**🧾 입력값 요약**")
+        st.caption(" · ".join(summary_parts))
+        st.caption(f"🏷️ 앱 버전 {APP_VERSION} · 📅 식약처 낱알 DB 기준일 {PILL_DB_BASELINE_DATE} · 식약처 DB 조회 후보 {pill_total_display}건")
+    render_result_disclaimer()
     with st.expander("🧪 시연용 샘플 케이스 불러오기 (낱알 식별)"):
         sc1, sc2 = st.columns(2)
         with sc1:
@@ -2216,7 +2720,8 @@ if selected_tab == TAB_PILL:
 # TAB 2: 처방전 촬영 (다중 약품 동시 추출 및 검색)
 # ------------------------------------------
 elif selected_tab == TAB_RX:
-    st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (자동 마스킹 필터 작동)")
+    st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. 촬영 후 아래 **🔒 개인정보 가림 설정**에서 상단 가림 비율을 지정하면 AI 전송 전에 이미지에서 자동으로 가려집니다.")
+    st.caption("ℹ️ 처방전 스캔은 AI 호출이 필요합니다. AI를 쓸 수 없는 환경에서는 **💊 낱알 탭**의 '🔌 AI 없이 DB만으로 찾기(오프라인 모드)'를 이용해 주세요.")
 
     render_section_with_guide(
         "1. 처방전 촬영 · 업로드",
@@ -2244,11 +2749,17 @@ elif selected_tab == TAB_RX:
             st.error("이미지 파일(JPG/PNG)만 업로드해 주세요.")
             st.stop()
 
-        rx_cap = f"스캔된 처방전 (회전: {cur_rx_deg}°)" if cur_rx_deg else "스캔된 처방전"
-        st.image(rx_orig, caption=rx_cap, use_container_width=True)
+        # 🔒 AI 전송 전 결정적 개인정보 가림(상단 띠 방식) + 미리보기 + 로컬 OCR 검사
+        rx_masked, rx_privacy_safe, rx_mask_pct, rx_mask_mode = render_privacy_mask_controls(
+            "rx", rx_proc, "last_rx_file_id", default_pct=PRIVACY_MASK_DEFAULT_PCT
+        )
+        if cur_rx_deg:
+            st.caption(f"↻ 회전 {cur_rx_deg}° 적용됨")
 
         cur_rx_id = f"{getattr(rx_file, 'file_id', rx_file.name)}_{rx_file.size}_{cur_rx_deg}"
-        if cur_rx_id != st.session_state["last_rx_file_id"]:
+        if not rx_privacy_safe:
+            st.warning("🔒 가림 후에도 개인정보 패턴이 감지되어 AI 전송을 보류했습니다. 위 가림 비율을 늘리거나 가림 방식을 바꾼 뒤 다시 시도해 주세요.")
+        elif cur_rx_id != st.session_state["last_rx_file_id"]:
             rx_prompt = """
             당신은 119 구급대원을 보조하는 응급의학 약물 판독 AI입니다.
             첨부된 처방전 이미지를 판독해 아래 양식대로 현장에서 3초 안에 읽히도록 짧고 명확하게 작성하세요.
@@ -2267,10 +2778,10 @@ elif selected_tab == TAB_RX:
             """
             with st.status("⚡ 처방전 다중 약물 스캔 중...", expanded=True) as status:
                 try:
-                    st.write("① 처방전 이미지 보정 · 개인정보 마스킹 필터 준비")
+                    st.write(f"① 처방전 이미지 보정 · 개인정보 가림 적용 완료 (상단 {rx_mask_pct}% {rx_mask_mode})")
                     st.write("② 처방 의약품 전체 추출 및 기저질환 분석 중...")
                     res = call_gemini_safe(
-                        [rx_prompt, rx_proc],
+                        [rx_prompt, rx_masked],
                         {"temperature": 0.1, "max_output_tokens": 900},
                     )
                     full_text = mask_sensitive_info(res.text)
@@ -2322,10 +2833,13 @@ elif selected_tab == TAB_RX:
     rx_rf_ids = set()
     if rx_drugs:
         st.divider()
+        rx_conf_level, rx_conf_text = calc_rx_confidence(rx_drugs, rx_db_map)
+        render_result_badge_row(rx_conf_level, rx_conf_text)
         rx_rf_ids = render_redflag_alerts(rx_drugs, all_rx_db_items, is_single_pill_tab=False, prefix="rx_rf") or set()
 
     if st.session_state["rx_analysis"]:
-        st.subheader("🩺 AI 현장 브리핑 · 표준지침 활용")
+        st.subheader("🩺 AI 현장 브리핑")
+        st.caption("AI가 처방전 판독 결과와 식약처 DB 후보를 바탕으로 요약한 참고 브리핑입니다. 같은 규칙은 위 현장 필독 경고에서 이미 표시되어 중복 생략됩니다.")
         render_structured_briefing(st.session_state["rx_analysis"], prefix="rx", skip_rule_ids=rx_rf_ids)
 
     st.divider()
@@ -2371,6 +2885,11 @@ elif selected_tab == TAB_RX:
                 )
 
     st.divider()
+    if rx_drugs:
+        st.markdown("**🧾 입력값 요약**")
+        st.caption(" · ".join(f"{i}. {d}" for i, d in enumerate(rx_drugs, start=1)))
+        st.caption(f"🏷️ 앱 버전 {APP_VERSION} · 📅 식약처 낱알 DB 기준일 {PILL_DB_BASELINE_DATE} · 식약처 DB 조회 약품 {len(rx_drugs)}개")
+    render_result_disclaimer()
     with st.expander("🧪 시연용 샘플 케이스 불러오기 (다중 처방전)"):
         st.button("시연③ 심혈관·항혈소판·당뇨 다중 처방 환자 불러오기", on_click=apply_sample_rx, use_container_width=True)
 
