@@ -187,15 +187,15 @@ st.markdown(
       }
       @media (max-width: 480px) {
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child {
-          flex: 0 0 78px !important;
-          width: 78px !important;
-          min-width: 78px !important;
+          flex: 0 0 96px !important;
+          width: 96px !important;
+          min-width: 96px !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton > button {
           min-height: 40px !important;
           height: 40px !important;
-          padding: 0 4px !important;
-          font-size: 12px !important;
+          padding: 0 6px !important;
+          font-size: 12.5px !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
           flex: 1 1 calc(50% - 4px) !important;
