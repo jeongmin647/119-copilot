@@ -46,7 +46,7 @@ st.markdown(
 
       /* 2. 상·하단 여백 최적화 + 어절 줄바꿈 */
       .block-container {
-        padding-top: 1.0rem !important;
+        padding-top: 3.0rem !important;
         padding-bottom: 96px !important;
       }
       p, div, span, label, button, li {
@@ -990,33 +990,36 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
 
     if is_single_pill_tab:
         if clean_names:
-            corpus = " ".join(clean_names)
+            item_texts = clean_names
         else:
             if not db_items:
-                return
+                return set()
             if len(db_items) > 3:
                 st.caption("ℹ️ 동일 각인 품목이 여러 건입니다. 뒷면 각인이나 외형 조건을 추가하면 해당 약물의 주의 경고가 표시됩니다.")
-                return
-            corpus = " ".join(
+                return set()
+            item_texts = [
                 f"{it.get('ITEM_NAME') or ''} {it.get('CLASS_NAME') or ''}".lower()
                 for it in db_items
-            )
+            ]
     else:
-        corpus_parts = list(clean_names)
+        item_texts = list(clean_names)
         for it in db_items:
-            corpus_parts.append(str(it.get("ITEM_NAME") or "").lower())
-            corpus_parts.append(str(it.get("CLASS_NAME") or "").lower())
-        corpus = " ".join(corpus_parts)
+            txt = f"{it.get('ITEM_NAME') or ''} {it.get('CLASS_NAME') or ''}".strip().lower()
+            if txt:
+                item_texts.append(txt)
 
-    if not corpus.strip():
-        return
+    if not any(t.strip() for t in item_texts):
+        return set()
 
     triggered = []
     for rule in REDFLAG_RULES:
-        if any(ex in corpus for ex in rule.get("exclude", [])):
-            continue
-        if any(kw in corpus for kw in rule["keywords"]):
-            triggered.append(rule)
+        excludes = rule.get("exclude", [])
+        for txt in item_texts:
+            if any(ex in txt for ex in excludes):
+                continue
+            if any(kw in txt for kw in rule["keywords"]):
+                triggered.append(rule)
+                break
 
     for r in triggered:
         sev_cls = f"sev-{r.get('severity', 'danger')}"
@@ -1039,9 +1042,10 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
             on_click=jump_to_appendix,
             args=(r["id"],),
         )
+    return {r["id"] for r in triggered}
 
 # AI 현장 브리핑 카드 렌더러
-def render_structured_briefing(raw_text: str, prefix: str = "brief"):
+def render_structured_briefing(raw_text: str, prefix: str = "brief", skip_rule_ids: set = None):
     if not raw_text:
         return
 
@@ -1104,12 +1108,13 @@ def render_structured_briefing(raw_text: str, prefix: str = "brief"):
 
                 if guide_badge:
                     target_rule_id = match_guideline_rule_id(guide_badge)
-                    st.button(
-                        f"📖 {guide_badge}  ▸ 부록 바로가기",
-                        key=f"{prefix}_guide_btn_{sec_idx}_{b_idx}",
-                        on_click=jump_to_appendix,
-                        args=(target_rule_id,),
-                    )
+                    if target_rule_id not in (skip_rule_ids or set()):
+                        st.button(
+                            f"📖 {guide_badge}  ▸ 부록 바로가기",
+                            key=f"{prefix}_guide_btn_{sec_idx}_{b_idx}",
+                            on_click=jump_to_appendix,
+                            args=(target_rule_id,),
+                        )
 
 def single_chip_selector(label: str, options: list, key: str):
     if hasattr(st, "pills"):
@@ -2050,7 +2055,7 @@ if selected_tab == TAB_PILL:
     with col_reset:
         st.button("🔄 초기화", on_click=reset_pill_form, use_container_width=True)
 
-    render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items, is_single_pill_tab=True, prefix="pill_rf")
+    pill_rf_ids = render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items, is_single_pill_tab=True, prefix="pill_rf") or set()
 
     if run_criteria_ai:
         if has_any_input:
@@ -2127,7 +2132,7 @@ if selected_tab == TAB_PILL:
             st.warning("앞·뒤 각인이나 모양·색상·제형·분할선 중 하나 이상을 먼저 입력/선택해 주세요.")
 
     if st.session_state["pill_analysis"]:
-        render_structured_briefing(st.session_state["pill_analysis"], prefix="pill")
+        render_structured_briefing(st.session_state["pill_analysis"], prefix="pill", skip_rule_ids=pill_rf_ids)
 
     st.divider()
     st.subheader("3. 🏛️ 식약처(MFDS) 낱알 DB 결과")
@@ -2306,13 +2311,14 @@ elif selected_tab == TAB_RX:
         rx_db_map[d_kw] = matched_items
         all_rx_db_items.extend(matched_items)
 
+    rx_rf_ids = set()
     if rx_drugs:
         st.divider()
-        render_redflag_alerts(rx_drugs, all_rx_db_items, is_single_pill_tab=False, prefix="rx_rf")
+        rx_rf_ids = render_redflag_alerts(rx_drugs, all_rx_db_items, is_single_pill_tab=False, prefix="rx_rf") or set()
 
     if st.session_state["rx_analysis"]:
         st.subheader("🩺 AI 현장 브리핑 · 표준지침 활용")
-        render_structured_briefing(st.session_state["rx_analysis"], prefix="rx")
+        render_structured_briefing(st.session_state["rx_analysis"], prefix="rx", skip_rule_ids=rx_rf_ids)
 
     st.divider()
     st.subheader("2. 🏛️ 식약처(MFDS) 다중 약품 조회")
