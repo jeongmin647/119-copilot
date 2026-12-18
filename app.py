@@ -2555,6 +2555,82 @@ if st.session_state["current_view"] == "HOME":
             )
 
     st.write("")
+    home_q = st.text_input(
+        "🔎 약품명 · 성분 즉시 검색 (사진 없이 바로 조회)",
+        key="home_quick_drug_search",
+        placeholder="예: 플라빅스, 팔팔정, 엘리퀴스, 와파린, 타이레놀",
+    ).strip()
+
+    if home_q:
+        _hq_lower = home_q.lower()
+        _hq_compact = re.sub(r"\s+", "", _hq_lower)
+        _hq_terms = [_hq_lower]
+        if _hq_compact and _hq_compact not in _hq_terms:
+            _hq_terms.append(_hq_compact)
+        _hq_root = _hq_compact
+        for _ in range(3):
+            _hq_nxt = re.sub(
+                r"(?:\d+(?:\.\d+)?\s*(?:mg|g|ml|mcg|밀리그램|밀리그람|마이크로그램)|필름코팅정|구강붕해정|연질캡슐|경질캡슐|서방정|캡슐|시럽|주사|정|액|약)$",
+                "",
+                _hq_root,
+                flags=re.IGNORECASE,
+            ).strip()
+            if _hq_nxt and _hq_nxt != _hq_root and len(_hq_nxt) >= 2:
+                if _hq_nxt not in _hq_terms:
+                    _hq_terms.append(_hq_nxt)
+                _hq_root = _hq_nxt
+            else:
+                break
+
+        _db_all = load_pill_db()
+        _hq_scored = []
+        for _it in _db_all:
+            _nm = str(_it.get("ITEM_NAME") or "")
+            _cls = str(_it.get("CLASS_NAME") or "")
+            _nm_l = _nm.lower()
+            _cls_l = _cls.lower()
+            _hit_rank = None
+            for _ti, _t in enumerate(_hq_terms):
+                if _nm_l.startswith(_t):
+                    _hit_rank = (0, _ti, len(_nm))
+                    break
+                if _t in _nm_l:
+                    _hit_rank = (1, _ti, len(_nm))
+                    break
+                if _t in _cls_l:
+                    _hit_rank = (2, _ti, len(_nm))
+                    break
+            if _hit_rank is not None:
+                _hq_scored.append((_hit_rank, _it))
+
+        _hq_scored.sort(key=lambda x: x[0])
+        _hq_items = [x[1] for x in _hq_scored]
+
+        _rf_names = list(_hq_terms) + [str(_it.get("ITEM_NAME") or "") for _it in _hq_items[:5]]
+        _rf_fired = render_redflag_alerts(_rf_names, _hq_items[:5], prefix="home_rf")
+
+        if _hq_items:
+            _show_limit = 20 if st.session_state.get("home_quick_more", False) else 8
+            st.caption(f"📋 식약처 DB 검색 결과: 총 {len(_hq_items):,}건 중 상위 {min(len(_hq_items), _show_limit)}건")
+            for _idx_h, _it in enumerate(_hq_items[:_show_limit], start=1):
+                with st.container(border=True):
+                    _hc1, _hc2 = st.columns([1, 4])
+                    with _hc1:
+                        if _it.get("ITEM_IMAGE"):
+                            st.image(_it["ITEM_IMAGE"], use_container_width=True)
+                    with _hc2:
+                        st.markdown(f"**{_idx_h}. {_it.get('ITEM_NAME') or '-'}**")
+                        st.caption(
+                            f"분류: {_it.get('CLASS_NAME') or '-'} · 제약: {_it.get('ENTP_NAME') or '-'}\n\n"
+                            f"각인: 앞[{_it.get('PRINT_FRONT') or '-'}] / 뒤[{_it.get('PRINT_BACK') or '-'}] · "
+                            f"{_it.get('COLOR_CLASS1') or '-'} / {_it.get('DRUG_SHAPE') or '-'} / {_it.get('FORM_CODE_NAME') or '-'}"
+                        )
+            if len(_hq_items) > 8:
+                st.checkbox("검색 결과 더 보기 (최대 20건)", key="home_quick_more")
+        elif not _rf_fired:
+            st.info(f"'{home_q}'에 해당하는 약품이 식약처 낱알 DB에서 바로 잡히지 않아요. 성분명이나 앞·뒤 각인으로 '1. 알약만 있어요'에서 찾아보세요.")
+
+    st.write("")
     st.button(
         "📚 부록) 주의 • 경고 및 증상별 현장처치 바로보기",
         key="home_go_appendix",
@@ -3530,8 +3606,33 @@ else:
         app_query = st.text_input(
             "🔎 주의 • 경고 내 약품명 · 성분 · 증상 키워드 검색",
             key="appendix_search_query",
-            placeholder="예: 실데나필, 아스피린, 저혈당, 서맥, 졸피뎀",
+            placeholder="예: 실데나필, 팔팔정, 아스피린, 저혈당, 서맥, 졸피뎀",
         ).strip().lower()
+
+        def _expand_q_terms(q: str) -> list[str]:
+            if not q:
+                return []
+            terms = [q]
+            compact = re.sub(r"\s+", "", q)
+            if compact and compact not in terms:
+                terms.append(compact)
+            root = compact
+            for _ in range(3):
+                nxt = re.sub(
+                    r"(?:\d+(?:\.\d+)?\s*(?:mg|g|ml|mcg|밀리그램|밀리그람|마이크로그램)|필름코팅정|구강붕해정|연질캡슐|경질캡슐|서방정|캡슐|시럽|주사|정|액|약)$",
+                    "",
+                    root,
+                    flags=re.IGNORECASE,
+                ).strip()
+                if nxt and nxt != root and len(nxt) >= 2:
+                    if nxt not in terms:
+                        terms.append(nxt)
+                    root = nxt
+                else:
+                    break
+            return sorted(terms, key=len, reverse=True)
+
+        app_terms = _expand_q_terms(app_query)
 
         if app_query and solo_only:
             st.session_state["appendix_solo_only"] = False
@@ -3544,7 +3645,7 @@ else:
                     matched_rules.append(r)
                 continue
 
-            if not app_query:
+            if not app_terms:
                 matched_rules.append(r)
             else:
                 searchable = " ".join([
@@ -3554,7 +3655,7 @@ else:
                     r.get("sample_imprint", ""),
                     " ".join(r["keywords"]),
                 ]).lower()
-                if app_query in searchable:
+                if any(term in searchable for term in app_terms):
                     matched_rules.append(r)
 
         if focus_id and not solo_only and matched_rules:
@@ -3587,24 +3688,24 @@ else:
                 )
 
                 with st.expander("📖 상세 지침 · 대표 각인 · 키워드 보기", expanded=should_expand):
-                    def _hl_txt(txt: str, q: str) -> str:
+                    def _hl_txt(txt: str, terms: list[str]) -> str:
                         esc = html.escape(str(txt))
-                        if not q:
+                        if not terms:
                             return esc
-                        pat = re.compile(re.escape(html.escape(q)), re.IGNORECASE)
+                        pat = re.compile("|".join(re.escape(html.escape(t)) for t in terms), re.IGNORECASE)
                         return pat.sub(
                             lambda m: f"<mark style='background-color:#FACC15; color:#111827; padding:0 3px; border-radius:3px; font-weight:800;'>{m.group(0)}</mark>",
                             esc,
                         )
 
-                    st.markdown(f"**핵심 주의:** {_hl_txt(r['warning'], app_query)}", unsafe_allow_html=True)
+                    st.markdown(f"**핵심 주의:** {_hl_txt(r['warning'], app_terms)}", unsafe_allow_html=True)
                     kw_badges = " ".join([
                         (
                             f"<span style='display:inline-block; background-color:rgba(250,204,21,0.22); color:#FDE047; "
                             f"border:1.5px solid #FACC15; border-radius:6px; padding:2px 8px; "
                             f"font-size:12px; font-weight:800; margin:3px 4px 2px 0;'>{html.escape(kw)}</span>"
                         )
-                        if (app_query and app_query in kw.lower())
+                        if (app_terms and any(t in kw.lower() for t in app_terms))
                         else (
                             f"<span style='display:inline-block; background-color:rgba(37,99,235,0.14); color:#60A5FA; "
                             f"border:1px solid rgba(96,165,250,0.35); border-radius:6px; padding:2px 8px; "
@@ -3620,8 +3721,8 @@ else:
                             f"※ 오탐 방지 제외 품목: {html.escape(excl_txt)}</div>"
                         )
 
-                    st.markdown(f"**📖 근거 지침:** {_hl_txt(r['guideline'], app_query)}", unsafe_allow_html=True)
-                    st.markdown(f"**💊 대표 각인 예시:** {_hl_txt(r.get('sample_imprint', '-'), app_query)}", unsafe_allow_html=True)
+                    st.markdown(f"**📖 근거 지침:** {_hl_txt(r['guideline'], app_terms)}", unsafe_allow_html=True)
+                    st.markdown(f"**💊 대표 각인 예시:** {_hl_txt(r.get('sample_imprint', '-'), app_terms)}", unsafe_allow_html=True)
                     st.markdown("**등록된 성분 · 제품명 · 약효분류 키워드:**")
                     st.markdown(kw_badges, unsafe_allow_html=True)
                     if excl_html:
