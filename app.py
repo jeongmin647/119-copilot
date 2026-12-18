@@ -18,7 +18,7 @@ st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", la
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 logger = logging.getLogger("119copilot.timing")
-APP_VERSION = "v1.4"
+APP_VERSION = "v1.4-T"
 RESULT_DISCLAIMER = "본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요."
 
 # 확장자(.png/.jpg/.jpeg/.webp) 자동 탐색 헬퍼
@@ -723,7 +723,8 @@ NAV_OPTIONS = [NAV_SINGLE, NAV_POUCH, NAV_RX, NAV_APPENDIX]
 
 APP_SUB_WARNING = "⚠️ 주의 • 경고"
 APP_SUB_TREATMENT = "🚑 증상별 현장처치"
-APP_SUB_OPTIONS = [APP_SUB_WARNING, APP_SUB_TREATMENT]
+APP_SUB_TEST_GUIDE = "🧪 테스트 · 특징 안내"
+APP_SUB_OPTIONS = [APP_SUB_WARNING, APP_SUB_TREATMENT, APP_SUB_TEST_GUIDE]
 
 MODE_SINGLE_PILL = "SINGLE"
 MODE_POUCH_PILL = "POUCH"
@@ -3611,7 +3612,7 @@ else:
                         st.markdown(excl_html, unsafe_allow_html=True)
 
     # 부록 ②: 증상별 현장처치 (수액 · 산소 · 지혈 · 저혈당 · 흉통 · 경련 · 중독)
-    else:
+    elif sub_tab == APP_SUB_TREATMENT:
         st.subheader("🚑 부록) 증상별 현장처치 퀵가이드")
         st.caption("기본은 접힌 상태로 표시되며, 항목을 누르면 세부 현장처치 단계와 지침이 펼쳐집니다.")
 
@@ -3662,3 +3663,51 @@ else:
                         for tg in t["tags"]
                     ])
                     st.markdown(tags_html, unsafe_allow_html=True)
+
+    # 부록 ③: 테스트 · 특징 안내 (시범 테스트 및 설문 평가용)
+    else:
+        st.subheader("🧪 테스트 · 앱 특징 안내")
+        st.info(
+            f"🏷️ 현재 버전 **{APP_VERSION}**은 서내 설문조사 및 시범 테스트용 버전입니다. "
+            "테스트 중에도 실제 환자 복약·처치 확정은 반드시 의약품 포장·처방전·성분 표기로 최종 확인해 주세요."
+        )
+
+        with st.container(border=True):
+            st.markdown("#### ✨ 이 웹앱의 핵심 특징 5가지")
+            st.markdown(
+                "- **① AI·내장 DB 분업 구조 (평균 약 3.1초)**: AI는 사진에서 각인·외형만 읽고, 약품 매칭과 이미지·성분 대조는 내장된 **식약처 25,551건 로컬 DB(0.06초)**가 처리합니다.\n"
+                "- **② 분할선·유사문자 보정 & 자동 재판독**: `0↔O`, `1↔I↔L`, `5↔S`, `8↔B` 자동 보정과 분할선('없음'/'모름' 구분)으로 정답 탈락을 막고, 확신이 낮을 때만 자동으로 최대 3회 다시 판독합니다.\n"
+                "- **③ 2023 표준지침 · 5대 고위험 레드플래그 연동**: 항혈소판제·항응고제·NTG 금기·저혈당·서맥 등 위험 약물이 감지되면 상단 경고 배너와 지침 페이지를 바로 연결합니다.\n"
+                "- **④ 개인정보 가림 + 오프라인 모드**: 처방전·약포지는 AI 전송 전 상단 영역을 픽셀 단위로 가리며, 통신이 어렵거나 AI 없이 쓸 때는 오프라인 모드로 DB 직접 검색만 사용할 수 있습니다.\n"
+                "- **⑤ 확신도 배지 + 후보 나란히 표시**: 1순위 하나만 단정하지 않고 최대 20개 후보와 확신도 배지를 함께 보여 주어, 같은 각인·다른 용량(함량) 오인을 눈으로 걸러낼 수 있습니다."
+            )
+
+        with st.container(border=True):
+            st.markdown("#### 📊 자체 검증 결과 요약 (TF·설문 참고)")
+            st.markdown(
+                "- **식약처 DB 전수 검증**: 1순위 다빈용 등급 **13,182건 전수** 기준 각인 기반 검색 **1순위 일치율 96.0%**, **화면 후보 20건 내 포함률 99.8%** *(2순위 2,849건 포함 1순위 95.6%)*\n"
+                "- **제형별 사진 인식 테스트(16컷)**: 정제·경질·연질캡슐·두 줄 분할선·곡선 각인 대상 **16컷 중 15컷 1순위 정답** *(v1.3에서 가림 0%·분할선 모름 보완 완료)*\n"
+                "- **3사 AI 교차 검증**: Gemini · ChatGPT · Claude 3개 모델 모두 어려운 3정(플라빅스·록소닌·크레스토) 판독 성공 → 특정 AI에 종속되지 않는 프롬프트·DB 구조 확인\n"
+                "- **참고 한계**: DB 전수 수치(96.0%)는 각인 판독이 정확할 때의 검색 성능이며, 실제 현장 정확도는 사진 화질·각도·조명에 영향을 받습니다."
+            )
+
+        with st.container(border=True):
+            st.markdown("#### 📸 시연 · 테스트 이미지 예시 & 바로 실행")
+            st.caption("실제 촬영 시 아래처럼 낱알 1정(각인이 보이게)을 올려서 판독합니다. 아래 시연 버튼을 누르면 입력·매칭 결과를 바로 체험할 수 있어요.")
+            _ex_t = find_db_sample_item(["타이레놀정500"])
+            _ex_v = find_db_sample_item(["비아그라정50", "팔팔정50"])
+            _ex_c1, _ex_c2 = st.columns(2)
+            with _ex_c1:
+                if _ex_t and _ex_t.get("ITEM_IMAGE"):
+                    st.image(_ex_t["ITEM_IMAGE"], caption="예시 ① 타이레놀정500 (앞 TYLENOL · 뒤 500)", use_container_width=True)
+            with _ex_c2:
+                if _ex_v and _ex_v.get("ITEM_IMAGE"):
+                    st.image(_ex_v["ITEM_IMAGE"], caption="예시 ② 비아그라정50 (앞 VGR 50 · 뒤 PFIZER)", use_container_width=True)
+
+            _sc1, _sc2, _sc3 = st.columns(3)
+            with _sc1:
+                st.button("시연① 타이레놀", key="appx_s1", on_click=apply_sample_tylenol, use_container_width=True)
+            with _sc2:
+                st.button("시연② 흉통 금기약", key="appx_s2", on_click=apply_sample_viagra, use_container_width=True)
+            with _sc3:
+                st.button("시연③ 다중 처방전", key="appx_s3", on_click=apply_sample_rx, use_container_width=True)
