@@ -6,6 +6,8 @@ import json
 import re
 import html
 import io
+import inspect
+import hashlib
 import urllib.parse
 import streamlit as st
 import streamlit.components.v1 as components
@@ -16,7 +18,7 @@ st.set_page_config(page_title="119 AI 구급 코파일럿", page_icon="🚑", la
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 logger = logging.getLogger("119copilot.timing")
-APP_VERSION = "v1.3"
+APP_VERSION = "v1.4"
 RESULT_DISCLAIMER = "본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요."
 
 # 확장자(.png/.jpg/.jpeg/.webp) 자동 탐색 헬퍼
@@ -137,7 +139,7 @@ st.markdown(
         font-weight: 800 !important;
       }
 
-      /* 7. 상단 슬림 내비게이션 바 (모바일에서도 '🏠 처음' + 3탭 한 줄 고정) */
+      /* 7. 상단 슬림 내비게이션 바 (v1.4: '🏠 처음으로' + 통합 4탭 1개 바) */
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) {
         flex-direction: row !important;
         flex-wrap: nowrap !important;
@@ -161,6 +163,45 @@ st.markdown(
         flex: 1 1 auto !important;
         width: auto !important;
         min-width: 0 !important;
+      }
+      /* 통합 4탭: 데스크톱은 한 줄, 좁은 모바일 화면은 2×2 로 깔끔하게 줄바꿈 (글자 '...' 잘림 없음) */
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] {
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        gap: 4px !important;
+        padding: 3px !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+        padding: 7px 4px !important;
+        white-space: nowrap !important;
+        font-size: 13px !important;
+        line-height: 1.2 !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label p {
+        white-space: nowrap !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        font-size: inherit !important;
+      }
+      @media (max-width: 480px) {
+        div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child {
+          flex: 0 0 78px !important;
+          width: 78px !important;
+          min-width: 78px !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton > button {
+          min-height: 40px !important;
+          height: 40px !important;
+          padding: 0 4px !important;
+          font-size: 12px !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
+          flex: 1 1 calc(50% - 4px) !important;
+          font-size: 12.5px !important;
+          padding: 6px 4px !important;
+        }
       }
       .slim-nav-anchor {
         display: none !important;
@@ -292,52 +333,61 @@ st.markdown(
         .imprint-code { color: #93C5FD; }
       }
 
-      /* 13. 섹션 제목 우측 원형 ? / ✕ 가이드 버튼 */
-      div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) {
+      /* 13. 오프라인 모드 토글 행 · 경량 도움말 (v1.4) */
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) {
         flex-direction: row !important;
         flex-wrap: nowrap !important;
         align-items: center !important;
-        gap: 8px !important;
-        margin-bottom: 4px !important;
+        gap: 6px !important;
+        margin: 2px 0 6px 0 !important;
       }
-      div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) > div[data-testid="stColumn"]:first-child {
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:first-child {
+        flex: 0 0 54px !important;
+        width: 54px !important;
+        min-width: 54px !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:last-child {
         flex: 1 1 auto !important;
         width: auto !important;
         min-width: 0 !important;
       }
-      div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) > div[data-testid="stColumn"]:last-child {
-        flex: 0 0 38px !important;
-        width: 38px !important;
-        min-width: 38px !important;
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: flex-end !important;
-      }
-      div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) > div[data-testid="stColumn"]:last-child div.stButton {
-        width: 34px !important;
-      }
-      div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) > div[data-testid="stColumn"]:last-child div.stButton > button {
-        width: 34px !important;
-        height: 34px !important;
-        min-height: 34px !important;
-        padding: 0 !important;
-        border-radius: 999px !important;
-        font-size: 15px !important;
-        font-weight: 900 !important;
-        line-height: 1 !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        border: 1.5px solid rgba(148, 163, 184, 0.45) !important;
-      }
-      div[data-testid="stHorizontalBlock"]:has(.q-btn-open) > div[data-testid="stColumn"]:last-child div.stButton > button {
-        background: rgba(37, 99, 235, 0.18) !important;
-        border-color: #3B82F6 !important;
-        color: #60A5FA !important;
-        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25) !important;
-      }
-      .q-btn-anchor {
+      .offline-toggle-anchor {
         display: none !important;
+      }
+      .offline-toggle-label {
+        font-size: 13.5px !important;
+        font-weight: 700 !important;
+        line-height: 1.35 !important;
+      }
+      /* 경량 <details> 도움말 (st.markdown help 미지원 환경용 · rerun 없음) */
+      details.lite-help {
+        flex: 0 0 auto;
+        margin-top: 2px;
+      }
+      details.lite-help > summary {
+        list-style: none;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.6);
+        font-size: 11px;
+        font-weight: 800;
+        opacity: 0.85;
+      }
+      details.lite-help > summary::-webkit-details-marker { display: none; }
+      details.lite-help > summary::marker { content: ""; }
+      details.lite-help > .lite-help-body {
+        margin-top: 4px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: rgba(128, 128, 128, 0.12);
+        font-size: 12.5px;
+        line-height: 1.5;
+        white-space: pre-line;
       }
 
       /* 14. 통일된 3단계 경고 · 부록 카드 (라이트: 파스텔 / 다크: 눈부심 없는 딥 틴트) */
@@ -644,11 +694,17 @@ def call_gemini_safe(contents, config):
                 raise e
     raise RuntimeError("AI 서버 접속량이 일시적으로 많습니다. 3초 후 다시 눌러주세요.")
 
-# 탭 및 스캔 모드 상수
+# 탭 및 스캔 모드 상수 (내부 상태값 — v1.4부터 상단 내비게이션은 NAV_OPTIONS 하나로 통합)
 TAB_PILL = "💊 1. 낱알"
 TAB_RX = "📄 2. 처방전"
 TAB_APPENDIX = "📚 3. 부록"
-TAB_OPTIONS = [TAB_PILL, TAB_RX, TAB_APPENDIX]
+
+# v1.4: 상단 통합 내비게이션 1개 바(4항목). active_tab · pill_scan_target 상태와 항상 동기화한다.
+NAV_SINGLE = "💊 낱알 1정"
+NAV_POUCH = "📦 약포지"
+NAV_RX = "📄 처방전"
+NAV_APPENDIX = "📚 부록"
+NAV_OPTIONS = [NAV_SINGLE, NAV_POUCH, NAV_RX, NAV_APPENDIX]
 
 APP_SUB_WARNING = "⚠️ 주의 • 경고"
 APP_SUB_TREATMENT = "🚑 증상별 현장처치"
@@ -994,6 +1050,8 @@ for key, default in [
     ("appendix_subtab", APP_SUB_WARNING),
     ("pill_scan_target", MODE_SINGLE_PILL),
     ("pill_uploader_ver", 0),
+    ("pouch_uploader_ver", 0),
+    ("rx_uploader_ver", 0),
     ("pill_result_page", 1),
     ("pill_offline_mode", False),
     ("last_pill_file_id", ""),
@@ -1028,6 +1086,21 @@ for key, default in [
     if key not in st.session_state:
         st.session_state[key] = default
 
+# v1.4: 통합 내비 선택값을 기존 탭(active_tab) · 스캔 모드(pill_scan_target) 상태에서 계산한다.
+def _nav_from_state() -> str:
+    tab = st.session_state.get("active_tab", TAB_PILL)
+    if tab == TAB_RX:
+        return NAV_RX
+    if tab == TAB_APPENDIX:
+        return NAV_APPENDIX
+    return NAV_POUCH if st.session_state.get("pill_scan_target", MODE_SINGLE_PILL) == MODE_POUCH_PILL else NAV_SINGLE
+
+def sync_nav_state():
+    st.session_state["nav_selected"] = _nav_from_state()
+
+if st.session_state.get("nav_selected") not in NAV_OPTIONS:
+    sync_nav_state()
+
 # 화면 전환 콜백
 def go_home():
     st.session_state["current_view"] = "HOME"
@@ -1040,6 +1113,7 @@ def go_pill_select():
 def enter_pill_mode(mode_name: str):
     st.session_state["pill_scan_target"] = mode_name
     st.session_state["active_tab"] = TAB_PILL
+    sync_nav_state()
     st.session_state["current_view"] = "APP"
     st.session_state["scroll_top_on_next_render"] = True
 
@@ -1048,6 +1122,7 @@ def enter_tab(tab_name: str):
     st.session_state["active_tab"] = tab_name
     if tab_name == TAB_APPENDIX:
         st.session_state["appendix_solo_only"] = False
+    sync_nav_state()
     st.session_state["scroll_top_on_next_render"] = True
 
 def jump_to_appendix(rule_id: str):
@@ -1057,53 +1132,45 @@ def jump_to_appendix(rule_id: str):
     st.session_state["appendix_solo_only"] = bool(rule_id)
     st.session_state["appendix_search_query"] = ""
     st.session_state["active_tab"] = TAB_APPENDIX
+    sync_nav_state()
     st.session_state["scroll_top_on_next_render"] = True
 
 def clear_appendix_focus():
     st.session_state["appendix_focus_rule"] = ""
     st.session_state["appendix_solo_only"] = False
 
-# 섹션 제목 + 우측 원형 ? / ✕ 토글 가이드 렌더러
-def render_section_with_guide(
-    heading_text: str,
-    guide_title: str,
-    img_filename: str,
-    bullets_html: str,
-    key_prefix: str,
-    help_tooltip: str = "촬영·입력 예시 사진 보기/닫기",
-):
-    state_key = f"toggle_guide_{key_prefix}"
-    if state_key not in st.session_state:
-        st.session_state[state_key] = False
+# v1.4: 섹션 제목 옆의 가벼운 원형 (?) 도움말 — 서버 rerun·이미지 펼침 없이 핵심 안내 문구만 표시
+def _supports_markdown_help() -> bool:
+    try:
+        return "help" in inspect.signature(st.markdown).parameters
+    except Exception:
+        return False
 
-    is_open = st.session_state[state_key]
-    marker_cls = "q-btn-anchor q-btn-open" if is_open else "q-btn-anchor"
+MD_HELP_SUPPORTED = _supports_markdown_help()
 
-    col_title, col_q = st.columns([9, 1], vertical_alignment="center")
-    with col_title:
+def render_section_help(heading_text: str, help_md: str):
+    """섹션 제목 옆에 작은 원형 (?) 도움말만 가볍게 표시한다.
+
+    - st.button("?") + st.rerun() + 큰 이미지 카드 펼침 방식을 쓰지 않는다.
+    - Streamlit 1.45+ 의 st.markdown(help=...) 네이티브 (?) 툴팁을 사용하고,
+      지원하지 않는 환경에서는 rerun 없는 <details> 경량 도움말로 같은 문구를 보여준다.
+    """
+    title = html.escape(heading_text)
+    if MD_HELP_SUPPORTED:
         st.markdown(
-            f"<h3 style='margin: 0; padding: 0; font-size: 1.25rem; font-weight: 800; line-height: 1.3;'>{html.escape(heading_text)}</h3>",
+            f"<div style='font-size: 1.25rem; font-weight: 800; line-height: 1.3; margin: 0;'>{title}</div>",
             unsafe_allow_html=True,
+            help=help_md,
         )
-    with col_q:
-        st.markdown(f"<span class='{marker_cls}'></span>", unsafe_allow_html=True)
-        btn_label = "✕" if is_open else "?"
-        if st.button(btn_label, key=f"btn_{state_key}", help=help_tooltip):
-            st.session_state[state_key] = not is_open
-            st.rerun()
-
-    if st.session_state[state_key]:
-        img_path = get_asset_path(img_filename)
-        with st.container(border=True):
-            st.markdown(f"**{guide_title}**")
-            if os.path.exists(img_path):
-                st.image(img_path, use_container_width=True)
-            else:
-                st.caption(f"※ 가이드 이미지(`assets/{img_filename}`)가 아직 업로드되지 않았습니다.")
-            st.markdown(
-                f"<div style='font-size: 13px; line-height: 1.55; opacity: 0.88; margin-top: 6px;'>{bullets_html}</div>",
-                unsafe_allow_html=True,
-            )
+        return
+    esc_help = html.escape(help_md).replace("\n", "<br/>")
+    st.markdown(
+        "<div style='display: flex; align-items: flex-start; gap: 6px;'>"
+        f"<span style='font-size: 1.25rem; font-weight: 800; line-height: 1.3;'>{title}</span>"
+        f"<details class='lite-help'><summary>?</summary><div class='lite-help-body'>{esc_help}</div></details>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
 
 # 고위험 레드플래그 경고창 렌더러 (다크모드 눈부심 완화 적용)
 def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: bool = False, prefix: str = "rf", skip_rule_ids: set = None):
@@ -1345,7 +1412,78 @@ def single_chip_selector(label: str, options: list, key: str):
         st.session_state[key] = val
         return val
 
-# 모바일 갤러리 호환성 확보 (type 확장자 제한 제거 + 초기화 카운터)
+# v1.4: 모바일 업로드 안정화 — 위젯이 잠시 None을 반환해도(재연결·rerun 등) 같은 사진을 이어서 쓴다.
+class CachedImageFile(io.BytesIO):
+    """업로드된 사진 바이트를 보관했다가 UploadedFile처럼 다시 꺼내 쓰는 래퍼."""
+
+    def __init__(self, data: bytes, name: str = "photo.jpg", file_id: str = "", mime: str = "image/jpeg"):
+        super().__init__(data)
+        self.name = name or "photo.jpg"
+        self.type = mime or "image/jpeg"
+        self.size = len(data)
+        if file_id:
+            self.file_id = file_id
+
+
+def _image_upload_signature(upload, data: bytes) -> str:
+    """같은 사진인지 구분하는 서명(파일ID 우선, 없으면 내용 해시)."""
+    name = str(getattr(upload, "name", "") or "")
+    fid = str(getattr(upload, "file_id", "") or "")
+    if fid:
+        return f"{fid}|{len(data)}|{name}"
+    try:
+        digest = hashlib.sha256(data).hexdigest()[:16]
+    except Exception:
+        digest = ""
+    return f"{name}|{len(data)}|{digest}"
+
+
+def _store_uploaded_image(key_prefix: str, upload, data: bytes) -> str:
+    """업로드된 사진 바이트를 세션에 보관하고, 새 사진이면 회전 각도를 0으로 되돌린다."""
+    cache_key = f"{key_prefix}_img_cache"
+    sig = _image_upload_signature(upload, data)
+    cached = st.session_state.get(cache_key)
+    widget_key = st.session_state.get(f"{key_prefix}_widget_key", "")
+    if not cached or cached.get("sig") != sig or cached.get("widget_key") != widget_key:
+        st.session_state[cache_key] = {
+            "sig": sig,
+            "name": str(getattr(upload, "name", "") or "photo.jpg"),
+            "file_id": str(getattr(upload, "file_id", "") or ""),
+            "mime": str(getattr(upload, "type", "") or "image/jpeg"),
+            "bytes": data,
+            "widget_key": widget_key,
+        }
+        # 새 사진이면 이전 사진에 적용했던 회전 각도를 초기화
+        st.session_state[f"{key_prefix}_rotate_deg"] = 0
+    st.session_state[f"{key_prefix}_widget_had_file"] = True
+    return sig
+
+
+def _make_upload_on_change(key_prefix: str, widget_key: str):
+    """업로드 위젯 값이 '사용자 조작'으로 바뀔 때만 실행되는 콜백.
+
+    - 파일이 들어오면: 바이트를 세션에 보관
+    - 사용자가 X(제거) · 사진 지우기로 비우면: 보관본도 삭제 → 정상적으로 사진이 지워진다.
+    - 일시적인 rerun/재연결의 None 에서는 이 콜백이 불리지 않으므로 보관본이 유지된다.
+    """
+    def _on_change():
+        val = st.session_state.get(widget_key)
+        cache_key = f"{key_prefix}_img_cache"
+        if val is None:
+            st.session_state.pop(cache_key, None)
+            st.session_state[f"{key_prefix}_widget_had_file"] = False
+            return
+        try:
+            data = val.getvalue()
+        except Exception:
+            return
+        if not data:
+            return
+        _store_uploaded_image(key_prefix, val, data)
+    return _on_change
+
+
+# 모바일 갤러리 호환성 확보 (type 확장자 제한 제거 + 초기화 카운터) + v1.4 업로드 유지 보강
 def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
     mode_key = f"{key_prefix}_input_mode"
     if mode_key not in st.session_state:
@@ -1359,14 +1497,56 @@ def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
         label_visibility="collapsed",
     )
 
-    ver = st.session_state.get("pill_uploader_ver", 0) if key_prefix in ("pill", "pouch") else 0
+    # v1.4: 업로더 키 버전은 pill · pouch · rx 모두 각자 보관한다.
+    ver_key = f"{key_prefix}_uploader_ver"
+    if ver_key not in st.session_state:
+        st.session_state[ver_key] = 0
+    ver = st.session_state[ver_key]
+
+    widget_key = f"{key_prefix}_cam_{ver}" if mode == "📸 앱 내 카메라" else f"{key_prefix}_up_{ver}"
+    st.session_state[f"{key_prefix}_widget_key"] = widget_key
+    on_change = _make_upload_on_change(key_prefix, widget_key)
 
     if mode == "📸 앱 내 카메라":
-        return st.camera_input(cam_label, key=f"{key_prefix}_cam_{ver}")
-    return st.file_uploader(
-        upload_label,
-        key=f"{key_prefix}_up_{ver}",
-    )
+        widget_file = st.camera_input(cam_label, key=widget_key, on_change=on_change)
+    else:
+        widget_file = st.file_uploader(upload_label, key=widget_key, on_change=on_change)
+
+    cache_key = f"{key_prefix}_img_cache"
+    cached = st.session_state.get(cache_key)
+
+    if widget_file is not None:
+        try:
+            data = widget_file.getvalue()
+        except Exception:
+            data = b""
+        if data:
+            _store_uploaded_image(key_prefix, widget_file, data)
+        else:
+            st.session_state[f"{key_prefix}_widget_had_file"] = True
+        return widget_file
+
+    # 위젯이 None을 반환한 경우:
+    #  - 사용자가 X로 지운 경우: on_change 콜백이 캐시를 이미 비웠으므로 아래 복구 조건에 걸리지 않는다.
+    #  - rerun/재연결 등으로 잠깐 None이 된 경우: 보관해 둔 바이트로 같은 사진을 이어서 돌려준다.
+    if (
+        cached
+        and cached.get("widget_key") == widget_key
+        and st.session_state.get(f"{key_prefix}_widget_had_file", False)
+    ):
+        st.caption("📎 올린 사진을 그대로 유지하고 있습니다. (다른 사진을 올리거나 위 사진 목록에서 ✕로 지우면 바뀝니다)")
+        return CachedImageFile(
+            cached.get("bytes", b""),
+            cached.get("name", "photo.jpg"),
+            cached.get("file_id", ""),
+            cached.get("mime", "image/jpeg"),
+        )
+
+    # 남아 있는 다른 위젯(이전 모드·이전 버전) 또는 이미 지운 사진의 보관본은 정리
+    if cached:
+        st.session_state.pop(cache_key, None)
+    st.session_state[f"{key_prefix}_widget_had_file"] = False
+    return None
 
 def simplify_drug_keyword(name: str) -> str:
     name = name.split("(")[0].strip()
@@ -1552,12 +1732,61 @@ def is_low_confidence_reading(reading: dict, db_items=None, db_total=None) -> bo
     return False
 
 def prepare_image(img_file, rotate_deg: int = 0):
-    img_file.seek(0)
-    image = ImageOps.exif_transpose(Image.open(img_file)).convert("RGB")
+    """모바일 대용량 사진(회전 EXIF · 투명 PNG · 잘린 업로드 포함)도 한 번에 안정적으로 전처리한다. (v1.4 보강)"""
+    try:
+        img_file.seek(0)
+    except Exception:
+        pass
+    # 전송 중 일부가 잘린 사진도 읽을 수 있는 부분까지 이어서 처리
+    try:
+        from PIL import ImageFile as _ImageFile
+        _ImageFile.LOAD_TRUNCATED_IMAGES = True
+    except Exception:
+        pass
+    # iPhone HEIC 등은 pillow-heif 가 설치돼 있으면 추가 지원
+    try:
+        import pillow_heif as _pillow_heif
+        _pillow_heif.register_heif_opener()
+    except Exception:
+        pass
+
+    max_side = 1280
+    try:
+        opened = Image.open(img_file)
+    except Exception:
+        # 파일 포인터가 소모된 경우를 대비해 한 번 더 처음부터 시도
+        img_file.seek(0)
+        opened = Image.open(img_file)
+    # 대용량 JPEG 은 디코딩 전에 DCT 축소(draft)로 메모리·시간을 절약
+    try:
+        if opened.format == "JPEG":
+            opened.draft("RGB", (max_side, max_side))
+    except Exception:
+        pass
+    # EXIF 회전 정보 반영 (손상된 EXIF 면 원본 그대로)
+    try:
+        image = ImageOps.exif_transpose(opened)
+    except Exception:
+        image = opened
+    # RGBA·팔레트(투명 PNG) 등은 흰 배경으로 합성해 RGB 로 변환
+    try:
+        if image.mode == "RGB":
+            pass
+        elif image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
+            rgba = image.convert("RGBA")
+            background = Image.new("RGB", rgba.size, (255, 255, 255))
+            background.paste(rgba, mask=rgba.split()[-1])
+            image = background
+        else:
+            image = image.convert("RGB")
+    except Exception:
+        image = image.convert("RGB")
+
     deg = rotate_deg % 360
     if deg != 0:
         image = image.rotate(-deg, expand=True)
-    image.thumbnail((1280, 1280))
+    if max(image.size) > max_side:
+        image.thumbnail((max_side, max_side))
     processed = ImageEnhance.Contrast(image).enhance(1.35)
     processed = ImageEnhance.Sharpness(processed).enhance(1.6)
     return image, processed
@@ -1796,26 +2025,25 @@ def render_privacy_mask_controls(prefix: str, processed_img, file_id_key: str, d
     return masked_img, privacy_safe, top_pct, mask_mode
 
 def render_rotation_controls(deg_key: str, file_id_key: str, prefix: str):
-    c_l, c_r, c_180 = st.columns(3)
-    with c_l:
-        if st.button("↺ 좌 90°", key=f"{prefix}_rot_l", use_container_width=True):
-            st.session_state[deg_key] = (st.session_state[deg_key] - 90) % 360
-            st.session_state[file_id_key] = ""
-            st.rerun()
-    with c_r:
-        if st.button("↻ 우 90°", key=f"{prefix}_rot_r", use_container_width=True):
-            st.session_state[deg_key] = (st.session_state[deg_key] + 90) % 360
-            st.session_state[file_id_key] = ""
-            st.rerun()
-    with c_180:
-        if st.button("🔄 180°", key=f"{prefix}_rot_180", use_container_width=True):
-            st.session_state[deg_key] = (st.session_state[deg_key] + 180) % 360
-            st.session_state[file_id_key] = ""
-            st.rerun()
-
-    if st.button("🔁 현재 각도 다시 판독하기", key=f"{prefix}_re_scan", use_container_width=True):
-        st.session_state[file_id_key] = ""
-        st.rerun()
+    """사진 회전 컨트롤 — 기본은 접힌 상태. 회전 버튼을 누르면 자동으로 다시 판독된다. (v1.4)"""
+    with st.expander("🔄 사진 회전 (각도가 틀어졌을 때만)", expanded=False):
+        c_l, c_r, c_180 = st.columns(3)
+        with c_l:
+            if st.button("↺ 좌 90°", key=f"{prefix}_rot_l", use_container_width=True):
+                st.session_state[deg_key] = (st.session_state[deg_key] - 90) % 360
+                st.session_state[file_id_key] = ""
+                st.rerun()
+        with c_r:
+            if st.button("↻ 우 90°", key=f"{prefix}_rot_r", use_container_width=True):
+                st.session_state[deg_key] = (st.session_state[deg_key] + 90) % 360
+                st.session_state[file_id_key] = ""
+                st.rerun()
+        with c_180:
+            if st.button("🔄 180°", key=f"{prefix}_rot_180", use_container_width=True):
+                st.session_state[deg_key] = (st.session_state[deg_key] + 180) % 360
+                st.session_state[file_id_key] = ""
+                st.rerun()
+        st.caption("회전 버튼을 누르면 바뀐 각도로 자동으로 다시 판독합니다.")
 
 def render_kpic_drug_button(query_text: str):
     safe_q = html.escape(query_text, quote=True)
@@ -2155,6 +2383,12 @@ def reset_pill_form():
     st.session_state["prev_pill_sig"] = None
     st.session_state["pill_result_page"] = 1
     st.session_state["pill_uploader_ver"] = st.session_state.get("pill_uploader_ver", 0) + 1
+    st.session_state["pouch_uploader_ver"] = st.session_state.get("pouch_uploader_ver", 0) + 1
+    # v1.4: 보관 중인 업로드 사진과 위젯 상태도 함께 비운다.
+    for _cache_k in ("pill_img_cache", "pouch_img_cache"):
+        st.session_state.pop(_cache_k, None)
+    st.session_state["pill_widget_had_file"] = False
+    st.session_state["pouch_widget_had_file"] = False
 
 def show_more_pill_candidates():
     st.session_state["pill_result_page"] = int(st.session_state.get("pill_result_page", 1)) + 1
@@ -2182,6 +2416,7 @@ def _apply_db_pill_to_state(item, fallback_f, fallback_b, fallback_shape, fallba
     st.session_state["pill_analysis"] = brief_text
     st.session_state["pill_scan_target"] = MODE_SINGLE_PILL
     st.session_state["active_tab"] = TAB_PILL
+    sync_nav_state()
     st.session_state["current_view"] = "APP"
     st.session_state["scroll_top_on_next_render"] = True
 
@@ -2229,6 +2464,7 @@ def apply_sample_rx():
         "- NTG 투여 기준 : 혈압약 병용 중이므로 흉통 시 수축기혈압 90mmHg 초과 및 서맥(50회 미만) 확인 필수 [지침: 2023년 개정 현장표준지침 225p 흉통 · 531p NTG]"
     )
     st.session_state["active_tab"] = TAB_RX
+    sync_nav_state()
     st.session_state["current_view"] = "APP"
     st.session_state["scroll_top_on_next_render"] = True
 
@@ -2394,60 +2630,78 @@ st.markdown(
 )
 
 # ==========================================
-# 상단 슬림 내비게이션 바 (처음 버튼 + 3탭 한 줄 고정)
+# 상단 슬림 내비게이션 바 (v1.4: '🏠 처음으로' + 통합 4탭 1개 바)
+#   💊 낱알 1정 · 📦 약포지 · 📄 처방전 · 📚 부록
 # ==========================================
 nav_c1, nav_c2 = st.columns([1.8, 7.2], vertical_alignment="center")
 with nav_c1:
     st.markdown("<span class='slim-nav-anchor'></span>", unsafe_allow_html=True)
     st.button("🏠 처음으로", key="btn_go_home", on_click=go_home, help="홈으로 이동", use_container_width=True)
 with nav_c2:
-    selected_tab = st.radio(
+    nav_selected = st.radio(
         "메뉴 선택",
-        TAB_OPTIONS,
+        NAV_OPTIONS,
         horizontal=True,
-        key="active_tab",
+        key="nav_selected",
         label_visibility="collapsed",
     )
+
+# 통합 내비 선택 → 기존 탭(active_tab) · 스캔 모드(pill_scan_target) 상태로 반영
+if nav_selected == NAV_RX:
+    st.session_state["active_tab"] = TAB_RX
+    selected_tab = TAB_RX
+elif nav_selected == NAV_APPENDIX:
+    st.session_state["active_tab"] = TAB_APPENDIX
+    selected_tab = TAB_APPENDIX
+else:
+    st.session_state["active_tab"] = TAB_PILL
+    st.session_state["pill_scan_target"] = MODE_SINGLE_PILL if nav_selected == NAV_SINGLE else MODE_POUCH_PILL
+    selected_tab = TAB_PILL
 
 # ------------------------------------------
 # TAB 1: 약 낱알 식별
 # ------------------------------------------
 if selected_tab == TAB_PILL:
-    st.radio(
-        "스캔 모드",
-        [MODE_SINGLE_PILL, MODE_POUCH_PILL],
-        format_func=lambda x: "💊 낱알 1정 (권장)" if x == MODE_SINGLE_PILL else "📦 약포지 (비권장)",
-        horizontal=True,
-        key="pill_scan_target",
-        label_visibility="collapsed",
-    )
     is_single_mode = (st.session_state.get("pill_scan_target", MODE_SINGLE_PILL) == MODE_SINGLE_PILL)
 
-    # 🔌 오프라인 모드: Gemini API 호출 없이 식약처 DB·로컬 규칙만 사용
-    if hasattr(st, "toggle"):
-        offline_mode = st.toggle(
-            "🔌 AI 없이 DB만으로 찾기 (오프라인 모드)",
-            key="pill_offline_mode",
-            help="켜면 Gemini API를 호출하지 않고 입력한 각인·외형 조건으로 식약처 낱알 DB만 검색합니다. 레드플래그 경고와 부록 연결은 로컬 규칙으로 그대로 동작합니다.",
-        )
-    else:
-        offline_mode = st.checkbox(
-            "🔌 AI 없이 DB만으로 찾기 (오프라인 모드)",
-            key="pill_offline_mode",
-            help="켜면 Gemini API를 호출하지 않고 식약처 낱알 DB만 검색합니다.",
-        )
+    # 🔌 오프라인 모드 (v1.4): 토글 스위치만 눌렀을 때 켜진다.
+    #    문구는 스위치와 분리된 안내 텍스트라서 글자를 스치거나 (?) 근처를 눌러도 바뀌지 않는다.
+    _offline_help = (
+        "켜면 Gemini API를 호출하지 않고 입력한 각인·외형 조건으로 식약처 낱알 DB만 검색합니다. "
+        "레드플래그 경고와 부록 연결은 로컬 규칙으로 그대로 동작합니다."
+    )
+    col_off_sw, col_off_lbl = st.columns([1, 9], vertical_alignment="center")
+    with col_off_sw:
+        st.markdown("<span class='offline-toggle-anchor'></span>", unsafe_allow_html=True)
+        if hasattr(st, "toggle"):
+            offline_mode = st.toggle("오프라인 모드", key="pill_offline_mode", label_visibility="collapsed")
+        else:
+            offline_mode = st.checkbox("오프라인 모드", key="pill_offline_mode", label_visibility="collapsed")
+    with col_off_lbl:
+        if MD_HELP_SUPPORTED:
+            st.markdown(
+                "<span class='offline-toggle-label'>🔌 AI 없이 DB만으로 찾기 (오프라인 모드)</span>",
+                unsafe_allow_html=True,
+                help=_offline_help,
+            )
+        else:
+            st.markdown(
+                "<div style='display:flex; align-items:center; gap:6px;'>"
+                "<span class='offline-toggle-label'>🔌 AI 없이 DB만으로 찾기 (오프라인 모드)</span>"
+                f"<details class='lite-help'><summary>?</summary><div class='lite-help-body'>{html.escape(_offline_help)}</div></details>"
+                "</div>",
+                unsafe_allow_html=True,
+            )
     offline_mode = bool(offline_mode)
     if offline_mode:
         st.info("🔌 AI 호출 없음 · 식약처 DB만 사용 중 — 사진 자동 판독과 AI 브리핑이 꺼지고, 각인·외형·약 이름 직접 검색만 동작합니다.")
 
     if is_single_mode:
-        render_section_with_guide(
+        render_section_help(
             "1. 낱알 1정 촬영",
-            "📸 촬영 가이드 (낱알 vs 약포지)",
-            "guide_single_vs_pouch.png",
-            "• <b>권장:</b> 낱알 1정만 바닥에 두고 근접 촬영<br/>• <b>비권장:</b> 약포지 비닐은 빛 반사·겹침으로 인식률 저하",
-            "single_pill",
-            "올바른 알약 촬영 예시 보기/닫기",
+            "**📸 촬영 가이드 (낱알 vs 약포지)**\n"
+            "- **권장:** 낱알 1정만 바닥에 두고 근접 촬영\n"
+            "- **비권장:** 약포지 비닐은 빛 반사·겹침으로 인식률 저하",
         )
 
         pill_file = render_image_input(
@@ -2613,13 +2867,10 @@ if selected_tab == TAB_PILL:
             render_rotation_controls("pill_rotate_deg", "last_pill_file_id", "pill")
 
     else:
-        render_section_with_guide(
+        render_section_help(
             "1. 약포지 스캔 (비권장)",
-            "⚠️ 약포지 촬영 주의 예시",
-            "guide_single_vs_pouch.png",
-            "• 비닐 빛 반사와 알약 겹침을 최소화해 평평하게 촬영해 주세요.",
-            "pouch_pill",
-            "약포지 촬영 주의 예시 보기/닫기",
+            "**⚠️ 약포지 촬영 주의**\n"
+            "- 비닐 빛 반사와 알약 겹침을 최소화해 평평하게 촬영해 주세요.",
         )
         st.warning("⚠️ **비권장 기능:** 비닐 빛 반사·겹침·뒤집힌 알약 때문에 인식률이 낮습니다. 가급적 **낱알 1정 촬영** 또는 아래 **식별문자 직접 입력**을 이용해 주세요.")
         pouch_file = render_image_input(
@@ -2746,13 +2997,11 @@ if selected_tab == TAB_PILL:
                         )
 
     st.divider()
-    render_section_with_guide(
+    render_section_help(
         "2. 식별문자(앞·뒤) 입력 · 조회",
-        "💡 분할선 · 두 줄 각인 입력 예시",
-        "guide_score_line.png",
-        "• <b>음각 분할선(-, +)은 글자가 아닙니다.</b><br/>• 위 <code>DW</code> / 아래 <code>LXN</code> ➔ <b><code>DWLXN</code></b>으로 붙여서 입력 (기호를 넣어도 자동 보정됨)",
-        "score_line",
-        "분할선·두 줄 각인 입력 예시 보기/닫기",
+        "**💡 분할선 · 두 줄 각인 입력 예시**\n"
+        "- 음각 분할선(-, +)은 글자가 아닙니다.\n"
+        "- 위 `DW` / 아래 `LXN` → `DWLXN`으로 붙여서 입력 (기호를 넣어도 자동 보정됨)",
     )
     st.caption("※ 분할선 위아래 두 줄 각인은 붙여서 입력(예: `DWLXN`) · 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`) 자동 보정 · 각인 없는 무지 연질캡슐은 색·모양·제형만 입력해도 후보가 나옵니다")
 
@@ -3056,13 +3305,10 @@ elif selected_tab == TAB_RX:
     st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. 촬영 후 아래 **🔒 개인정보 가림 설정**에서 상단 가림 비율을 지정하면 AI 전송 전에 이미지에서 자동으로 가려집니다.")
     st.caption("ℹ️ 처방전 스캔은 AI 호출이 필요합니다. AI를 쓸 수 없는 환경에서는 **💊 낱알 탭**의 '🔌 AI 없이 DB만으로 찾기(오프라인 모드)'를 이용해 주세요.")
 
-    render_section_with_guide(
+    render_section_help(
         "1. 처방전 촬영 · 업로드",
-        "🔒 처방전 개인정보 가리기 가이드",
-        "guide_rx_mask.png",
-        "• 상단의 <b>환자 성명·주민번호</b>를 손이나 메모지로 가린 뒤 약품 목록만 선명하게 촬영해 주세요.",
-        "rx_mask",
-        "처방전 개인정보 가리기 예시 보기/닫기",
+        "**🔒 처방전 개인정보 가리기 가이드**\n"
+        "- 상단의 **환자 성명·주민번호**를 손이나 메모지로 가린 뒤 약품 목록만 선명하게 촬영해 주세요.",
     )
 
     rx_file = render_image_input(
