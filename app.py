@@ -46,7 +46,7 @@ st.markdown(
 
       /* 2. 상·하단 여백 최적화 + 어절 줄바꿈 */
       .block-container {
-        padding-top: 1.0rem !important;
+        padding-top: 2.2rem !important;
         padding-bottom: 96px !important;
       }
       p, div, span, label, button, li {
@@ -102,8 +102,11 @@ st.markdown(
         box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05) !important;
       }
 
-      /* 6. 가로 라디오 버튼 -> 세그먼트 컨트롤 */
+      /* 6. 가로 라디오 버튼 -> 세그먼트 컨트롤 + 동그라미 인디케이터 강제 숨김 */
       div[role="radiogroup"][aria-orientation="horizontal"] {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
         gap: 5px !important;
         background: rgba(128, 128, 128, 0.10) !important;
         padding: 4px !important;
@@ -118,8 +121,17 @@ st.markdown(
         font-weight: 700 !important;
         transition: background-color 0.15s ease !important;
       }
-      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child {
+      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child,
+      div[role="radiogroup"][aria-orientation="horizontal"] > label > span:first-child,
+      div[role="radiogroup"][aria-orientation="horizontal"] label > div:first-child,
+      div[role="radiogroup"][aria-orientation="horizontal"] [data-baseweb="radio"] > div:first-child {
         display: none !important;
+        width: 0 !important;
+        min-width: 0 !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
       }
       div[role="radiogroup"][aria-orientation="horizontal"] > label[data-checked="true"],
       div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {
@@ -131,23 +143,54 @@ st.markdown(
         color: #FFFFFF !important;
         font-weight: 800 !important;
       }
-      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child,
-      div[role="radiogroup"][aria-orientation="horizontal"] > label > span:first-child,
-      div[role="radiogroup"][aria-orientation="horizontal"] [data-testid="stRadio"] > div:first-child {
-        display: none !important;
-        width: 0 !important;
-        height: 0 !important;
-        overflow: hidden !important;
+
+      /* 7. 상단 슬림 내비게이션 바 (모바일에서도 '🏠 처음으로' + 3탭 한 줄 고정) */
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor),
+      div[data-testid="stHorizontalBlock"]:has(.home-btn-wrap) {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 6px !important;
+        margin-bottom: 8px !important;
       }
-      /* 7. 상단 슬림 내비게이션 바 (모바일에서도 '🏠 처음' + 3탭 한 줄 고정) */
-      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child,
-      div[role="radiogroup"][aria-orientation="horizontal"] > label > span:first-child,
-      div[role="radiogroup"][aria-orientation="horizontal"] [data-testid="stRadio"] > div:first-child {
-        display: none !important;
-        width: 0 !important;
-        height: 0 !important;
-        overflow: hidden !important;
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child,
+      div[data-testid="stHorizontalBlock"]:has(.home-btn-wrap) > div[data-testid="stColumn"]:first-child {
+        flex: 0 0 88px !important;
+        width: 88px !important;
+        min-width: 88px !important;
+        max-width: 88px !important;
       }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child button,
+      div[data-testid="stHorizontalBlock"]:has(.home-btn-wrap) > div[data-testid="stColumn"]:first-child button {
+        min-height: 42px !important;
+        height: 42px !important;
+        width: 100% !important;
+        padding: 0 6px !important;
+        font-size: 12.5px !important;
+        white-space: nowrap !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child,
+      div[data-testid="stHorizontalBlock"]:has(.home-btn-wrap) > div[data-testid="stColumn"]:last-child {
+        flex: 1 1 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child div[role="radiogroup"],
+      div[data-testid="stHorizontalBlock"]:has(.home-btn-wrap) > div[data-testid="stColumn"]:last-child div[role="radiogroup"] {
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child label,
+      div[data-testid="stHorizontalBlock"]:has(.home-btn-wrap) > div[data-testid="stColumn"]:last-child label {
+        padding: 6px 5px !important;
+        font-size: 12px !important;
+        white-space: nowrap !important;
+      }
+      .slim-nav-anchor {
+        display: none !important;
+      }
+
       /* 8. 파일 업로더 성형 */
       [data-testid="stFileUploaderDropzone"] {
         border: 2px dashed rgba(37, 99, 235, 0.45) !important;
@@ -301,6 +344,7 @@ st.markdown(
       div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) > div[data-testid="stColumn"]:last-child div.stButton > button {
         width: 34px !important;
         height: 34px !important;
+        min-width: 34px !important;
         min-height: 34px !important;
         padding: 0 !important;
         border-radius: 999px !important;
@@ -322,7 +366,7 @@ st.markdown(
         display: none !important;
       }
 
-      /* 14. 통일된 3단계 경고 · 부록 카드 (라이트: 파스텔 / 다크: 눈부심 없는 딥 틴트) */
+      /* 14. 통일된 3단계 경고 · 부록 카드 */
       .med-card {
         padding: 13px 15px;
         border-radius: 12px;
@@ -361,73 +405,50 @@ st.markdown(
         opacity: 0.82;
       }
 
-      /* 위험 (빨강) */
       .sev-danger {
         background-color: #FEF2F2;
         border: 1px solid rgba(220, 38, 38, 0.24);
         border-left: 6px solid #DC2626;
       }
       .sev-danger .med-card-title { color: #B91C1C; }
-      .sev-danger .med-card-body { color: #7F1D1D; }
-      .sev-danger .med-card-guide { color: #7F1D1D; }
+      .sev-danger .med-card-body, .sev-danger .med-card-guide { color: #7F1D1D; }
       .sev-danger .med-card-badge { background-color: #DC2626; }
 
-      /* 주의 (주황) */
       .sev-warning {
         background-color: #FFFBEB;
         border: 1px solid rgba(217, 119, 6, 0.28);
         border-left: 6px solid #D97706;
       }
       .sev-warning .med-card-title { color: #B45309; }
-      .sev-warning .med-card-body { color: #78350F; }
-      .sev-warning .med-card-guide { color: #78350F; }
+      .sev-warning .med-card-body, .sev-warning .med-card-guide { color: #78350F; }
       .sev-warning .med-card-badge { background-color: #D97706; }
 
-      /* 기본 처치 · 감별 (네이비/블루) */
       .sev-info {
         background-color: #EFF6FF;
         border: 1px solid rgba(37, 99, 235, 0.24);
         border-left: 6px solid #2563EB;
       }
       .sev-info .med-card-title { color: #1D4ED8; }
-      .sev-info .med-card-body { color: #1E3A8A; }
-      .sev-info .med-card-guide { color: #1E3A8A; }
+      .sev-info .med-card-body, .sev-info .med-card-guide { color: #1E3A8A; }
       .sev-info .med-card-badge { background-color: #2563EB; }
 
-      /* 다크모드 자동 눈부심 완화 */
       @media (prefers-color-scheme: dark) {
-        .sev-danger {
-          background-color: rgba(220, 38, 38, 0.14);
-          border-color: rgba(248, 113, 113, 0.28);
-          border-left-color: #EF4444;
-        }
+        .sev-danger { background-color: rgba(220, 38, 38, 0.14); border-color: rgba(248, 113, 113, 0.28); border-left-color: #EF4444; }
         .sev-danger .med-card-title { color: #FCA5A5; }
-        .sev-danger .med-card-body { color: #FEE2E2; }
-        .sev-danger .med-card-guide { color: #FECACA; }
+        .sev-danger .med-card-body, .sev-danger .med-card-guide { color: #FEE2E2; }
 
-        .sev-warning {
-          background-color: rgba(217, 119, 6, 0.15);
-          border-color: rgba(251, 191, 36, 0.28);
-          border-left-color: #F59E0B;
-        }
+        .sev-warning { background-color: rgba(217, 119, 6, 0.15); border-color: rgba(251, 191, 36, 0.28); border-left-color: #F59E0B; }
         .sev-warning .med-card-title { color: #FCD34D; }
-        .sev-warning .med-card-body { color: #FEF3C7; }
-        .sev-warning .med-card-guide { color: #FDE68A; }
+        .sev-warning .med-card-body, .sev-warning .med-card-guide { color: #FEF3C7; }
 
-        .sev-info {
-          background-color: rgba(37, 99, 235, 0.15);
-          border-color: rgba(96, 165, 250, 0.28);
-          border-left-color: #3B82F6;
-        }
+        .sev-info { background-color: rgba(37, 99, 235, 0.15); border-color: rgba(96, 165, 250, 0.28); border-left-color: #3B82F6; }
         .sev-info .med-card-title { color: #93C5FD; }
-        .sev-info .med-card-body { color: #DBEAFE; }
-        .sev-info .med-card-guide { color: #BFDBFE; }
+        .sev-info .med-card-body, .sev-info .med-card-guide { color: #DBEAFE; }
       }
     </style>
     """,
     unsafe_allow_html=True,
 )
-
 # 화면 전환 시 최상단 이동(1회성 트리거)
 if st.session_state.get("scroll_top_on_next_render"):
     st.session_state["scroll_top_on_next_render"] = False
