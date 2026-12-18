@@ -3587,11 +3587,29 @@ else:
                 )
 
                 with st.expander("📖 상세 지침 · 대표 각인 · 키워드 보기", expanded=should_expand):
-                    st.markdown(f"**핵심 주의:** {r['warning']}")
+                    def _hl_txt(txt: str, q: str) -> str:
+                        esc = html.escape(str(txt))
+                        if not q:
+                            return esc
+                        pat = re.compile(re.escape(html.escape(q)), re.IGNORECASE)
+                        return pat.sub(
+                            lambda m: f"<mark style='background-color:#FACC15; color:#111827; padding:0 3px; border-radius:3px; font-weight:800;'>{m.group(0)}</mark>",
+                            esc,
+                        )
+
+                    st.markdown(f"**핵심 주의:** {_hl_txt(r['warning'], app_query)}", unsafe_allow_html=True)
                     kw_badges = " ".join([
-                        f"<span style='display:inline-block; background-color:rgba(37,99,235,0.14); color:#60A5FA; "
-                        f"border:1px solid rgba(96,165,250,0.35); border-radius:6px; padding:2px 8px; "
-                        f"font-size:12px; font-weight:700; margin:3px 4px 2px 0;'>{html.escape(kw)}</span>"
+                        (
+                            f"<span style='display:inline-block; background-color:rgba(250,204,21,0.22); color:#FDE047; "
+                            f"border:1.5px solid #FACC15; border-radius:6px; padding:2px 8px; "
+                            f"font-size:12px; font-weight:800; margin:3px 4px 2px 0;'>{html.escape(kw)}</span>"
+                        )
+                        if (app_query and app_query in kw.lower())
+                        else (
+                            f"<span style='display:inline-block; background-color:rgba(37,99,235,0.14); color:#60A5FA; "
+                            f"border:1px solid rgba(96,165,250,0.35); border-radius:6px; padding:2px 8px; "
+                            f"font-size:12px; font-weight:700; margin:3px 4px 2px 0;'>{html.escape(kw)}</span>"
+                        )
                         for kw in r["keywords"]
                     ])
                     excl_html = ""
@@ -3602,8 +3620,8 @@ else:
                             f"※ 오탐 방지 제외 품목: {html.escape(excl_txt)}</div>"
                         )
 
-                    st.markdown(f"**📖 근거 지침:** {r['guideline']}")
-                    st.markdown(f"**💊 대표 각인 예시:** {html.escape(r.get('sample_imprint', '-'))}")
+                    st.markdown(f"**📖 근거 지침:** {_hl_txt(r['guideline'], app_query)}", unsafe_allow_html=True)
+                    st.markdown(f"**💊 대표 각인 예시:** {_hl_txt(r.get('sample_imprint', '-'), app_query)}", unsafe_allow_html=True)
                     st.markdown("**등록된 성분 · 제품명 · 약효분류 키워드:**")
                     st.markdown(kw_badges, unsafe_allow_html=True)
                     if excl_html:
@@ -3651,13 +3669,31 @@ else:
                 )
 
                 with st.expander("🚑 세부 현장처치 · 근거 지침 보기", expanded=bool(tx_query)):
+                    def _hl_tx(txt: str, q: str) -> str:
+                        esc = html.escape(str(txt))
+                        if not q:
+                            return esc
+                        pat = re.compile(re.escape(html.escape(q)), re.IGNORECASE)
+                        return pat.sub(
+                            lambda m: f"<mark style='background-color:#FACC15; color:#111827; padding:0 3px; border-radius:3px; font-weight:800;'>{m.group(0)}</mark>",
+                            esc,
+                        )
+
                     for act in t["actions"]:
-                        st.markdown(f"• {act}")
-                    st.markdown(f"**📖 {t['guideline']}**")
+                        st.markdown(f"• {_hl_tx(act, tx_query)}", unsafe_allow_html=True)
+                    st.markdown(f"**📖 {_hl_tx(t['guideline'], tx_query)}**", unsafe_allow_html=True)
                     tags_html = " ".join([
-                        f"<span style='display:inline-block; background-color:rgba(37,99,235,0.14); color:#60A5FA; "
-                        f"border:1px solid rgba(96,165,250,0.35); border-radius:6px; padding:2px 8px; "
-                        f"font-size:12px; font-weight:700; margin:3px 4px 2px 0;'>#{html.escape(tg)}</span>"
+                        (
+                            f"<span style='display:inline-block; background-color:rgba(250,204,21,0.22); color:#FDE047; "
+                            f"border:1.5px solid #FACC15; border-radius:6px; padding:2px 8px; "
+                            f"font-size:12px; font-weight:800; margin:3px 4px 2px 0;'>#{html.escape(tg)}</span>"
+                        )
+                        if (tx_query and tx_query in tg.lower())
+                        else (
+                            f"<span style='display:inline-block; background-color:rgba(37,99,235,0.14); color:#60A5FA; "
+                            f"border:1px solid rgba(96,165,250,0.35); border-radius:6px; padding:2px 8px; "
+                            f"font-size:12px; font-weight:700; margin:3px 4px 2px 0;'>#{html.escape(tg)}</span>"
+                        )
                         for tg in t["tags"]
                     ])
                     st.markdown(tags_html, unsafe_allow_html=True)
