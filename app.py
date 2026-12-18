@@ -266,6 +266,54 @@ st.markdown(
         .imprint-side { color: #94A3B8; }
         .imprint-code { color: #93C5FD; }
       }
+
+      /* 13. 섹션 제목 우측 원형 ? / ✕ 가이드 버튼 (모바일 한 줄 고정) */
+      div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) {
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 8px !important;
+        margin-bottom: 4px !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) > div[data-testid="stColumn"]:first-child {
+        flex: 1 1 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) > div[data-testid="stColumn"]:last-child {
+        flex: 0 0 38px !important;
+        width: 38px !important;
+        min-width: 38px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: flex-end !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) > div[data-testid="stColumn"]:last-child div.stButton {
+        width: 34px !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.q-btn-anchor) > div[data-testid="stColumn"]:last-child div.stButton > button {
+        width: 34px !important;
+        height: 34px !important;
+        min-height: 34px !important;
+        padding: 0 !important;
+        border-radius: 999px !important;
+        font-size: 15px !important;
+        font-weight: 900 !important;
+        line-height: 1 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        border: 1.5px solid rgba(148, 163, 184, 0.45) !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.q-btn-open) > div[data-testid="stColumn"]:last-child div.stButton > button {
+        background: rgba(37, 99, 235, 0.18) !important;
+        border-color: #3B82F6 !important;
+        color: #60A5FA !important;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25) !important;
+      }
+      .q-btn-anchor {
+        display: none !important;
+      }
     </style>
     """,
     unsafe_allow_html=True,
@@ -780,10 +828,6 @@ def enter_pill_mode(mode_name: str):
     st.session_state["current_view"] = "APP"
     st.session_state["scroll_top_on_next_render"] = True
 
-def toggle_pill_mode():
-    cur = st.session_state.get("pill_scan_target", MODE_SINGLE_PILL)
-    st.session_state["pill_scan_target"] = MODE_POUCH_PILL if cur == MODE_SINGLE_PILL else MODE_SINGLE_PILL
-
 def enter_tab(tab_name: str):
     st.session_state["current_view"] = "APP"
     st.session_state["active_tab"] = tab_name
@@ -804,22 +848,39 @@ def clear_appendix_focus():
     st.session_state["appendix_focus_rule"] = ""
     st.session_state["appendix_solo_only"] = False
 
-# 버튼 토글형 실사 가이드 카드 렌더러
-def render_toggle_photo_guide(btn_open_label: str, btn_close_label: str, img_filename: str, bullets_html: str, key_prefix: str):
+# 섹션 제목 + 우측 원형 ? / ✕ 토글 가이드 렌더러
+def render_section_with_guide(
+    heading_text: str,
+    guide_title: str,
+    img_filename: str,
+    bullets_html: str,
+    key_prefix: str,
+    help_tooltip: str = "촬영·입력 예시 사진 보기/닫기",
+):
     state_key = f"toggle_guide_{key_prefix}"
     if state_key not in st.session_state:
         st.session_state[state_key] = False
 
     is_open = st.session_state[state_key]
-    label = btn_close_label if is_open else btn_open_label
+    marker_cls = "q-btn-anchor q-btn-open" if is_open else "q-btn-anchor"
 
-    if st.button(label, key=f"btn_{state_key}", use_container_width=True):
-        st.session_state[state_key] = not is_open
-        st.rerun()
+    col_title, col_q = st.columns([9, 1], vertical_alignment="center")
+    with col_title:
+        st.markdown(
+            f"<h3 style='margin: 0; padding: 0; font-size: 1.28rem; font-weight: 800; line-height: 1.3;'>{html.escape(heading_text)}</h3>",
+            unsafe_allow_html=True,
+        )
+    with col_q:
+        st.markdown(f"<span class='{marker_cls}'></span>", unsafe_allow_html=True)
+        btn_label = "✕" if is_open else "?"
+        if st.button(btn_label, key=f"btn_{state_key}", help=help_tooltip):
+            st.session_state[state_key] = not is_open
+            st.rerun()
 
     if st.session_state[state_key]:
         img_path = get_asset_path(img_filename)
         with st.container(border=True):
+            st.markdown(f"**{guide_title}**")
             if os.path.exists(img_path):
                 st.image(img_path, use_container_width=True)
             else:
@@ -1585,28 +1646,30 @@ with nav_c2:
 # TAB 1: 약 낱알 식별
 # ------------------------------------------
 if selected_tab == TAB_PILL:
+    st.radio(
+        "스캔 모드",
+        [MODE_SINGLE_PILL, MODE_POUCH_PILL],
+        format_func=lambda x: "💊 낱알 1정 (권장)" if x == MODE_SINGLE_PILL else "📦 약포지 (비권장)",
+        horizontal=True,
+        key="pill_scan_target",
+        label_visibility="collapsed",
+    )
     is_single_mode = (st.session_state.get("pill_scan_target", MODE_SINGLE_PILL) == MODE_SINGLE_PILL)
 
-    h_c1, h_c2 = st.columns([2.3, 1.5])
-    with h_c1:
-        st.subheader("1. 낱알 1정 촬영" if is_single_mode else "1. 약포지 스캔 (비권장)")
-    with h_c2:
-        switch_label = "📦 약포지(비권장)" if is_single_mode else "💊 낱알 1정(권장)"
-        st.button(switch_label, key="btn_toggle_pill_mode", on_click=toggle_pill_mode, use_container_width=True)
-
     if is_single_mode:
+        render_section_with_guide(
+            "1. 낱알 1정 촬영",
+            "📸 촬영 가이드 (낱알 vs 약포지)",
+            "guide_single_vs_pouch.png",
+            "• <b>권장:</b> 낱알 1정만 바닥에 두고 근접 촬영<br/>• <b>비권장:</b> 약포지 비닐은 빛 반사·겹침으로 인식률 저하",
+            "single_pill",
+            "올바른 알약 촬영 예시 보기/닫기",
+        )
+
         pill_file = render_image_input(
             "📸 알약 1정 촬영 또는 앨범 선택",
             "알약 1정을 카메라로 가까이 촬영하세요",
             "pill",
-        )
-
-        render_toggle_photo_guide(
-            "📸 올바른 알약 촬영 가이드 보기",
-            "🔼 촬영 가이드 닫기",
-            "guide_single_vs_pouch.png",
-            "• <b>권장:</b> 낱알 1정만 바닥에 두고 근접 촬영<br/>• <b>비권장:</b> 약포지 비닐은 빛 반사·겹침으로 인식률 저하",
-            "single_pill",
         )
 
         if pill_file is None:
@@ -1717,19 +1780,19 @@ if selected_tab == TAB_PILL:
             render_rotation_controls("pill_rotate_deg", "last_pill_file_id", "pill")
 
     else:
+        render_section_with_guide(
+            "1. 약포지 스캔 (비권장)",
+            "⚠️ 약포지 촬영 주의 예시",
+            "guide_single_vs_pouch.png",
+            "• 비닐 빛 반사와 알약 겹침을 최소화해 평평하게 촬영해 주세요.",
+            "pouch_pill",
+            "약포지 촬영 주의 예시 보기/닫기",
+        )
         st.warning("⚠️ **비권장 기능:** 비닐 빛 반사·겹침·뒤집힌 알약 때문에 인식률이 낮습니다. 가급적 **낱알 1정 촬영** 또는 아래 **식별문자 직접 입력**을 이용해 주세요.")
         pouch_file = render_image_input(
             "📸 약포지(여러 알 혼합) 촬영 또는 앨범 선택",
             "여러 알이 든 약포지를 평평하게 펴서 촬영하세요",
             "pouch",
-        )
-
-        render_toggle_photo_guide(
-            "⚠️ 약포지 촬영 주의 예시 보기",
-            "🔼 주의 예시 닫기",
-            "guide_single_vs_pouch.png",
-            "• 비닐 빛 반사와 알약 겹침을 최소화해 평평하게 촬영해 주세요.",
-            "pouch_pill",
         )
 
         if pouch_file is None:
@@ -1839,16 +1902,15 @@ if selected_tab == TAB_PILL:
                         )
 
     st.divider()
-    st.subheader("2. 식별문자(앞·뒤) 입력 · 조회")
-    st.caption("※ 분할선 위아래 두 줄 각인은 붙여서 입력(예: `DWLXN`) · 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`) 자동 보정")
-
-    render_toggle_photo_guide(
-        "💡 분할선 · 두 줄 각인 입력 예시 보기",
-        "🔼 분할선 입력 예시 닫기",
+    render_section_with_guide(
+        "2. 식별문자(앞·뒤) 입력 · 조회",
+        "💡 분할선 · 두 줄 각인 입력 예시",
         "guide_score_line.png",
         "• <b>음각 분할선(-, +)은 글자가 아닙니다.</b><br/>• 위 <code>DW</code> / 아래 <code>LXN</code> ➔ <b><code>DWLXN</code></b>으로 붙여서 입력 (기호를 넣어도 자동 보정됨)",
         "score_line",
+        "분할선·두 줄 각인 입력 예시 보기/닫기",
     )
+    st.caption("※ 분할선 위아래 두 줄 각인은 붙여서 입력(예: `DWLXN`) · 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`) 자동 보정")
 
     col_f, col_b = st.columns(2)
     with col_f:
@@ -2064,19 +2126,19 @@ if selected_tab == TAB_PILL:
 elif selected_tab == TAB_RX:
     st.warning("🔒 **개인정보 보호 안내:** 환자 **성명·주민등록번호**는 손으로 가리거나 잘라서 촬영해 주세요. (자동 마스킹 필터 작동)")
 
-    st.subheader("1. 처방전 촬영 · 업로드")
+    render_section_with_guide(
+        "1. 처방전 촬영 · 업로드",
+        "🔒 처방전 개인정보 가리기 가이드",
+        "guide_rx_mask.png",
+        "• 상단의 <b>환자 성명·주민번호</b>를 손이나 메모지로 가린 뒤 약품 목록만 선명하게 촬영해 주세요.",
+        "rx_mask",
+        "처방전 개인정보 가리기 예시 보기/닫기",
+    )
+
     rx_file = render_image_input(
         "📸 처방전 촬영 또는 앨범 선택",
         "처방전을 카메라로 촬영하세요",
         "rx",
-    )
-
-    render_toggle_photo_guide(
-        "🔒 처방전 개인정보 가리기 가이드 보기",
-        "🔼 처방전 촬영 가이드 닫기",
-        "guide_rx_mask.png",
-        "• 상단의 <b>환자 성명·주민번호</b>를 손이나 메모지로 가린 뒤 약품 목록만 선명하게 촬영해 주세요.",
-        "rx_mask",
     )
 
     if rx_file is None:
