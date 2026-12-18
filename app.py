@@ -1597,6 +1597,22 @@ def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
             cached.get("mime", "image/jpeg"),
         )
 
+    if (
+        cached
+        and cached.get("is_sample")
+        and cached.get("bytes")
+    ):
+        st.caption(f"🧪 테스트 샘플 사진({cached.get('name', 'sample.jpg')})이 올라가 있습니다. 아래에서 바로 판독을 누르거나 새 사진을 올리세요.")
+        if st.button("🗑️ 샘플 사진 비우기", key=f"{key_prefix}_clear_sample"):
+            st.session_state.pop(cache_key, None)
+            st.rerun()
+        return CachedImageFile(
+            cached.get("bytes", b""),
+            cached.get("name", "sample.jpg"),
+            cached.get("file_id", ""),
+            cached.get("mime", "image/jpeg"),
+        )
+
     # 남아 있는 다른 위젯(이전 모드·이전 버전) 또는 이미 지운 사진의 보관본은 정리
     if cached:
         st.session_state.pop(cache_key, None)
@@ -2486,6 +2502,34 @@ def _apply_db_pill_to_state(item, fallback_f, fallback_b, fallback_shape, fallba
     fc, bc, el = normalize_imprint_inputs(pf, pb, None)
     st.session_state["prev_pill_sig"] = (fc, bc, color_v, shape_v, None, el)
     st.session_state["pill_analysis"] = brief_text
+    st.session_state["pill_scan_target"] = MODE_SINGLE_PILL
+    st.session_state["active_tab"] = TAB_PILL
+    sync_nav_state()
+    st.session_state["current_view"] = "APP"
+    st.session_state["scroll_top_on_next_render"] = True
+
+def apply_sample_photo(filename: str):
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(base_dir, "samples", filename),
+        os.path.join(base_dir, filename),
+    ]
+    found_path = next((p for p in candidates if os.path.exists(p)), None)
+    if not found_path:
+        st.session_state["_sample_photo_err"] = f"샘플 사진({filename})이 저장소에 없습니다."
+        return
+    with open(found_path, "rb") as f:
+        data = f.read()
+    st.session_state.pop("_sample_photo_err", None)
+    st.session_state["pill_img_cache"] = {
+        "bytes": data,
+        "name": filename,
+        "file_id": f"sample_{filename}",
+        "mime": "image/jpeg",
+        "is_sample": True,
+    }
+    st.session_state["pill_rot_deg"] = 0
+    st.session_state["pill_analysis"] = None
     st.session_state["pill_scan_target"] = MODE_SINGLE_PILL
     st.session_state["active_tab"] = TAB_PILL
     sync_nav_state()
@@ -3945,5 +3989,35 @@ else:
                 st.button("시연② 흉통 금기약", key="appx_s2", on_click=apply_sample_viagra, use_container_width=True)
             with _sc3:
                 st.button("시연③ 다중 처방전", key="appx_s3", on_click=apply_sample_rx, use_container_width=True)
+
+            st.markdown("##### 📷 실제 알약 사진으로 바로 판독 체험")
+            st.caption("실물 약이 없어도 아래 버튼을 누르면 테스트 사진이 `💊 낱알 1정` 화면에 바로 올라갑니다.")
+            if st.session_state.get("_sample_photo_err"):
+                st.warning(st.session_state.get("_sample_photo_err"))
+            _sp1, _sp2, _sp3 = st.columns(3)
+            with _sp1:
+                st.button(
+                    "📸 플라빅스75 (출혈경고)",
+                    key="appx_sp1",
+                    on_click=apply_sample_photo,
+                    args=("01_plavix75.jpg",),
+                    use_container_width=True,
+                )
+            with _sp2:
+                st.button(
+                    "📸 록소닌 (분할선)",
+                    key="appx_sp2",
+                    on_click=apply_sample_photo,
+                    args=("07_loxonin_split.jpg",),
+                    use_container_width=True,
+                )
+            with _sp3:
+                st.button(
+                    "📸 크레스토10 (곡선각인)",
+                    key="appx_sp3",
+                    on_click=apply_sample_photo,
+                    args=("08_crestor10_curved.jpg",),
+                    use_container_width=True,
+                )
 
 st.session_state["_last_rendered_tab"] = selected_tab
