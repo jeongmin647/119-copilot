@@ -557,7 +557,45 @@ st.markdown(
           border-color: rgba(248, 113, 113, 0.55);
         }
       }
-    </style>
+      /* 16. 외형 조건 선택 카드 칩 박스 좌우 정렬 + 선택 칩 강조 */
+  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stElementContainer"]:has(.visual-cond-anchor) {
+    display: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: 0 !important;
+  }
+  .visual-cond-anchor {
+    display: none !important;
+  }
+  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"],
+  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] {
+    width: 100% !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    padding: 8px 10px !important;
+    border-radius: 10px !important;
+    box-sizing: border-box !important;
+  }
+  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button,
+  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button {
+    border-radius: 999px !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    padding: 4px 12px !important;
+    transition: all 0.14s ease !important;
+  }
+  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button[aria-checked="true"],
+  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button[aria-pressed="true"],
+  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[aria-checked="true"],
+  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[aria-pressed="true"] {
+    background: #2563EB !important;
+    border-color: #3B82F6 !important;
+    color: #FFFFFF !important;
+    font-weight: 800 !important;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.32) !important;
+  }
+</style>
     """,
     unsafe_allow_html=True,
 )
@@ -3128,13 +3166,11 @@ if selected_tab == TAB_PILL:
 
     # 외형 조건 (접힘 없이 항상 표시)
     with st.container(border=True):
+        st.markdown('<div class="visual-cond-anchor"></div>', unsafe_allow_html=True)
         st.markdown("**🎨 외형 조건 선택 (모양 · 색상 · 제형 · 분할선)**")
         sel_shape = single_chip_selector("모양선택", SHAPE_OPTIONS, "pill_shape")
-        col_c1, col_c2 = st.columns(2)
-        with col_c1:
-            sel_color = single_chip_selector("주색상 (식약처 16색)", COLOR_OPTIONS, "pill_color")
-        with col_c2:
-            sel_color2 = single_chip_selector("보조색상 (2색 캡슐용 · 선택)", COLOR_OPTIONS, "pill_color2")
+        sel_color = single_chip_selector("주색상 (식약처 16색)", COLOR_OPTIONS, "pill_color")
+        sel_color2 = single_chip_selector("보조색상 (2색 캡슐용 · 선택)", COLOR_OPTIONS, "pill_color2")
         col_fm, col_ln = st.columns(2)
         with col_fm:
             sel_form = single_chip_selector("제형선택", FORM_OPTIONS, "pill_form")
