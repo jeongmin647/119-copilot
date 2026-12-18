@@ -132,7 +132,7 @@ st.markdown(
         font-weight: 800 !important;
       }
 
-      /* 7. 상단 슬림 내비게이션 바 (모바일에서도 홈 + 3탭 한 줄 고정) */
+      /* 7. 상단 슬림 내비게이션 바 (모바일에서도 '🏠 처음' + 3탭 한 줄 고정) */
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) {
         flex-direction: row !important;
         flex-wrap: nowrap !important;
@@ -141,15 +141,16 @@ st.markdown(
         margin-bottom: 8px !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child {
-        flex: 0 0 46px !important;
-        width: 46px !important;
-        min-width: 46px !important;
+        flex: 0 0 74px !important;
+        width: 74px !important;
+        min-width: 74px !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton > button {
         min-height: 42px !important;
         height: 42px !important;
-        padding: 0 !important;
-        font-size: 18px !important;
+        padding: 0 6px !important;
+        font-size: 13.5px !important;
+        white-space: nowrap !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child {
         flex: 1 1 auto !important;
@@ -1703,13 +1704,24 @@ if st.session_state["current_view"] == "PILL_SELECT":
             )
     st.stop()
 
+# 초슬림 1줄 타이틀 바
+st.markdown(
+    """
+    <div style="display:flex; align-items:center; justify-content:space-between; padding: 2px 4px 8px 4px;">
+      <span style="font-weight:900; font-size:17px; letter-spacing:-0.02em;">🚑 119 AI 구급 코파일럿</span>
+      <span style="font-size:11.5px; font-weight:700; opacity:0.65;">식약처 DB · 2023 표준지침</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
 # ==========================================
-# 상단 슬림 내비게이션 바 (홈 아이콘 + 3탭 한 줄 고정)
+# 상단 슬림 내비게이션 바 (처음 버튼 + 3탭 한 줄 고정)
 # ==========================================
-nav_c1, nav_c2 = st.columns([1, 8], vertical_alignment="center")
+nav_c1, nav_c2 = st.columns([1.4, 7.6], vertical_alignment="center")
 with nav_c1:
     st.markdown("<span class='slim-nav-anchor'></span>", unsafe_allow_html=True)
-    st.button("🏠", key="btn_go_home", on_click=go_home, help="홈으로 이동", use_container_width=True)
+    st.button("🏠 처음", key="btn_go_home", on_click=go_home, help="홈으로 이동", use_container_width=True)
 with nav_c2:
     selected_tab = st.radio(
         "메뉴 선택",
@@ -2003,19 +2015,9 @@ if selected_tab == TAB_PILL:
             placeholder="예: 500, 1171 (없으면 비움)",
         )
 
-    cur_vis_summary = [
-        v for v in [
-            st.session_state.get("pill_shape"),
-            st.session_state.get("pill_color"),
-            st.session_state.get("pill_form"),
-            st.session_state.get("pill_line"),
-        ] if v
-    ]
-    vis_label = (
-        f"🎨 외형 조건 추가 (선택됨: {', '.join(cur_vis_summary)})"
-        if cur_vis_summary else "🎨 외형 조건 추가 (모양 · 색상 · 제형 · 분할선 — 선택)"
-    )
-    with st.expander(vis_label, expanded=False):
+    # 외형 조건 (접힘 없이 항상 표시)
+    with st.container(border=True):
+        st.markdown("**🎨 외형 조건 선택 (모양 · 색상 · 제형 · 분할선)**")
         sel_shape = single_chip_selector("모양선택", SHAPE_OPTIONS, "pill_shape")
         sel_color = single_chip_selector("색상선택 (식약처 16색 기준)", COLOR_OPTIONS, "pill_color")
         col_fm, col_ln = st.columns(2)
