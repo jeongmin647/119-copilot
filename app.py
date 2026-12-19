@@ -595,6 +595,72 @@ st.markdown(
     font-weight: 800 !important;
     box-shadow: 0 2px 6px rgba(37, 99, 235, 0.32) !important;
   }
+
+      /* 17. AI 사진 판독 결과 카드 — 💊 낱알 1정 · 📦 다중 스캔 · 📄 처방전 공통 모양 (v1.4-T) */
+  .ai-read-card {
+    border: 1px solid rgba(37, 99, 235, 0.26);
+    border-left: 6px solid #2563EB;
+    background: #EFF6FF;
+    border-radius: 12px;
+    padding: 11px 14px 9px 14px;
+    margin: 4px 0 10px 0;
+  }
+  .ai-read-head {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 7px;
+  }
+  .ai-read-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: #1D4ED8;
+    letter-spacing: -0.01em;
+  }
+  .conf-badge.ai-read-badge {
+    font-size: 12.5px !important;
+    padding: 4px 10px !important;
+    border-radius: 999px !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+  .ai-read-row {
+    display: flex !important;
+    gap: 8px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    padding: 1.5px 0;
+  }
+  .ai-read-key {
+    flex: 0 0 84px;
+    font-weight: 800;
+    color: #1E3A8A;
+    opacity: 0.92;
+  }
+  .ai-read-val {
+    flex: 1 1 auto;
+    color: #1E3A8A;
+    font-weight: 600;
+    word-break: break-word;
+  }
+  .ai-read-meta {
+    font-size: 11.8px;
+    font-weight: 600;
+    color: #1E3A8A;
+    opacity: 0.72;
+    margin-top: 6px;
+  }
+  @media (prefers-color-scheme: dark) {
+    .ai-read-card {
+      background: rgba(37, 99, 235, 0.15);
+      border-color: rgba(96, 165, 250, 0.28);
+      border-left-color: #3B82F6;
+    }
+    .ai-read-title { color: #93C5FD; }
+    .ai-read-key, .ai-read-val, .ai-read-meta { color: #DBEAFE; }
+  }
 </style>
     """,
     unsafe_allow_html=True,
@@ -757,7 +823,8 @@ TAB_APPENDIX = "📚 3. 부록"
 
 # v1.4: 상단 통합 내비게이션 1개 바(4항목). active_tab · pill_scan_target 상태와 항상 동기화한다.
 NAV_SINGLE = "💊 낱알 1정"
-NAV_POUCH = "📦 약포지"
+# v1.4: 약포지 비닐뿐 아니라 바닥에 흩어진 여러 알약도 한 번에 찍어 다중 검색하는 모드라 '다중 스캔'으로 표기
+NAV_POUCH = "📦 다중 스캔"
 NAV_RX = "📄 처방전"
 NAV_APPENDIX = "📚 부록"
 NAV_OPTIONS = [NAV_SINGLE, NAV_POUCH, NAV_RX, NAV_APPENDIX]
@@ -1131,6 +1198,10 @@ for key, default in [
     ("rx_rotate_deg", 0),
     ("rx_analysis", ""),
     ("rx_drug_list", ""),
+    # v1.4-T: 세 탭이 같은 모양으로 쓰는 'AI 사진 판독 결과' 기록 (없으면 None)
+    ("pill_ai_read", None),
+    ("pouch_ai_read", None),
+    ("rx_ai_read", None),
     ("pill_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT_SINGLE_PILL),
     ("pill_mask_mode", PRIVACY_MASK_MODE_BLACK),
     ("pouch_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT),
@@ -1412,12 +1483,125 @@ def render_result_disclaimer():
     )
 
 def render_result_badge_row(level: str, text: str):
-    """결과 최상단용: 확신도 배지 + 고정 고지문을 나란히 표시."""
-    c_badge, c_disc = st.columns([1.5, 2.1], vertical_alignment="center")
-    with c_badge:
-        render_confidence_badge(level, text)
-    with c_disc:
-        render_result_disclaimer()
+    """결과 최상단용: 확신도 배지만 표시한다. 고정 고지문은 결과 맨 아래 1곳에만 둔다. (v1.4)"""
+    render_confidence_badge(level, text)
+
+# ==========================================
+# AI 사진 판독 결과 카드 — 💊 낱알 1정 · 📦 다중 스캔 · 📄 처방전 공통 모양 (v1.4-T)
+#   같은 카드·확신도 배지·근거·처리 시간을 세 탭에서 그대로 쓴다.
+# ==========================================
+def fmt_ai_sec(ms) -> str:
+    """밀리초(숫자 또는 목록 합)를 '3.2초' 형태로 만든다. 값이 없으면 빈 문자열."""
+    try:
+        if isinstance(ms, (list, tuple)):
+            total = sum(float(x) for x in ms if x is not None)
+        else:
+            total = float(ms)
+    except (TypeError, ValueError):
+        return ""
+    if total <= 0:
+        return ""
+    return f"{total / 1000:.1f}초"
+
+
+def render_ai_read_card(
+    level: str,
+    conf_text: str,
+    rows: list,
+    meta: str = "",
+    raw_text: str = "",
+    raw_title: str = "📄 AI가 읽은 원문 보기",
+):
+    """AI가 사진에서 무엇을 읽었는지 보여 주는 공통 카드.
+
+    - 상단: '🤖 AI 사진 판독 결과' + 확신도 배지(낱알·다중·처방전 동일 위치)
+    - 본문: (항목, 값) 행 목록 — 값의 줄바꿈은 <br/>로 살린다
+    - 하단 meta: 재판독 횟수·처리 시간 등 1줄
+    - raw_text: 접이식 안에 AI 판독 원문을 그대로 보관
+    """
+    css = {"green": "conf-green", "amber": "conf-amber", "red": "conf-red"}.get(level, "conf-red")
+
+    def _esc_multiline(value) -> str:
+        return html.escape(str(value)).replace("\n", "<br/>")
+
+    rows_html = "".join(
+        f"<div class='ai-read-row'><div class='ai-read-key'>{_esc_multiline(k)}</div>"
+        f"<div class='ai-read-val'>{_esc_multiline(v)}</div></div>"
+        for k, v in rows
+        if str(v or "").strip()
+    )
+    meta_html = f"<div class='ai-read-meta'>{_esc_multiline(meta)}</div>" if meta else ""
+
+    st.markdown(
+        "<div class='ai-read-card'>"
+        "<div class='ai-read-head'>"
+        "<div class='ai-read-title'>🤖 AI 사진 판독 결과</div>"
+        f"<span class='conf-badge ai-read-badge {css}'>{html.escape(conf_text)}</span>"
+        "</div>"
+        f"{rows_html}{meta_html}"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+    if raw_text:
+        with st.expander(raw_title, expanded=False):
+            st.code(raw_text, language="text")
+
+
+def calc_pouch_confidence(pills: list):
+    """📦 다중 스캔: 분리된 알약이 식약처 DB 후보와 얼마나 맞는지로 3단계 배지를 만든다."""
+    pills = pills or []
+    n = len(pills)
+    if n == 0:
+        return "red", "⚠️ 불확실 · 알약이 감지되지 않았습니다"
+    matched = sum(1 for p in pills if int(p.get("_db_matches", 0) or 0) > 0)
+    if matched == n:
+        return "green", f"✅ 알약 {n}개 모두 식약처 DB 후보 확인"
+    if matched == 0:
+        return "red", "⚠️ 불확실 · DB 일치 후보 없음 — 직접 입력으로 확인하세요"
+    return "amber", f"🔍 알약 {n}개 중 {matched}개만 DB 일치 · 확인 필요"
+
+
+def build_pill_ai_read_rows(ai: dict, db_total: int, is_strict: bool):
+    """💊 낱알 1정: AI가 읽은 각인·외형·추정 약품 + DB 대조 근거 행을 만든다."""
+    front = ai.get("front") or "없음"
+    back = ai.get("back") or "없음"
+    color2 = ai.get("color2") if ai.get("color2") != ai.get("color") else None
+    vis = [x for x in [ai.get("color"), color2, ai.get("shape"), ai.get("form")] if x]
+    line_v = ai.get("line")
+    line_txt = f" · 분할선 {line_v}" if line_v and line_v != LINE_UNKNOWN else ""
+    return [
+        ("읽은 각인", f"앞 [{front}] · 뒤 [{back}]"),
+        ("읽은 외형", (" · ".join(vis) if vis else "미상") + line_txt),
+        ("추정 약품", ai.get("drug") or "없음"),
+        ("DB 대조", (f"식약처 낱알 DB 정확 일치 후보 {db_total}건" if is_strict else f"식약처 낱알 DB 후보 {db_total}건")),
+    ]
+
+
+def build_pouch_ai_read_rows(pills: list):
+    """📦 다중 스캔: AI가 분리한 알약별 각인·외형과 DB 대조 결과 행을 만든다."""
+    pills = pills or []
+    lines = []
+    for idx, p in enumerate(pills, start=1):
+        f_txt = p.get("front") or "-"
+        b_txt = p.get("back") or "-"
+        vis = "/".join([x for x in [p.get("color"), p.get("shape"), p.get("form")] if x]) or "외형 미상"
+        lines.append(f"{idx}번 앞[{f_txt}] 뒤[{b_txt}] · {vis}")
+    matched = sum(1 for p in pills if int(p.get("_db_matches", 0) or 0) > 0)
+    return [
+        ("읽은 알약", f"{len(pills)}개 분리\n" + "\n".join(lines)),
+        ("DB 대조", f"식약처 DB 후보 확인 {matched}/{len(pills)}개"),
+    ]
+
+
+def build_rx_ai_read_rows(drugs: list, rx_db_map: dict):
+    """📄 처방전: AI가 읽은 약품 목록과 DB 이름 일치 근거 행을 만든다."""
+    drugs = drugs or []
+    matched = sum(1 for d in drugs if rx_db_map.get(d))
+    return [
+        ("읽은 약품", f"{len(drugs)}개 · " + (" · ".join(drugs) if drugs else "없음")),
+        ("DB 대조", f"식약처 DB 이름 일치 {matched}/{len(drugs)}개" if drugs else "대조할 약품명 없음"),
+    ]
 
 def calc_pill_confidence(pill_items: list, total_count: int, front_clean: str, back_clean: str):
     """식약처 낱알 DB 매칭 결과를 3단계 확신도로 판정한다.
@@ -2451,6 +2635,7 @@ def apply_pouch_pill(p_obj: dict):
     st.session_state["pill_line"] = p_obj["line"]
     st.session_state["pill_drug_name"] = ""
     st.session_state["pill_analysis"] = ""
+    st.session_state["pill_ai_read"] = None
     fc, bc, el = normalize_imprint_inputs(p_obj["front"], p_obj["back"], p_obj["line"])
     st.session_state["prev_pill_sig"] = (fc, bc, p_obj["color"], p_obj["shape"], p_obj["form"], el)
     st.session_state["auto_fill_kpic_from_mfds"] = True
@@ -2461,6 +2646,8 @@ def reset_pill_form():
     st.session_state["last_pouch_file_id"] = ""
     st.session_state["pouch_rotate_deg"] = 0
     st.session_state["pouch_pills"] = []
+    st.session_state["pill_ai_read"] = None
+    st.session_state["pouch_ai_read"] = None
     st.session_state["pill_analysis"] = ""
     st.session_state["pill_drug_name"] = ""
     st.session_state["pill_front"] = ""
@@ -2502,6 +2689,7 @@ def _apply_db_pill_to_state(item, fallback_f, fallback_b, fallback_shape, fallba
     st.session_state["pill_form"] = None
     st.session_state["pill_line"] = None
     st.session_state["pill_drug_name"] = drug_label
+    st.session_state["pill_ai_read"] = None
     fc, bc, el = normalize_imprint_inputs(pf, pb, None)
     st.session_state["prev_pill_sig"] = (fc, bc, color_v, shape_v, None, el)
     st.session_state["pill_analysis"] = brief_text
@@ -2533,6 +2721,7 @@ def apply_sample_photo(filename: str):
     }
     st.session_state["pill_rot_deg"] = 0
     st.session_state["pill_analysis"] = None
+    st.session_state["pill_ai_read"] = None
     st.session_state["pill_scan_target"] = MODE_SINGLE_PILL
     st.session_state["active_tab"] = TAB_PILL
     sync_nav_state()
@@ -2606,7 +2795,6 @@ if st.session_state["current_view"] == "HOME":
         unsafe_allow_html=True,
     )
     st.caption(f"📅 식약처 낱알 DB 기준일: {PILL_DB_BASELINE_DATE} · 🏷️ 앱 버전 {APP_VERSION}")
-    st.divider()
     st.markdown("#### 🔍 현장에 있는 약물 형태를 선택해 주세요")
     st.write("")
 
@@ -2620,7 +2808,7 @@ if st.session_state["current_view"] == "HOME":
                   <div style="font-size: 46px; line-height: 1.1; margin-bottom: 10px;">💊</div>
                   <div style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">1. 알약만 있어요</div>
                   <div style="font-size: 13.5px; opacity: 0.78; line-height: 1.5; min-height: 42px;">
-                    낱알 1정 · 약포지 촬영 또는<br/>식별문자(앞·뒤) · 외형으로 고속 조회
+                    낱알 1정 · 약포지·여러 알 촬영 또는<br/>식별문자(앞·뒤) · 외형으로 고속 조회
                   </div>
                 </div>
                 """,
@@ -2786,17 +2974,17 @@ if st.session_state["current_view"] == "PILL_SELECT":
                 <div style="text-align: center; padding: 14px 6px 10px 6px;">
                   <div style="font-size: 44px; line-height: 1.1; margin-bottom: 10px;">📦</div>
                   <div style="font-size: 19px; font-weight: 800; margin-bottom: 6px;">
-                    약포지 여러 알 <span style="color: #DC2626; font-size: 14px;">(비권장)</span>
+                    약포지 · 여러 알 <span style="color: #DC2626; font-size: 14px;">(비권장)</span>
                   </div>
                   <div style="font-size: 13.5px; color: #DC2626; line-height: 1.5; min-height: 48px;">
-                    비닐 빛 반사 · 알약 뒤집힘 등으로<br/><b>인식률이 낮습니다</b> (보조용)
+                    약포지나 흩어진 여러 알약을 한 번에 찍어 다중 검색<br/><b>비닐 빛 반사·뒤집힘으로 인식률은 낮음</b> (보조용)
                   </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
             st.button(
-                "📦 약포지 스캔하기 (비권장)",
+                "📦 다중 스캔하기 (비권장)",
                 key="sel_go_pouch",
                 use_container_width=True,
                 on_click=enter_pill_mode,
@@ -2817,7 +3005,7 @@ st.markdown(
 
 # ==========================================
 # 상단 슬림 내비게이션 바 (v1.4: '🏠 처음으로' + 통합 4탭 1개 바)
-#   💊 낱알 1정 · 📦 약포지 · 📄 처방전 · 📚 부록
+#   💊 낱알 1정 · 📦 다중 스캔 · 📄 처방전 · 📚 부록
 # ==========================================
 nav_c1, nav_c2 = st.columns([1.8, 7.2], vertical_alignment="center")
 with nav_c1:
@@ -2849,6 +3037,7 @@ else:
 # ------------------------------------------
 if selected_tab == TAB_PILL:
     is_single_mode = (st.session_state.get("pill_scan_target", MODE_SINGLE_PILL) == MODE_SINGLE_PILL)
+    pill_photo_ready = False
 
     # 🔌 오프라인 모드 (v1.4): 토글 스위치만 눌렀을 때 켜진다.
     #    문구는 스위치와 분리된 안내 텍스트라서 글자를 스치거나 (?) 근처를 눌러도 바뀌지 않는다.
@@ -2885,16 +3074,18 @@ if selected_tab == TAB_PILL:
     if is_single_mode:
         render_section_help(
             "1. 낱알 1정 촬영",
-            "**📸 촬영 가이드 (낱알 vs 약포지)**\n"
-            "- **권장:** 낱알 1정만 바닥에 두고 근접 촬영\n"
-            "- **비권장:** 약포지 비닐은 빛 반사·겹침으로 인식률 저하",
+            "**📸 촬영 가이드 (낱알 1정 vs 📦 다중 스캔)**\n"
+            "- **권장:** 낱알 1정만 바닥에 두고 각인이 잘 보이게 촬영\n"
+            "- **비권장(📦 다중 스캔):** 약포지 비닐이나 흩어진 여러 알을 한 번에 찍으면 빛 반사·겹침으로 인식률 저하",
         )
+        st.caption("ℹ️ 시럽·연고·점안액 등 외용약·액상약은 낱알 스캔 식별이 어려우니 약학정보원(KPIC)을 이용해 주세요.")
 
         pill_file = render_image_input(
             "📸 알약 1정 촬영 또는 앨범 선택",
             "알약 1정을 카메라로 가까이 촬영하세요",
             "pill",
         )
+        pill_photo_ready = pill_file is not None
 
         if pill_file is None:
             st.session_state["last_pill_file_id"] = ""
@@ -2983,7 +3174,8 @@ if selected_tab == TAB_PILL:
                             {"temperature": 0.1, "max_output_tokens": 450},
                         )
                         _ai_ms_list = [round((time.perf_counter() - _t_ai0) * 1000, 1)]
-                        readings = [parse_pill_reading_text(mask_sensitive_info(p_res.text))]
+                        _raw_first = mask_sensitive_info(p_res.text)
+                        readings = [parse_pill_reading_text(_raw_first)]
 
                         st.write("③ 식약처 낱알 DB · 2023 표준지침 대조 중...")
                         # 1차 판독의 확신도를 먼저 본다. 확신이 낮을 때만 앱이 알아서 2회 더 판독한다.
@@ -3047,6 +3239,15 @@ if selected_tab == TAB_PILL:
                         st.session_state["pill_line"] = new_ln
                         fc, bc, el = normalize_imprint_inputs(new_f, new_b, new_ln)
                         st.session_state["prev_pill_sig"] = (fc, bc, new_c, new_c2, new_s, new_fm, el)
+                        # v1.4-T: AI가 사진에서 읽은 결과를 'AI 사진 판독 결과' 카드용으로 보관한다.
+                        st.session_state["pill_ai_read"] = {
+                            "front": new_f, "back": new_b, "color": new_c, "color2": new_c2,
+                            "shape": new_s, "form": new_fm, "line": new_ln, "drug": new_drug,
+                            "sig": (fc, bc, new_c, new_c2, new_s, new_fm, el),
+                            "readings": len(readings), "low_conf": bool(_low_conf),
+                            "ai_ms": _ai_ms_list, "total_ms": _flow_total_ms,
+                            "raw": _raw_first,
+                        }
                         st.session_state["pill_analysis"] = brief
                         st.session_state["auto_fill_kpic_from_mfds"] = True
 
@@ -3060,16 +3261,18 @@ if selected_tab == TAB_PILL:
 
     else:
         render_section_help(
-            "1. 약포지 스캔 (비권장)",
-            "**⚠️ 약포지 촬영 주의**\n"
-            "- 비닐 빛 반사와 알약 겹침을 최소화해 평평하게 촬영해 주세요.",
+            "1. 📦 다중 스캔 — 약포지 · 여러 알 한 번에 (비권장)",
+            "**⚠️ 다중 스캔 촬영 팁**\n"
+            "- 알약끼리 겹치지 않게 떨어뜨려 놓고 각인이 보이는 면이 위로 오게 촬영하세요.\n"
+            "- 약포지 비닐은 펴서 빛 반사가 적은 각도를 찾아 촬영하세요.",
         )
-        st.warning("⚠️ **비권장 기능:** 비닐 빛 반사·겹침·뒤집힌 알약 때문에 인식률이 낮습니다. 가급적 **낱알 1정 촬영** 또는 아래 **식별문자 직접 입력**을 이용해 주세요.")
+        st.warning("⚠️ **비권장 기능:** 약포지나 바닥에 흩어진 여러 알약을 한 번에 찍어 다중 검색하는 기능입니다. 비닐 빛 반사·겹침·뒤집힌 알약 때문에 인식률이 낮습니다. 가급적 **낱알 1정 촬영** 또는 아래 **식별문자 직접 입력**을 이용해 주세요.")
         pouch_file = render_image_input(
-            "📸 약포지(여러 알 혼합) 촬영 또는 앨범 선택",
-            "여러 알이 든 약포지를 평평하게 펴서 촬영하세요",
+            "📸 약포지 · 여러 알 한꺼번에 촬영 또는 앨범 선택",
+            "여러 알약이 한 화면에 다 들어오게 담아 촬영하세요",
             "pouch",
         )
+        pill_photo_ready = pouch_file is not None
 
         if pouch_file is None:
             st.session_state["last_pouch_file_id"] = ""
@@ -3091,13 +3294,13 @@ if selected_tab == TAB_PILL:
 
             cur_pouch_id = f"{getattr(pouch_file, 'file_id', pouch_file.name)}_{pouch_file.size}_{cur_p_deg}"
             if offline_mode:
-                st.info("🔌 오프라인 모드 — 약포지 자동 분리(AI)를 실행하지 않습니다. 낱알 1정 모드에서 각인·외형을 직접 입력하거나 아래 약 이름 검색을 이용하세요.")
+                st.info("🔌 오프라인 모드 — 약포지·여러 알 자동 분리(AI)를 실행하지 않습니다. 낱알 1정 모드에서 각인·외형을 직접 입력하거나 아래 약 이름 검색을 이용하세요.")
             elif not pouch_privacy_safe:
                 st.warning("🔒 가림 후에도 개인정보 패턴이 감지되어 AI 전송을 보류했습니다. 위 가림 비율을 늘리거나 가림 방식을 바꾼 뒤 다시 시도해 주세요.")
             elif cur_pouch_id != st.session_state["last_pouch_file_id"]:
                 pouch_prompt = """
                 당신은 119 구급대원을 보조하는 의약품 외형 분리 AI입니다.
-                사진 속 약포지(또는 한 화면)에 있는 각각의 알약들을 하나씩 분리해 식약처(MFDS) 낱알검색 기준으로 JSON 배열로만 출력하세요.
+                사진 속 약포지 또는 바닥에 흩어진 여러 알약들을 하나씩 분리해 식약처(MFDS) 낱알검색 기준으로 JSON 배열로만 출력하세요.
                 음각 분할선(-, +)은 절대 문자(1, I, T 등)로 읽지 마세요.
                 원형 테두리를 따라 둥글게 새겨진 곡선 각인은 12시 방향부터 시계방향으로 읽어 이어서 적으세요.
                 사진에 보이는 면이 앞면인지 뒷면인지 단정하지 말고 보이는 문자만 그대로 적으세요.
@@ -3114,10 +3317,11 @@ if selected_tab == TAB_PILL:
                   "note": "각인 유무 또는 뒤집힘 여부 등 1줄 현장 메모"
                 }
                 """
-                with st.status("⚡ 약포지 알약 분리 분석 중...", expanded=True) as status:
+                with st.status("⚡ 약포지 · 여러 알 분리 분석 중...", expanded=True) as status:
                     try:
-                        st.write(f"① 약포지 이미지 선명도 보정 · 개인정보 가림 적용 완료 (상단 {pouch_mask_pct}% {pouch_mask_mode})")
+                        st.write(f"① 약포지·여러 알 이미지 선명도 보정 · 개인정보 가림 적용 완료 (상단 {pouch_mask_pct}% {pouch_mask_mode})")
                         st.write("② 개별 알약 위치 · 외형 · 각인 분리 중...")
+                        _t_po0 = time.perf_counter()
                         po_res = call_gemini_safe(
                             [pouch_prompt, po_masked],
                             {
@@ -3126,6 +3330,7 @@ if selected_tab == TAB_PILL:
                                 "response_mime_type": "application/json",
                             },
                         )
+                        _po_ms = round((time.perf_counter() - _t_po0) * 1000, 1)
                         st.write("③ 식약처 검색 조건 정규화 완료")
                         raw_json_str = po_res.text.strip()
                         raw_json_str = re.sub(r"^```json\s*|\s*```$", "", raw_json_str).strip()
@@ -3159,17 +3364,48 @@ if selected_tab == TAB_PILL:
                                 "note": note_val,
                             })
 
+                        # v1.4-T: 알약별로 식약처 DB 후보가 몇 건 나오는지 미리 세어 두고(카드 근거용),
+                        #         AI가 읽은 결과를 'AI 사진 판독 결과' 카드용으로 보관한다.
+                        for c_pill in clean_pills:
+                            _c_fc, _c_bc, _c_el = normalize_imprint_inputs(c_pill["front"], c_pill["back"], c_pill["line"])
+                            _c_items, _, _c_total = search_local_pill_db(
+                                _c_fc, _c_bc, c_pill["color"], c_pill["shape"], c_pill["form"], _c_el,
+                                return_total=True,
+                            )
+                            c_pill["_db_matches"] = int(_c_total)
+
                         st.session_state["last_pouch_file_id"] = cur_pouch_id
                         st.session_state["pouch_pills"] = clean_pills
+                        st.session_state["pouch_ai_read"] = {
+                            "pills": [dict(p) for p in clean_pills],
+                            "ai_ms": _po_ms,
+                            "raw": mask_sensitive_info(po_res.text or ""),
+                        }
                         status.update(label=f"✅ 총 {len(clean_pills)}개 알약 분리 완료!", state="complete", expanded=False)
                         st.rerun()
                     except Exception as e:
-                        status.update(label="❌ 약포지 분리 분석 오류", state="error", expanded=True)
-                        st.error(f"약포지 분리 분석 오류: {e}")
+                        status.update(label="❌ 약포지 · 여러 알 분리 분석 오류", state="error", expanded=True)
+                        st.error(f"약포지 · 여러 알 분리 분석 오류: {e}")
 
             render_rotation_controls("pouch_rotate_deg", "last_pouch_file_id", "pouch")
 
         if st.session_state["pouch_pills"]:
+            # v1.4-T: 💊 낱알 1정 · 📄 처방전과 같은 모양의 'AI 사진 판독 결과' 카드
+            _pouch_conf_lv, _pouch_conf_tx = calc_pouch_confidence(st.session_state["pouch_pills"])
+            _pouch_ai_r = st.session_state.get("pouch_ai_read") or {}
+            _pouch_meta = []
+            _pouch_sec = fmt_ai_sec(_pouch_ai_r.get("ai_ms"))
+            if _pouch_sec:
+                _pouch_meta.append(f"⏱ AI 판독 {_pouch_sec}")
+            _pouch_meta.append(f"📦 {len(st.session_state['pouch_pills'])}개 알약 분리")
+            render_ai_read_card(
+                _pouch_conf_lv,
+                _pouch_conf_tx,
+                build_pouch_ai_read_rows(st.session_state["pouch_pills"]),
+                meta=" · ".join(_pouch_meta),
+                raw_text=_pouch_ai_r.get("raw") or "",
+                raw_title="📄 AI 분리 판독 원문(JSON) 보기",
+            )
             st.success(f"📦 총 **{len(st.session_state['pouch_pills'])}개**의 알약이 감지되었습니다. 조회할 알약 버튼을 누르세요.")
             for idx, p_obj in enumerate(st.session_state["pouch_pills"], start=1):
                 imp_str = f"앞[{p_obj['front'] or '-'}] / 뒤[{p_obj['back'] or '-'}]"
@@ -3188,14 +3424,13 @@ if selected_tab == TAB_PILL:
                             use_container_width=True,
                         )
 
-    st.divider()
     render_section_help(
         "2. 식별문자(앞·뒤) 입력 · 조회",
         "**💡 분할선 · 두 줄 각인 입력 예시**\n"
         "- 음각 분할선(-, +)은 글자가 아닙니다.\n"
-        "- 위 `DW` / 아래 `LXN` → `DWLXN`으로 붙여서 입력 (기호를 넣어도 자동 보정됨)",
+        "- 위 `DW` / 아래 `LXN` → `DWLXN`으로 붙여서 입력",
     )
-    st.caption("※ 분할선 위아래 두 줄 각인은 붙여서 입력(예: `DWLXN`) · 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`) 자동 보정 · 각인 없는 무지 연질캡슐은 색·모양·제형만 입력해도 후보가 나옵니다")
+    st.caption("※ 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`) 자동 보정 · 각인 없는 무지 연질캡슐은 색·모양·제형만 입력해도 후보가 나옵니다")
 
     col_f, col_b = st.columns(2)
     with col_f:
@@ -3234,6 +3469,8 @@ if selected_tab == TAB_PILL:
         st.session_state["pill_drug_name"] = ""
         st.session_state["pill_analysis"] = ""
         st.session_state["pill_result_page"] = 1
+        # 사진 판독 후 사용자가 각인·외형을 바꾸면, 원본 AI 판독 카드는 지금 값이 아니므로
+        # 화면에서 숨긴다(기록은 남겨 두고, 값을 원래대로 돌리면 카드가 다시 보인다).
     st.session_state["prev_pill_sig"] = cur_pill_sig
 
     has_any_input = any([front_clean, back_clean, sel_color, sel_color2, sel_shape, sel_form, line_for_cond])
@@ -3275,9 +3512,34 @@ if selected_tab == TAB_PILL:
 
     pill_total_display = max(pill_total_count, len(pill_items))
     if has_any_input:
-        # 결과 최상단: 식약처 DB 매칭 3단계 확신도 배지 + 고정 고지문
+        # 결과 최상단: AI 판독 카드(사진 판독 직후) 또는 식약처 DB 매칭 3단계 확신도 배지
         conf_level, conf_text = calc_pill_confidence(pill_items, pill_total_count, front_clean, back_clean)
-        render_result_badge_row(conf_level, conf_text)
+        _pill_ai_r = st.session_state.get("pill_ai_read")
+        # 카드에는 낱알 1정 사진 판독값이 들어가므로, 낱알 1정 모드에서 그 값이 그대로일 때만 보인다.
+        # (다중 스캔은 자체 카드를 쓰고, 여기서는 기존처럼 확신도 배지만 보인다)
+        if _pill_ai_r and is_single_mode and _pill_ai_r.get("sig") == cur_pill_sig:
+            _ai_meta = []
+            _n_read = int(_pill_ai_r.get("readings") or 1)
+            if _n_read >= 2:
+                _ai_meta.append(f"🔁 저확신으로 {_n_read}회 자동 재판독 · 다수결 확정")
+            else:
+                _ai_meta.append("🔁 1회 판독 (확신도 충분)")
+            _ai_sec = fmt_ai_sec(_pill_ai_r.get("ai_ms"))
+            if _ai_sec:
+                _ai_meta.append(f"⏱ AI 판독 {_ai_sec}")
+            _flow_sec = fmt_ai_sec(_pill_ai_r.get("total_ms"))
+            if _flow_sec:
+                _ai_meta.append(f"사진 올린 뒤 화면까지 {_flow_sec}")
+            render_ai_read_card(
+                conf_level,
+                conf_text,
+                build_pill_ai_read_rows(_pill_ai_r, pill_total_display, is_strict_match),
+                meta=" · ".join(_ai_meta),
+                raw_text=_pill_ai_r.get("raw") or "",
+                raw_title="📄 AI 1차 판독 원문 보기",
+            )
+        else:
+            render_result_badge_row(conf_level, conf_text)
 
     pill_rf_ids = render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items, is_single_pill_tab=True, prefix="pill_rf") or set()
 
@@ -3385,8 +3647,10 @@ if selected_tab == TAB_PILL:
             else:
                 st.warning(f"식약처 낱알 DB에서 '{offline_name_query}' 이름이 일치하는 항목을 찾지 못했습니다.")
 
-    st.divider()
-    st.subheader("3. 🏛️ 식약처(MFDS) 낱알 DB 결과")
+    # v1.4: 사진·각인·외형 입력이 없는 초기 화면에서는 3번 결과 영역(빈 안내 박스)을 숨긴다.
+    #       사진이 준비되었거나 검색 조건이 입력됐을 때만 자연스럽게 나타나게 한다.
+    if has_any_input or pill_photo_ready:
+        st.subheader("3. 🏛️ 식약처(MFDS) 낱알 DB 결과")
 
     if has_any_input:
         active_conds = []
@@ -3443,40 +3707,35 @@ if selected_tab == TAB_PILL:
                 )
         else:
             st.warning("식약처 DB에서 일치하는 항목을 찾지 못했습니다.")
-    else:
-        st.markdown(
-            "<div class='empty-guide'>💊 위 2번 칸에 <b>식별문자(앞·뒤)</b>를 입력하거나 사진을 찍으면<br/><b>0.01초 만에</b> 식약처 등록 의약품 사진과 정보가 표시됩니다.</div>",
-            unsafe_allow_html=True,
+    elif pill_photo_ready:
+        st.caption("📷 사진이 준비되었습니다. AI 판독이 끝나거나 위 2번 칸에 각인·외형을 입력하면 식약처 낱알 DB 후보가 여기에 표시됩니다.")
+
+    # v1.4: 하단 수동 조회(식약처 원문 · 약학정보원)는 접이식으로 두어 초기 화면을 짧게 유지한다.
+    with st.expander("🔗 식약처 원문 · 약학정보원(KPIC) 직접 조회", expanded=False):
+        st.link_button(
+            "🏛️ 식약처 의약품안전나라 낱알검색 바로 열기 (도안·장축 상세검색)",
+            "https://nedrug.mfds.go.kr/searchDrug",
+            use_container_width=True,
         )
 
-    st.divider()
-    st.subheader("4. 🔗 식약처 원문 · 약학정보원 조회")
+        if front_clean or back_clean:
+            c1, c2 = st.columns(2)
+            with c1:
+                st.caption("앞 복사")
+                st.code(front_clean if front_clean else "-", language="text")
+            with c2:
+                st.caption("뒤 복사")
+                st.code(back_clean if back_clean else "-", language="text")
 
-    st.link_button(
-        "🏛️ 식약처 의약품안전나라 낱알검색 바로 열기 (도안·장축 상세검색)",
-        "https://nedrug.mfds.go.kr/searchDrug",
-        use_container_width=True,
-    )
+        pill_kw = st.text_input(
+            "후보 약품명으로 약학정보원(KPIC) 상세정보 열기",
+            key="pill_drug_name",
+            placeholder="예: 타이레놀, 아스피린, 노바스크",
+        ).strip()
 
-    if front_clean or back_clean:
-        c1, c2 = st.columns(2)
-        with c1:
-            st.caption("앞 복사")
-            st.code(front_clean if front_clean else "-", language="text")
-        with c2:
-            st.caption("뒤 복사")
-            st.code(back_clean if back_clean else "-", language="text")
+        if pill_kw:
+            render_kpic_drug_button(pill_kw)
 
-    pill_kw = st.text_input(
-        "후보 약품명으로 약학정보원(KPIC) 상세정보 열기",
-        key="pill_drug_name",
-        placeholder="예: 타이레놀, 아스피린, 노바스크",
-    ).strip()
-
-    if pill_kw:
-        render_kpic_drug_button(pill_kw)
-
-    st.divider()
     if has_any_input:
         summary_parts = [
             f"앞 각인: {front_clean or '없음'}",
@@ -3500,8 +3759,8 @@ elif selected_tab == TAB_RX:
 
     render_section_help(
         "1. 처방전 촬영 · 업로드",
-        "**🔒 처방전 개인정보 가리기 가이드**\n"
-        "- 상단의 **환자 성명·주민번호**를 손이나 메모지로 가린 뒤 약품 목록만 선명하게 촬영해 주세요.",
+        "**📸 처방전 촬영 가이드**\n"
+        "- 약품 목록이 잘리지 않게 한 장에 담아 선명하게 촬영하세요.",
     )
 
     rx_file = render_image_input(
@@ -3552,10 +3811,12 @@ elif selected_tab == TAB_RX:
                 try:
                     st.write(f"① 처방전 이미지 보정 · 개인정보 가림 적용 완료 (상단 {rx_mask_pct}% {rx_mask_mode})")
                     st.write("② 처방 의약품 전체 추출 및 기저질환 분석 중...")
+                    _t_rx0 = time.perf_counter()
                     res = call_gemini_safe(
                         [rx_prompt, rx_masked],
                         {"temperature": 0.1, "max_output_tokens": 900},
                     )
+                    _rx_ms = round((time.perf_counter() - _t_rx0) * 1000, 1)
                     full_text = mask_sensitive_info(res.text)
                     st.write("③ 5대 고위험 약물 경고 · 식약처 DB 매칭 중...")
 
@@ -3577,7 +3838,16 @@ elif selected_tab == TAB_RX:
                                 parsed_drugs.append(cleaned_item)
                         st.session_state["rx_drug_list"] = ", ".join(parsed_drugs)
                     else:
+                        parsed_drugs = []
                         st.session_state["rx_drug_list"] = ""
+
+                    # v1.4-T: AI가 읽은 처방전 내용을 'AI 사진 판독 결과' 카드용으로 보관한다.
+                    st.session_state["rx_ai_read"] = {
+                        "drugs": list(parsed_drugs),
+                        "drug_list_str": st.session_state["rx_drug_list"],
+                        "ai_ms": _rx_ms,
+                        "raw": full_text,
+                    }
 
                     status.update(label="✅ 처방전 분석 완료!", state="complete", expanded=False)
                     st.rerun()
@@ -3603,10 +3873,29 @@ elif selected_tab == TAB_RX:
         all_rx_db_items.extend(matched_items)
 
     rx_rf_ids = set()
+    _rx_conf_level, _rx_conf_text = calc_rx_confidence(rx_drugs, rx_db_map)
+    _rx_ai_r = st.session_state.get("rx_ai_read")
+    if _rx_ai_r:
+        # v1.4-T: 💊 낱알 1정 · 📦 다중 스캔과 같은 모양의 'AI 사진 판독 결과' 카드
+        _rx_meta = []
+        _rx_sec = fmt_ai_sec(_rx_ai_r.get("ai_ms"))
+        if _rx_sec:
+            _rx_meta.append(f"⏱ AI 판독 {_rx_sec}")
+        _rx_meta.append("📄 처방전 판독 1회")
+        if _rx_ai_r.get("drug_list_str", "") != rx_raw_input:
+            _rx_meta.append("✏️ 약품 목록이 판독 후 수정됨")
+        render_ai_read_card(
+            _rx_conf_level,
+            _rx_conf_text,
+            build_rx_ai_read_rows(rx_drugs, rx_db_map),
+            meta=" · ".join(_rx_meta),
+            raw_text=_rx_ai_r.get("raw") or "",
+            raw_title="📄 AI가 읽은 처방전 원문 보기",
+        )
+    elif rx_drugs:
+        render_result_badge_row(_rx_conf_level, _rx_conf_text)
+
     if rx_drugs:
-        st.divider()
-        rx_conf_level, rx_conf_text = calc_rx_confidence(rx_drugs, rx_db_map)
-        render_result_badge_row(rx_conf_level, rx_conf_text)
         rx_rf_ids = render_redflag_alerts(rx_drugs, all_rx_db_items, is_single_pill_tab=False, prefix="rx_rf") or set()
 
     if st.session_state["rx_analysis"]:
@@ -3614,7 +3903,6 @@ elif selected_tab == TAB_RX:
         st.caption("AI가 처방전 판독 결과와 식약처 DB 후보를 바탕으로 요약한 참고 브리핑입니다. 같은 규칙은 위 현장 필독 경고에서 이미 표시되어 중복 생략됩니다.")
         render_structured_briefing(st.session_state["rx_analysis"], prefix="rx", skip_rule_ids=rx_rf_ids)
 
-    st.divider()
     st.subheader("2. 🏛️ 식약처(MFDS) 다중 약품 조회")
     st.text_input(
         "인식된 약품 목록 (쉼표 ',' 로 구분하여 여러 약 동시 검색 / 직접 수정 가능)",
@@ -3638,16 +3926,12 @@ elif selected_tab == TAB_RX:
             unsafe_allow_html=True,
         )
 
-    st.divider()
-    st.subheader("3. 💊 약학정보원(KPIC) 원클릭 조회")
-    if rx_drugs:
-        st.caption("각 약품 버튼을 누르면 약학정보원 상세 검색 결과가 새 창으로 바로 열립니다.")
-        render_kpic_multi_buttons(rx_drugs)
-    else:
-        render_kpic_drug_button("")
-
-    if rx_drugs:
-        with st.expander("🔗 식약처 의약품안전나라 약품별 원문 링크"):
+    # v1.4: 낱알 탭과 같은 이름의 접이식으로 통일 — 처방전 하단 수동 조회 영역
+    with st.expander("🔗 식약처 원문 · 약학정보원(KPIC) 직접 조회", expanded=False):
+        if rx_drugs:
+            st.caption("각 약품 버튼을 누르면 약학정보원 상세 검색 결과가 새 창으로 바로 열립니다.")
+            render_kpic_multi_buttons(rx_drugs)
+            st.markdown("**🏛️ 식약처 의약품안전나라 약품별 원문**")
             for d_kw in rx_drugs:
                 encoded_rx = urllib.parse.quote(d_kw)
                 st.link_button(
@@ -3655,8 +3939,9 @@ elif selected_tab == TAB_RX:
                     f"https://nedrug.mfds.go.kr/searchDrug?itemName={encoded_rx}",
                     use_container_width=True,
                 )
+        else:
+            render_kpic_drug_button("")
 
-    st.divider()
     if rx_drugs:
         st.markdown("**🧾 입력값 요약**")
         st.caption(" · ".join(f"{i}. {d}" for i, d in enumerate(rx_drugs, start=1)))
