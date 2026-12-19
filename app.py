@@ -637,37 +637,40 @@ components.html(
         const btn = pDoc.createElement("button");
         btn.id = "copilot-scroll-top-btn";
         btn.type = "button";
-        btn.innerHTML = "⬆️";
+        btn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
         btn.title = "맨 위로 이동";
         btn.setAttribute("aria-label", "맨 위로 이동");
 
         Object.assign(btn.style, {
           position: "fixed",
           right: "18px",
-          bottom: "80px",
-          width: "46px",
-          height: "46px",
+          bottom: "26px",
+          width: "44px",
+          height: "44px",
           borderRadius: "50%",
-          border: "1px solid rgba(255, 255, 255, 0.22)",
-          backgroundColor: "rgba(30, 58, 138, 0.92)",
-          color: "#FFFFFF",
-          fontSize: "20px",
-          lineHeight: "1",
+          border: "1px solid rgba(255, 255, 255, 0.18)",
+          backgroundColor: "rgba(24, 24, 28, 0.86)",
+          color: "#F8FAFC",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          boxShadow: "0 6px 18px rgba(0, 0, 0, 0.28)",
+          boxShadow: "0 8px 22px rgba(0, 0, 0, 0.38)",
           cursor: "pointer",
           zIndex: "999999",
-          backdropFilter: "blur(6px)",
-          transition: "transform 0.15s ease, opacity 0.2s ease",
+          backdropFilter: "blur(10px)",
+          WebkitBackdropFilter: "blur(10px)",
+          transition: "transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease",
         });
 
         btn.addEventListener("mouseenter", function() {
-          btn.style.transform = "translateY(-2px) scale(1.04)";
+          btn.style.transform = "translateY(-2px) scale(1.05)";
+          btn.style.backgroundColor = "rgba(220, 38, 38, 0.92)";
+          btn.style.borderColor = "rgba(255, 255, 255, 0.32)";
         });
         btn.addEventListener("mouseleave", function() {
           btn.style.transform = "translateY(0) scale(1)";
+          btn.style.backgroundColor = "rgba(24, 24, 28, 0.86)";
+          btn.style.borderColor = "rgba(255, 255, 255, 0.18)";
         });
 
         btn.addEventListener("click", function(e) {
