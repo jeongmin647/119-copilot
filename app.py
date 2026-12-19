@@ -661,6 +661,45 @@ st.markdown(
     .ai-read-title { color: #93C5FD; }
     .ai-read-key, .ai-read-val, .ai-read-meta { color: #DBEAFE; }
   }
+
+  /* 18. 📦 다중 스캔 — 감지 알약 선택 버튼 가로 2열 컴팩트 그리드 (v1.4-T-1219) */
+  div[data-testid="stVerticalBlock"].st-key-pill-grid-2col,
+  .st-key-pill-grid-2col > div[data-testid="stVerticalBlock"],
+  .st-key-pill-grid-2col > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"] {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-flow: row !important;
+    gap: 8px !important;
+    align-items: stretch !important;
+  }
+  div[data-testid="stVerticalBlock"].st-key-pill-grid-2col > div[data-testid="stElementContainer"],
+  .st-key-pill-grid-2col > div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"],
+  .st-key-pill-grid-2col > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"] {
+    min-width: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+  .st-key-pill-grid-2col div.stButton,
+  .st-key-pill-grid-2col div.stButton > button {
+    width: 100% !important;
+  }
+  .st-key-pill-grid-2col div.stButton > button {
+    min-height: 40px !important;
+    padding: 6px 8px !important;
+    border-radius: 10px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+  }
+  .st-key-pill-grid-2col div.stButton > button p {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    margin: 0 !important;
+  }
 </style>
     """,
     unsafe_allow_html=True,
@@ -2640,6 +2679,24 @@ def apply_pouch_pill(p_obj: dict):
     st.session_state["prev_pill_sig"] = (fc, bc, p_obj["color"], p_obj["shape"], p_obj["form"], el)
     st.session_state["auto_fill_kpic_from_mfds"] = True
 
+def pouch_pill_btn_label(idx: int, p_obj: dict) -> str:
+    """📦 다중 스캔 — 2열 컴팩트 버튼 라벨: '🔍 1번 · 앞각인' (앞각인 없으면 외형 요약)."""
+    front = str(p_obj.get("front") or "").strip()
+    if front:
+        summary = front
+    else:
+        summary = "·".join(
+            str(p_obj.get(k) or "").strip() for k in ("color", "shape") if str(p_obj.get(k) or "").strip()
+        )
+        if not summary:
+            summary = "·".join(
+                str(p_obj.get(k) or "").strip() for k in ("form", "line") if str(p_obj.get(k) or "").strip()
+            )
+        summary = summary or "외형"
+    if len(summary) > 12:
+        summary = summary[:11] + "…"
+    return f"🔍 {idx}번 · {summary}"
+
 def reset_pill_form():
     st.session_state["last_pill_file_id"] = ""
     st.session_state["pill_rotate_deg"] = 0
@@ -3407,22 +3464,17 @@ if selected_tab == TAB_PILL:
                 raw_title="📄 AI 분리 판독 원문(JSON) 보기",
             )
             st.success(f"📦 총 **{len(st.session_state['pouch_pills'])}개**의 알약이 감지되었습니다. 조회할 알약 버튼을 누르세요.")
-            for idx, p_obj in enumerate(st.session_state["pouch_pills"], start=1):
-                imp_str = f"앞[{p_obj['front'] or '-'}] / 뒤[{p_obj['back'] or '-'}]"
-                vis_str = " · ".join([x for x in [p_obj["color"], p_obj["shape"], p_obj["form"], p_obj["line"]] if x])
-                with st.container(border=True):
-                    c_info, c_btn = st.columns([2.2, 1])
-                    with c_info:
-                        st.markdown(f"**{idx}번 알약** — 각인 `{imp_str}`")
-                        st.caption(f"외형: {vis_str or '미상'} | {p_obj['note']}")
-                    with c_btn:
-                        st.button(
-                            f"🔍 {idx}번 조건 적용",
-                            key=f"apply_pouch_{idx}",
-                            on_click=apply_pouch_pill,
-                            args=(p_obj,),
-                            use_container_width=True,
-                        )
+            # v1.4-T-1219: 세로 테두리 박스 목록 → 가로 2열(한 줄 최대 2개) 컴팩트 버튼 그리드.
+            # 버튼 라벨은 '🔍 1번 · 앞각인'(앞각인 없으면 외형 요약), 클릭 동작·키는 기존과 동일.
+            with st.container(key="pill-grid-2col"):
+                for idx, p_obj in enumerate(st.session_state["pouch_pills"], start=1):
+                    st.button(
+                        pouch_pill_btn_label(idx, p_obj),
+                        key=f"apply_pouch_{idx}",
+                        on_click=apply_pouch_pill,
+                        args=(p_obj,),
+                        use_container_width=True,
+                    )
 
     render_section_help(
         "2. 식별문자(앞·뒤) 입력 · 조회",
