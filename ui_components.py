@@ -690,14 +690,27 @@ GLOBAL_CSS_HTML = """
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"] {
         display: flex !important;
         align-items: center !important;
+        min-height: 30px !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) [data-testid="stCheckbox"],
-      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) [data-testid="stMarkdown"] {
-        display: flex !important;
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) [data-testid="stCheckbox"] > label,
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) [data-testid="stMarkdown"],
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) [data-testid="stMarkdownContainer"],
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) [data-testid="stMarkdownContainer"] p {
+        display: inline-flex !important;
         align-items: center !important;
         min-height: 28px !important;
+        height: 28px !important;
+        line-height: 28px !important;
         margin: 0 !important;
         padding: 0 !important;
+      }
+      /* 라이트 모드에서 (?) 도움말 아이콘도 또렷하게 */
+      [data-testid="stTooltipIcon"] svg,
+      [data-testid="stTooltipHoverTarget"] svg {
+        color: #475569 !important;
+        stroke: #475569 !important;
+        opacity: 1 !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:last-child {
         flex: 1 1 auto !important;
@@ -1383,6 +1396,11 @@ DARK_MODE_CSS_HTML = """
         background: #172554 !important;
         border-color: #1D4ED8 !important;
         color: #DBEAFE !important;
+      }
+      [data-testid="stTooltipIcon"] svg,
+      [data-testid="stTooltipHoverTarget"] svg {
+        color: #CBD5E1 !important;
+        stroke: #CBD5E1 !important;
       }
       /* 부록 알약 예시 칩 */
       .pill-chip {
