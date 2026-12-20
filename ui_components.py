@@ -670,6 +670,18 @@ GLOBAL_CSS_HTML = """
         padding: 0 !important;
         height: 0 !important;
       }
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"] {
+        display: flex !important;
+        align-items: center !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) [data-testid="stCheckbox"],
+      div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) [data-testid="stMarkdown"] {
+        display: flex !important;
+        align-items: center !important;
+        min-height: 28px !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:last-child {
         flex: 1 1 auto !important;
         width: auto !important;
@@ -1104,16 +1116,20 @@ DARK_MODE_CSS_HTML = """
       .home-card-title {
         color: #F8FAFC !important;
       }
-      /* 카드 · 컨테이너 */
+      /* 카드 · 컨테이너 (GLOBAL_CSS_HTML과 동일 이상 명시도) */
+      div[data-testid="stVerticalBlock"][class*="st-key-ems-card-"],
+      div[data-testid="stVerticalBlockBorderWrapper"][class*="st-key-ems-card-"],
       [class*="st-key-ems-card-"],
       .ai-read-card,
       .briefing-card,
+      .empty-guide,
       [data-testid="stVerticalBlockBorderWrapper"] {
+        background: #111827 !important;
         background-color: #111827 !important;
         border-color: #334155 !important;
         color: #F8FAFC !important;
       }
-      .ai-read-val, .briefing-title {
+      .ai-read-val, .briefing-title, .home-card-title, .med-card-title {
         color: #F8FAFC !important;
       }
       .ai-read-row {
@@ -1124,31 +1140,60 @@ DARK_MODE_CSS_HTML = """
         background: #1E293B !important;
         border-color: #334155 !important;
       }
-      .st-key-slim-nav-wrap div[role="radiogroup"] label {
+      .st-key-slim-nav-wrap div[role="radiogroup"] label,
+      .st-key-slim-nav-wrap div[role="radiogroup"] label p {
         color: #CBD5E1 !important;
       }
-      .st-key-slim-nav-wrap div[role="radiogroup"] label:has(input:checked) {
+      .st-key-slim-nav-wrap div[role="radiogroup"] label:has(input:checked),
+      .st-key-slim-nav-wrap div[role="radiogroup"] label[data-selected="true"] {
         background: #2563EB !important;
         color: #FFFFFF !important;
       }
-      /* 일반 secondary 버튼 */
-      .stApp button[kind="secondary"],
-      .st-key-btn_go_home button {
+      .st-key-slim-nav-wrap div[role="radiogroup"] label:has(input:checked) p,
+      .st-key-slim-nav-wrap div[role="radiogroup"] label[data-selected="true"] p {
+        color: #FFFFFF !important;
+      }
+      /* 일반 secondary 버튼 · 링크 버튼 · 다중스캔 2열 버튼 · 업로더 버튼 (정확한 명시도 매칭) */
+      div.stButton button[kind="secondary"],
+      div[data-testid="stButton"] button[kind="secondary"],
+      button[data-testid="stBaseButton-secondary"],
+      a.stLinkButton,
+      [data-testid="stLinkButton"] a,
+      [data-testid="stLinkButton"] button,
+      .st-key-btn_go_home button,
+      .st-key-pill-grid-2col [data-testid="stButton"] button,
+      [data-testid="stFileUploaderDropzone"] button {
         background: #1E293B !important;
+        background-color: #1E293B !important;
         color: #F8FAFC !important;
         border: 1px solid #475569 !important;
       }
-      .stApp button[kind="secondary"]:hover,
-      .st-key-btn_go_home button:hover {
+      div.stButton button[kind="secondary"] p,
+      div[data-testid="stButton"] button[kind="secondary"] p,
+      button[data-testid="stBaseButton-secondary"] p,
+      div[data-testid="stButton"] button[kind="secondary"] span,
+      button[data-testid="stBaseButton-secondary"] span,
+      [data-testid="stLinkButton"] a p,
+      .st-key-pill-grid-2col [data-testid="stButton"] button p {
+        color: #F8FAFC !important;
+      }
+      div.stButton button[kind="secondary"]:hover,
+      div[data-testid="stButton"] button[kind="secondary"]:hover,
+      button[data-testid="stBaseButton-secondary"]:hover,
+      .st-key-btn_go_home button:hover,
+      .st-key-pill-grid-2col [data-testid="stButton"] button:hover,
+      [data-testid="stFileUploaderDropzone"] button:hover {
         background: #334155 !important;
         border-color: #60A5FA !important;
       }
       /* 입력창 · 드롭존 */
+      [data-testid="stTextInputRootElement"],
       div[data-baseweb="input"],
       div[data-baseweb="base-input"],
       div[data-baseweb="textarea"],
       div[data-baseweb="select"] > div {
         background: #1E293B !important;
+        background-color: #1E293B !important;
         border-color: #475569 !important;
         color: #F8FAFC !important;
       }
@@ -1172,12 +1217,29 @@ DARK_MODE_CSS_HTML = """
       [data-testid="stFileUploaderDropzone"] span {
         color: #CBD5E1 !important;
       }
-      /* 알약 칩(st.pills) */
+      /* 알약 칩(st.pills) — 외형 조건 카드 내부 포함 */
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button,
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button,
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual div[data-baseweb="button-group"] button,
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button,
       [data-testid="stButtonGroup"] button[kind="pills"] {
         background: #1E293B !important;
         color: #E2E8F0 !important;
         border-color: #475569 !important;
       }
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button:hover,
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button:hover {
+        background: #334155 !important;
+        border-color: #60A5FA !important;
+      }
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[aria-checked="true"],
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[data-selected="true"],
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[kind="pillsActive"],
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[data-testid="stBaseButton-pillsActive"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[aria-checked="true"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-selected="true"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[kind="pillsActive"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-testid="stBaseButton-pillsActive"],
       [data-testid="stButtonGroup"] button[kind="pillsActive"] {
         background: #2563EB !important;
         color: #FFFFFF !important;
