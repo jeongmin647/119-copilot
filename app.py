@@ -349,7 +349,7 @@ if st.session_state["current_view"] == "HOME":
                 """
                 <div class="home-card">
                   <div class="home-card-icon-wrap">
-                    <svg class="home-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg class="home-card-icon" width="20" height="20" style="width:20px;height:20px;min-width:20px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect x="3" y="8.5" width="18" height="7" rx="3.5"></rect>
                       <path d="M12 8.5v7"></path>
                     </svg>
@@ -374,7 +374,7 @@ if st.session_state["current_view"] == "HOME":
                 """
                 <div class="home-card">
                   <div class="home-card-icon-wrap">
-                    <svg class="home-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg class="home-card-icon" width="20" height="20" style="width:20px;height:20px;min-width:20px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
                       <path d="M14 3v5h5"></path>
                       <path d="M9 13h6"></path>
@@ -496,7 +496,7 @@ if st.session_state["current_view"] == "PILL_SELECT":
                 """
                 <div class="home-card">
                   <div class="home-card-icon-wrap">
-                    <svg class="home-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg class="home-card-icon" width="20" height="20" style="width:20px;height:20px;min-width:20px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <circle cx="12" cy="12" r="8.5"></circle>
                       <path d="M12 3.5v17"></path>
                     </svg>
@@ -522,7 +522,7 @@ if st.session_state["current_view"] == "PILL_SELECT":
                 """
                 <div class="home-card">
                   <div class="home-card-icon-wrap">
-                    <svg class="home-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg class="home-card-icon" width="20" height="20" style="width:20px;height:20px;min-width:20px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect x="4" y="4" width="7" height="7" rx="1.5"></rect>
                       <rect x="13" y="4" width="7" height="7" rx="1.5"></rect>
                       <rect x="4" y="13" width="7" height="7" rx="1.5"></rect>
