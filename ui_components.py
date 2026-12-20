@@ -650,16 +650,19 @@ GLOBAL_CSS_HTML = """
         .home-card-icon { width: 40px; height: 40px; }
       }
 
-      /* 토글 스위치 — 라이트 모드에서도 한눈에 보이도록 짙은 슬레이트 트랙 적용 */
-      [data-testid="stCheckbox"] label[data-baseweb="checkbox"] > div:first-child {
+      /* 토글 스위치 — 라이트 모드에서도 한눈에 보이도록 짙은 슬레이트 트랙 적용 (input이 first-child라 first-of-type/input+div 사용) */
+      [data-testid="stCheckbox"] label > div:first-of-type,
+      [data-testid="stCheckbox"] label > input + div {
         background-color: #334155 !important;
         border: 1px solid #1E293B !important;
       }
-      [data-testid="stCheckbox"] label[data-baseweb="checkbox"]:has(input:checked) > div:first-child {
+      [data-testid="stCheckbox"] label:has(input:checked) > div:first-of-type,
+      [data-testid="stCheckbox"] label:has(input:checked) > input + div {
         background-color: #2563EB !important;
         border-color: #1D4ED8 !important;
       }
-      [data-testid="stCheckbox"] label[data-baseweb="checkbox"] > div:first-child > div {
+      [data-testid="stCheckbox"] label > div:first-of-type > div,
+      [data-testid="stCheckbox"] label > input + div > div {
         background-color: #FFFFFF !important;
       }
 
@@ -890,8 +893,8 @@ GLOBAL_CSS_HTML = """
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual div[data-baseweb="button-group"],
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] {
         width: 100% !important;
-        display: grid !important;
-        grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)) !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
         gap: 6px !important;
         padding: 4px 0 !important;
         margin: 0 !important;
@@ -902,13 +905,17 @@ GLOBAL_CSS_HTML = """
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button,
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual div[data-baseweb="button-group"] button,
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button {
-        width: 100% !important;
+        display: inline-flex !important;
+        align-items: center !important;
         justify-content: center !important;
+        width: auto !important;
         border-radius: 999px !important;
-        min-height: 44px !important;
+        min-height: 38px !important;
+        height: 38px !important;
         font-size: 13px !important;
         font-weight: 600 !important;
-        padding: 6px 8px !important;
+        line-height: 1 !important;
+        padding: 0 14px !important;
         background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
         color: #334155 !important;
         border: 1px solid #CBD5E1 !important;
@@ -924,6 +931,12 @@ GLOBAL_CSS_HTML = """
         color: inherit !important;
         font-size: 13px !important;
         font-weight: inherit !important;
+        line-height: 1 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
       }
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button:hover,
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button:hover {
