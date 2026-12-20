@@ -45,101 +45,294 @@ from pill_db import find_db_sample_item
 # ==========================================
 GLOBAL_CSS_HTML = """
     <style>
-      /* 1. Streamlit 기본 메뉴 · 툴바 · 푸터 숨김 */
-      #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
+      /* =====================================================================
+         119 약물스캔 v2.0 (A안) — 차분한 네이비 · v1.4-T 보기 편한 리듬 복원
+         캔버스 #F5F7FB · 카드 #FFFFFF + 14px 라운드 · 소프트 그림자
+         메인: 차분한 네이비 #1E3A8A → 블루 #2563EB · 고위험 경고: 119 레드 #DC2626
+         ===================================================================== */
+      @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css');
+
+      :root {
+        --navy: #1E3A8A;
+        --navy-dark: #1D4ED8;
+        --navy-deep: #172554;
+        --blue: #2563EB;
+        --blue-bright: #3B82F6;
+        --blue-soft: #EFF6FF;
+        --blue-border: #BFDBFE;
+        --bg: #F5F7FB;
+        --surface: #FFFFFF;
+        --line: #E2E8F0;
+        --line-strong: #CBD5E1;
+        --ink: #0F172A;
+        --ink-2: #475569;
+        --ink-3: #94A3B8;
+        --red: #DC2626;
+        --red-dark: #B91C1C;
+        --red-soft: #FEF2F2;
+        --track: #EEF2F7;
+      }
+
+      /* 1. Streamlit 기본 메뉴 · 툴바 · 헤더 · 푸터 숨김 */
+      #MainMenu, footer, header[data-testid="stHeader"], [data-testid="stToolbar"],
+      [data-testid="stDecoration"], [data-testid="stStatusWidget"] {
         visibility: hidden !important;
         display: none !important;
       }
 
-      /* 2. 상·하단 여백 최적화 + 어절 줄바꿈 */
-      .block-container {
-        padding-top: 3.0rem !important;
-        padding-bottom: 96px !important;
+      /* 2. 캔버스 · Pretendard · 타이포그래피 (v1.4-T 큰 제목 리듬) */
+      html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+        background-color: #F5F7FB !important;
+        color: #0F172A;
+      }
+      html, body, .stApp, .stApp button, .stApp input, .stApp textarea, .stApp select,
+      [data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"],
+      .ai-read-card, .med-card, .home-card {
+        font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif !important;
+      }
+      .stApp {
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.005em;
+      }
+      [data-testid="stMarkdownContainer"] {
+        color: #0F172A;
+        letter-spacing: -0.005em;
+      }
+      .stApp h1, .stApp h2, .stApp h3, .stApp h4 {
+        color: #0F172A;
+        letter-spacing: -0.025em;
+      }
+      [data-testid="stMarkdownContainer"] h1,
+      [data-testid="stHeading"] h1 {
+        font-size: 2.5rem !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.03em !important;
+        line-height: 1.22 !important;
+        margin: 0 0 4px 0 !important;
+        padding: 0 !important;
+      }
+      [data-testid="stHeading"] h1, [data-testid="stHeading"] h2, [data-testid="stHeading"] h3 {
+        color: #0F172A;
+        letter-spacing: -0.025em;
+      }
+      [data-testid="stMarkdownContainer"] h2 {
+        font-size: 1.35rem !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.02em !important;
+        line-height: 1.3 !important;
+      }
+      [data-testid="stMarkdownContainer"] h3 {
+        font-size: 1.12rem !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.02em !important;
+        line-height: 1.35 !important;
+      }
+      [data-testid="stMarkdownContainer"] h4 {
+        font-size: 1.08rem !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.02em !important;
+        line-height: 1.38 !important;
+        color: #1E3A8A !important;
+      }
+      [data-testid="stMarkdownContainer"] p { margin-bottom: 0.4rem; }
+      [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
+        color: #475569 !important;
+        font-size: 12.8px !important;
+        line-height: 1.55 !important;
       }
       p, div, span, label, button, li {
         word-break: keep-all;
         overflow-wrap: break-word;
       }
 
-      /* 3. 대제목 반응형 크기 */
-      @media (min-width: 641px) {
-        h1, h1 *, [data-testid="stHeading"] h1 {
-          font-size: 2.8rem !important;
-          letter-spacing: -0.025em !important;
-          line-height: 1.25 !important;
-        }
+      /* 3. 넉넉한 레이아웃 여백 — v1.4-T 상단 여백 리듬 복원 */
+      .block-container, [data-testid="stMainBlockContainer"] {
+        padding-top: 3.0rem !important;
+        padding-bottom: 96px !important;
+        max-width: 760px;
       }
+      [data-testid="stVerticalBlock"] { gap: 0.85rem !important; }
       @media (max-width: 640px) {
-        h1, h1 *, [data-testid="stHeading"] h1 {
-          font-size: 2.25rem !important;
-          letter-spacing: -0.025em !important;
-          line-height: 1.22 !important;
+        .block-container, [data-testid="stMainBlockContainer"] {
+          padding-top: 1.9rem !important;
+          padding-left: 0.95rem !important;
+          padding-right: 0.95rem !important;
+          padding-bottom: 88px !important;
         }
+        [data-testid="stMarkdownContainer"] h1,
+        [data-testid="stHeading"] h1 { font-size: 2.15rem !important; }
       }
 
-      /* 4. 119/의료 전용 메인 버튼 */
-      div.stButton > button[kind="primary"] {
-        background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
-        color: #FFFFFF !important;
-        border: none !important;
+      /* 4. 버튼 — 차분한 네이비→블루 그라데이션(주요 실행), 보조는 화이트 + 헤어라인 */
+      div.stButton button, div[data-testid="stButton"] button,
+      a.stLinkButton, [data-testid="stLinkButton"] a, [data-testid="stLinkButton"] button {
+        font-family: inherit !important;
         border-radius: 11px !important;
         min-height: 46px !important;
-        font-weight: 800 !important;
-        font-size: 15px !important;
-        box-shadow: 0 4px 12px rgba(30, 58, 138, 0.25) !important;
-        transition: transform 0.12s ease, box-shadow 0.12s ease !important;
-      }
-      div.stButton > button[kind="primary"] p {
-        color: #FFFFFF !important;
-      }
-      div.stButton > button[kind="primary"]:hover {
-        transform: translateY(-1px) !important;
-        box-shadow: 0 6px 16px rgba(30, 58, 138, 0.35) !important;
-      }
-      div.stButton > button[kind="secondary"] {
-        border-radius: 11px !important;
-        min-height: 44px !important;
+        font-size: 14.5px !important;
         font-weight: 700 !important;
-        border: 1px solid rgba(128, 128, 128, 0.32) !important;
+        letter-spacing: -0.01em;
+        box-shadow: none;
+        transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease,
+                    transform 0.12s ease, box-shadow 0.12s ease;
+      }
+      div.stButton button[kind="primary"], div[data-testid="stButton"] button[kind="primary"],
+      button[data-testid="stBaseButton-primary"] {
+        background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
+        background-image: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
+        color: #FFFFFF !important;
+        border: 1px solid #1E3A8A !important;
+        min-height: 48px !important;
+        font-size: 15px !important;
+        font-weight: 800 !important;
+        box-shadow: 0 4px 12px rgba(30, 58, 138, 0.24) !important;
+      }
+      div.stButton button[kind="primary"] p, div.stButton button[kind="primary"] span,
+      div.stButton button[kind="primary"] [data-testid="stMarkdownContainer"],
+      div[data-testid="stButton"] button[kind="primary"] p, div[data-testid="stButton"] button[kind="primary"] span,
+      div[data-testid="stButton"] button[kind="primary"] [data-testid="stMarkdownContainer"],
+      button[data-testid="stBaseButton-primary"] p, button[data-testid="stBaseButton-primary"] span,
+      button[data-testid="stBaseButton-primary"] [data-testid="stMarkdownContainer"] {
+        color: #FFFFFF !important;
+        font-weight: 800 !important;
+      }
+      div.stButton button[kind="primary"]:hover, div[data-testid="stButton"] button[kind="primary"]:hover,
+      button[data-testid="stBaseButton-primary"]:hover {
+        background: linear-gradient(135deg, #1E3A8A 0%, #1D4ED8 100%) !important;
+        background-image: linear-gradient(135deg, #1E3A8A 0%, #1D4ED8 100%) !important;
+        border-color: #1E3A8A !important;
+        transform: translateY(-1px) !important;
+        box-shadow: 0 6px 16px rgba(30, 58, 138, 0.34) !important;
+      }
+      div.stButton button[kind="primary"]:active, div[data-testid="stButton"] button[kind="primary"]:active,
+      button[data-testid="stBaseButton-primary"]:active {
+        background: linear-gradient(135deg, #172554 0%, #1E40AF 100%) !important;
+        background-image: linear-gradient(135deg, #172554 0%, #1E40AF 100%) !important;
+        transform: translateY(0) !important;
+        box-shadow: 0 2px 6px rgba(30, 58, 138, 0.28) !important;
+      }
+      div.stButton button[kind="primary"]:focus-visible, div[data-testid="stButton"] button[kind="primary"]:focus-visible,
+      button[data-testid="stBaseButton-primary"]:focus-visible {
+        outline: 2px solid #2563EB !important;
+        outline-offset: 2px !important;
+      }
+      div.stButton button[kind="secondary"], div[data-testid="stButton"] button[kind="secondary"],
+      button[data-testid="stBaseButton-secondary"],
+      a.stLinkButton, [data-testid="stLinkButton"] a, [data-testid="stLinkButton"] button {
+        background: #FFFFFF !important;
+        color: #1E3A8A !important;
+        border: 1px solid #CBD5E1 !important;
+        font-weight: 700 !important;
+        min-height: 44px !important;
+      }
+      div.stButton button[kind="secondary"] p, div[data-testid="stButton"] button[kind="secondary"] p,
+      button[data-testid="stBaseButton-secondary"] p {
+        color: #1E3A8A !important;
+        font-weight: 700 !important;
+      }
+      div.stButton button[kind="secondary"]:hover, div[data-testid="stButton"] button[kind="secondary"]:hover,
+      button[data-testid="stBaseButton-secondary"]:hover {
+        background: #EFF6FF !important;
+        border-color: #93C5FD !important;
+      }
+      div.stButton button:disabled, div[data-testid="stButton"] button:disabled {
+        background: #F1F5F9 !important;
+        color: #94A3B8 !important;
+        border-color: #E2E8F0 !important;
+        box-shadow: none !important;
+        transform: none !important;
+      }
+      div.stButton button:disabled p, div[data-testid="stButton"] button:disabled p {
+        color: #94A3B8 !important;
       }
 
-      /* 5. 카드 컨테이너 */
-      [data-testid="stVerticalBlockBorderWrapper"] {
+      /* 5. 카드 서피스 — 14px 라운드 · 부드러운 그림자 (v1.4-T 카드 감성) */
+      div[data-testid="stVerticalBlock"][class*="st-key-ems-card-"],
+      div[data-testid="stVerticalBlockBorderWrapper"][class*="st-key-ems-card-"] {
+        background: #FFFFFF !important;
+        border: 1px solid #E2E8F0 !important;
         border-radius: 14px !important;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05) !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+        padding: 16px 16px !important;
+        gap: 0.75rem !important;
+      }
+      div[data-testid="stVerticalBlockBorderWrapper"]:not([class*="st-key-"]) {
+        border-radius: 14px !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
       }
 
-      /* 6. 가로 라디오 버튼 -> 세그먼트 컨트롤 */
-      div[role="radiogroup"][aria-orientation="horizontal"] {
-        gap: 5px !important;
-        background: rgba(128, 128, 128, 0.10) !important;
+      /* 6. 가로 라디오 → 세그먼트 컨트롤 (선택 탭 차분한 네이비 #1E3A8A) */
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] {
+        gap: 4px !important;
+        background: #EEF2F7 !important;
         padding: 4px !important;
+        border: 1px solid #E2E8F0 !important;
         border-radius: 12px !important;
+        flex-wrap: wrap !important;
+        align-items: stretch !important;
       }
-      div[role="radiogroup"][aria-orientation="horizontal"] > label {
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > div,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label {
         flex: 1 1 auto !important;
+        min-width: fit-content !important;
+        display: flex !important;
+        margin: 0 !important;
+        border-radius: 9px !important;
+        background: transparent !important;
+      }
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > div > label,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label {
+        flex: 1 1 auto !important;
+        width: 100% !important;
+        display: flex !important;
         justify-content: center !important;
-        padding: 7px 6px !important;
+        align-items: center !important;
+        min-height: 40px !important;
+        padding: 7px 10px !important;
         border-radius: 9px !important;
         margin: 0 !important;
         font-weight: 700 !important;
-        transition: background-color 0.15s ease !important;
+        color: #475569 !important;
+        cursor: pointer !important;
+        transition: background-color 0.15s ease, color 0.15s ease !important;
       }
-      div[role="radiogroup"][aria-orientation="horizontal"] > label > div:first-child {
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label p,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label [data-testid="stMarkdownContainer"] {
+        color: inherit !important;
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        margin: 0 !important;
+        line-height: 1.25 !important;
+      }
+      /* 라디오 원형 점 제거 — 텍스트만 남기는 세그먼트 탭 */
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label > div > div:first-child,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label > div:first-child {
         display: none !important;
       }
-      div[role="radiogroup"][aria-orientation="horizontal"] > label[data-checked="true"],
-      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > div[data-selected="true"],
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label[data-selected="true"],
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label[data-checked="true"],
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {
         background: #1E3A8A !important;
         color: #FFFFFF !important;
         box-shadow: 0 2px 6px rgba(30, 58, 138, 0.28) !important;
       }
-      div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) p {
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label[data-selected="true"],
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label[data-checked="true"],
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {
+        color: #FFFFFF !important;
+      }
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > div[data-selected="true"] label p,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label[data-selected="true"] p,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label[data-checked="true"] p,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) p,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > div[data-selected="true"] label [data-testid="stMarkdownContainer"],
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label[data-selected="true"] [data-testid="stMarkdownContainer"] {
         color: #FFFFFF !important;
         font-weight: 800 !important;
       }
 
-      /* 7. 상단 슬림 내비게이션 바 (v1.4: '🏠 처음으로' + 통합 4탭 1개 바) */
+      /* 7. 상단 슬림 내비게이션 바 (🏠 처음으로 + 통합 4탭 세그먼트) */
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) {
         flex-direction: row !important;
         flex-wrap: nowrap !important;
@@ -159,11 +352,13 @@ GLOBAL_CSS_HTML = """
         padding: 0 !important;
         height: 0 !important;
       }
-      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton > button {
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton button,
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div[data-testid="stButton"] button {
         min-height: 42px !important;
         height: 42px !important;
         padding: 0 8px !important;
         font-size: 13px !important;
+        border-radius: 10px !important;
         white-space: nowrap !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child {
@@ -171,26 +366,32 @@ GLOBAL_CSS_HTML = """
         width: auto !important;
         min-width: 0 !important;
       }
-      /* 통합 4탭: 데스크톱은 한 줄, 좁은 모바일 화면은 2×2 로 깔끔하게 줄바꿈 (글자 '...' 잘림 없음) */
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] {
         flex-direction: row !important;
         flex-wrap: wrap !important;
         gap: 4px !important;
         padding: 3px !important;
       }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > div,
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
         flex: 1 1 0 !important;
         min-width: 0 !important;
+        margin: 0 !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > div > label,
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
+        min-height: 36px !important;
         padding: 7px 4px !important;
         white-space: nowrap !important;
         font-size: 13px !important;
         line-height: 1.2 !important;
       }
-      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label p {
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] label p,
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] label [data-testid="stMarkdownContainer"] {
         white-space: nowrap !important;
         overflow: visible !important;
         text-overflow: clip !important;
-        font-size: inherit !important;
+        font-size: 13px !important;
       }
       @media (max-width: 480px) {
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child {
@@ -198,149 +399,237 @@ GLOBAL_CSS_HTML = """
           width: 110px !important;
           min-width: 110px !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton > button {
+        div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton button,
+        div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div[data-testid="stButton"] button {
           min-height: 40px !important;
           height: 40px !important;
           padding: 0 6px !important;
           font-size: 12.5px !important;
         }
+        div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > div,
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
           flex: 1 1 calc(50% - 4px) !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > div > label,
+        div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
           font-size: 12.5px !important;
           padding: 6px 4px !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] label p,
+        div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] label [data-testid="stMarkdownContainer"] {
+          font-size: 12.5px !important;
         }
       }
       .slim-nav-anchor {
         display: none !important;
       }
 
-      /* 8. 파일 업로더 성형 */
+      /* 8. 파일 업로더 — 블루 톤 드롭존 (v1.4-T) */
       [data-testid="stFileUploaderDropzone"] {
         border: 2px dashed rgba(37, 99, 235, 0.45) !important;
         border-radius: 14px !important;
         padding: 16px 12px !important;
         background: rgba(37, 99, 235, 0.04) !important;
       }
+      [data-testid="stFileUploaderDropzone"]:hover {
+        border-color: rgba(37, 99, 235, 0.70) !important;
+      }
       [data-testid="stFileUploaderDropzone"] button {
         border-radius: 9px !important;
+        border: 1px solid #BFDBFE !important;
+        background: #FFFFFF !important;
+        color: #1E3A8A !important;
         font-weight: 700 !important;
         padding: 6px 14px !important;
+        box-shadow: none !important;
+      }
+      [data-testid="stFileUploaderDropzoneInstructions"] div,
+      [data-testid="stFileUploaderDropzoneInstructions"] span,
+      [data-testid="stFileUploaderDropzone"] small {
+        color: #475569 !important;
       }
 
-      /* 9. 입력칸 · 이미지 */
-      div[data-baseweb="input"] {
+      /* 9. 입력칸 · 이미지 · 코드 · 접이식 · 알림 */
+      [data-testid="stTextInputRootElement"] {
+        background: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
         border-radius: 10px !important;
+        box-shadow: none !important;
+        min-height: 46px !important;
+      }
+      [data-testid="stTextInputRootElement"]:focus-within {
+        border-color: #2563EB !important;
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22) !important;
+      }
+      [data-testid="stTextInputField"] {
+        color: #0F172A !important;
+        -webkit-text-fill-color: #0F172A !important;
+        background: transparent !important;
+        font-size: 14.5px !important;
+      }
+      [data-testid="stTextInputField"]::placeholder {
+        color: #94A3B8 !important;
+        -webkit-text-fill-color: #94A3B8 !important;
+      }
+      [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] [data-testid="stMarkdownContainer"] {
+        color: #334155 !important;
+        font-size: 13px !important;
+        font-weight: 700 !important;
+      }
+      div[data-baseweb="input"], div[data-baseweb="textarea"], div[data-baseweb="base-input"] {
+        background-color: #FFFFFF !important;
+        border-radius: 10px !important;
+      }
+      div[data-baseweb="input"] {
+        border: 1px solid #CBD5E1 !important;
       }
       div[data-baseweb="input"]:focus-within {
         border-color: #2563EB !important;
         box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22) !important;
       }
+      div[data-baseweb="input"] input, div[data-baseweb="textarea"] textarea {
+        color: #0F172A !important;
+        -webkit-text-fill-color: #0F172A !important;
+        font-size: 14.5px !important;
+        background: transparent !important;
+      }
+      div[data-baseweb="input"] input::placeholder, div[data-baseweb="textarea"] textarea::placeholder {
+        color: #94A3B8 !important;
+        -webkit-text-fill-color: #94A3B8 !important;
+      }
+      .stTextInput label p, [data-testid="stTextInput"] label p {
+        color: #1E3A8A !important;
+        font-size: 13.5px !important;
+        font-weight: 700 !important;
+      }
       [data-testid="stImage"] img {
         border-radius: 10px !important;
-        border: 1px solid rgba(128, 128, 128, 0.18) !important;
+        border: 1px solid #E2E8F0 !important;
+      }
+      [data-testid="stImageCaption"], [data-testid="stImageCaption"] * {
+        color: #475569 !important;
+        font-size: 12px !important;
+        line-height: 1.45 !important;
+      }
+      [data-testid="stCode"], [data-testid="stCode"] pre {
+        background: #F1F5F9 !important;
+        border-radius: 8px !important;
+      }
+      [data-testid="stCode"], [data-testid="stCode"] pre,
+      [data-testid="stCode"] code, [data-testid="stCode"] span {
+        color: #0F172A !important;
+      }
+      pre, code, [data-testid="stCode"] code {
+        background: #F1F5F9 !important;
+        color: #0F172A !important;
+      }
+      [data-testid="stExpander"] details {
+        background: #FFFFFF !important;
+        border: 1px solid #E2E8F0 !important;
+        border-radius: 12px !important;
+      }
+      [data-testid="stExpander"] summary,
+      [data-testid="stExpander"] summary p,
+      [data-testid="stExpander"] summary span {
+        color: #1E3A8A !important;
+        font-weight: 700 !important;
+      }
+      [data-testid="stExpander"] summary:hover {
+        background: #EFF6FF !important;
+      }
+      [data-testid="stExpanderDetails"] {
+        background: #FFFFFF !important;
+        color: #0F172A !important;
+      }
+      /* 알림(정보/주의/오류/성공) — 색 배경 위에서도 고대비 유지 */
+      [data-testid="stAlertContainer"] {
+        border-radius: 12px !important;
+        padding: 11px 13px !important;
+        border: 1px solid transparent !important;
+      }
+      [data-testid="stAlertContainer"] p, [data-testid="stAlertContainer"] div,
+      [data-testid="stAlertContainer"] span, [data-testid="stAlertContainer"] strong {
+        color: inherit !important;
+      }
+      [data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {
+        background: #EFF6FF !important;
+        color: #1E3A8A !important;
+        border-color: #BFDBFE !important;
+      }
+      [data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) {
+        background: #FFFBEB !important;
+        color: #78350F !important;
+        border-color: #FDE68A !important;
+      }
+      [data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) {
+        background: #FEF2F2 !important;
+        color: #7F1D1D !important;
+        border-color: #FECACA !important;
+      }
+      [data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]) {
+        background: #F0FDF4 !important;
+        color: #166534 !important;
+        border-color: #BBF7D0 !important;
+      }
+      [data-testid="stAlertContainer"] svg {
+        color: inherit !important;
       }
 
-      /* 10. 홈 신뢰도 배지 */
-      .trust-badges {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        margin: 4px 0 8px 0;
-      }
-      .trust-badge {
-        display: inline-block;
-        padding: 4px 10px;
-        border-radius: 999px;
-        font-size: 12px;
-        font-weight: 700;
-      }
-      .trust-badge-green {
-        background: rgba(16, 185, 129, 0.12);
-        color: #047857;
-        border: 1px solid rgba(16, 185, 129, 0.30);
-      }
-      .trust-badge-blue {
-        background: rgba(37, 99, 235, 0.10);
-        color: #2563EB;
-        border: 1px solid rgba(37, 99, 235, 0.25);
-      }
-      .trust-badge-yellow {
-        background: rgba(250, 204, 21, 0.22);
-        color: #B45309;
-        border: 1px solid rgba(217, 119, 6, 0.45);
-      }
-      @media (prefers-color-scheme: dark) {
-        .trust-badge-green { color: #34D399; }
-        .trust-badge-blue { color: #60A5FA; }
-        .trust-badge-yellow { color: #FBBF24; }
-      }
-
-      /* 11. 조건 칩 + 대기 안내 */
-      .cond-chip {
-        display: inline-block;
-        padding: 3px 9px;
-        margin: 2px 4px 2px 0;
-        border-radius: 999px;
-        font-size: 12.5px;
-        font-weight: 700;
-        background: rgba(37, 99, 235, 0.12);
-        color: #2563EB;
-        border: 1px solid rgba(37, 99, 235, 0.24);
-      }
-      @media (prefers-color-scheme: dark) {
-        .cond-chip { color: #93C5FD; }
-      }
-      .empty-guide {
-        padding: 18px 14px;
-        border-radius: 12px;
-        border: 1.5px dashed rgba(128, 128, 128, 0.35);
-        text-align: center;
-        font-size: 13.5px;
-        opacity: 0.85;
-      }
-
-      /* 12. 식약처 카드 알약형 각인 배지 */
-      .imprint-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px;
-        margin: 6px 0 8px 0;
-      }
-      .imprint-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 4px 11px;
-        border-radius: 999px;
-        background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(241,245,249,0.95) 100%);
-        border: 1.5px solid #CBD5E1;
-        box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
-        color: #0F172A;
+      /* 10. 홈 화면 — v1.4-T 익숙한 카드 리듬 (중앙 정렬 · 넉넉한 여백) */
+      .home-meta {
         font-size: 13px;
+        font-weight: 600;
+        color: #475569;
+        letter-spacing: -0.005em;
+        line-height: 1.5;
+        margin: 2px 0 4px 0;
       }
-      .imprint-side {
-        font-size: 11px;
-        font-weight: 800;
-        color: #64748B;
-      }
-      .imprint-code {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-weight: 900;
-        letter-spacing: 0.05em;
+      .home-meta b, .home-meta .home-meta-ver { color: #1E3A8A; font-weight: 800; }
+      .home-meta .home-meta-dot { color: #CBD5E1; margin: 0 6px; }
+      .home-card { padding: 6px 2px 2px 2px; text-align: center; }
+      .home-card-icon-wrap {
+        display: flex;
+        justify-content: center;
+        margin-bottom: 10px;
         color: #1E3A8A;
+        line-height: 0;
       }
-      @media (prefers-color-scheme: dark) {
-        .imprint-pill {
-          background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%);
-          border-color: #475569;
-          color: #F8FAFC;
-        }
-        .imprint-side { color: #94A3B8; }
-        .imprint-code { color: #93C5FD; }
+      .home-card-icon { width: 44px; height: 44px; display: block; }
+      .home-card-title {
+        font-size: 19px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #0F172A;
+        line-height: 1.32;
+        margin-bottom: 6px;
+      }
+      .home-card-desc {
+        font-size: 13px;
+        font-weight: 500;
+        color: #475569;
+        line-height: 1.55;
+        min-height: 3em;
+      }
+      .home-card-desc b { color: #1E3A8A; font-weight: 800; }
+      .tag-ok { color: #059669; font-weight: 800; font-size: 13px; }
+      .tag-warn { color: #DC2626; font-weight: 800; font-size: 13px; }
+      .app-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 4px 2px 10px 2px;
+        border-bottom: 1px solid #E2E8F0;
+      }
+      .app-topbar-title { font-weight: 800; font-size: 16px; letter-spacing: -0.02em; color: #1E3A8A; }
+      .app-topbar-meta { font-size: 11.5px; font-weight: 600; color: #64748B; white-space: nowrap; }
+      @media (max-width: 480px) {
+        .home-card-title { font-size: 18px; }
+        .home-card-desc { font-size: 12.5px; }
+        .home-card-icon { width: 40px; height: 40px; }
       }
 
-      /* 13. 오프라인 모드 토글 행 · 경량 도움말 (v1.4) */
+      /* 11. 오프라인 모드 토글 행 · 경량 도움말 */
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) {
         flex-direction: row !important;
         flex-wrap: nowrap !important;
@@ -349,9 +638,9 @@ GLOBAL_CSS_HTML = """
         margin: 2px 0 6px 0 !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:first-child {
-        flex: 0 0 40px !important;
-        width: 40px !important;
-        min-width: 40px !important;
+        flex: 0 0 44px !important;
+        width: 44px !important;
+        min-width: 44px !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:first-child [data-testid="stElementContainer"]:has(.offline-toggle-anchor),
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:first-child div:has(> .slim-nav-anchor),
@@ -366,19 +655,14 @@ GLOBAL_CSS_HTML = """
         width: auto !important;
         min-width: 0 !important;
       }
-      .offline-toggle-anchor {
-        display: none !important;
-      }
+      .offline-toggle-anchor { display: none !important; }
       .offline-toggle-label {
         font-size: 13.5px !important;
         font-weight: 700 !important;
+        color: #1E3A8A;
         line-height: 1.35 !important;
       }
-      /* 경량 <details> 도움말 (st.markdown help 미지원 환경용 · rerun 없음) */
-      details.lite-help {
-        flex: 0 0 auto;
-        margin-top: 2px;
-      }
+      details.lite-help { flex: 0 0 auto; margin-top: 2px; }
       details.lite-help > summary {
         list-style: none;
         cursor: pointer;
@@ -388,10 +672,10 @@ GLOBAL_CSS_HTML = """
         width: 18px;
         height: 18px;
         border-radius: 999px;
-        border: 1px solid rgba(148, 163, 184, 0.6);
+        border: 1px solid #93C5FD;
+        color: #1E3A8A;
         font-size: 11px;
         font-weight: 800;
-        opacity: 0.85;
       }
       details.lite-help > summary::-webkit-details-marker { display: none; }
       details.lite-help > summary::marker { content: ""; }
@@ -399,13 +683,66 @@ GLOBAL_CSS_HTML = """
         margin-top: 4px;
         padding: 8px 10px;
         border-radius: 8px;
-        background: rgba(128, 128, 128, 0.12);
+        background: #EFF6FF;
+        border: 1px solid #BFDBFE;
+        color: #1E3A8A;
         font-size: 12.5px;
         line-height: 1.5;
         white-space: pre-line;
       }
 
-      /* 14. 통일된 3단계 경고 · 부록 카드 (라이트: 파스텔 / 다크: 눈부심 없는 딥 틴트) */
+      /* 12. 조건 칩 · 빈 안내 (v1.4-T 블루 틴트) */
+      .cond-chip {
+        display: inline-block;
+        padding: 3px 9px;
+        margin: 2px 4px 2px 0;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 700;
+        background: rgba(37, 99, 235, 0.12);
+        color: #2563EB;
+        border: 1px solid rgba(37, 99, 235, 0.24);
+      }
+      .empty-guide {
+        padding: 18px 14px;
+        border-radius: 12px;
+        border: 1.5px dashed #CBD5E1;
+        background: #FFFFFF;
+        color: #475569;
+        text-align: center;
+        font-size: 13.5px;
+        line-height: 1.55;
+      }
+
+      /* 13. 식약처 DB 각인 표시 (v1.4-T 알약형 배지) */
+      .imprint-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin: 6px 0 8px 0;
+      }
+      .imprint-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 11px;
+        border-radius: 999px;
+        background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%);
+        border: 1.5px solid #CBD5E1;
+        box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+        color: #0F172A;
+        font-size: 13px;
+      }
+      .imprint-side { font-size: 11px; font-weight: 800; color: #64748B; }
+      .imprint-code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-weight: 900;
+        letter-spacing: 0.05em;
+        color: #1E3A8A;
+      }
+
+      /* 14. 3단계 경고 · 부록 카드 (라이트 · 고대비) */
       .med-card {
         padding: 13px 15px;
         border-radius: 12px;
@@ -419,11 +756,7 @@ GLOBAL_CSS_HTML = """
         gap: 8px;
         margin-bottom: 5px;
       }
-      .med-card-title {
-        font-weight: 800;
-        font-size: 15.5px;
-        line-height: 1.35;
-      }
+      .med-card-title { font-weight: 800; font-size: 15.5px; line-height: 1.35; letter-spacing: -0.01em; }
       .med-card-badge {
         flex-shrink: 0;
         color: #FFFFFF;
@@ -432,84 +765,37 @@ GLOBAL_CSS_HTML = """
         padding: 2px 8px;
         border-radius: 999px;
       }
-      .med-card-body {
-        font-weight: 700;
-        font-size: 13.8px;
-        line-height: 1.52;
-      }
-      .med-card-guide {
-        font-size: 12.5px;
-        margin-top: 6px;
-        font-weight: 600;
-        opacity: 0.82;
-      }
-
-      /* 위험 (빨강) */
+      .med-card-body { font-weight: 700; font-size: 13.8px; line-height: 1.52; }
+      .med-card-guide { font-size: 12.5px; margin-top: 6px; font-weight: 600; }
       .sev-danger {
         background-color: #FEF2F2;
         border: 1px solid rgba(220, 38, 38, 0.24);
         border-left: 6px solid #DC2626;
       }
       .sev-danger .med-card-title { color: #B91C1C; }
-      .sev-danger .med-card-body { color: #7F1D1D; }
-      .sev-danger .med-card-guide { color: #7F1D1D; }
+      .sev-danger .med-card-body, .sev-danger .med-card-guide { color: #7F1D1D; }
       .sev-danger .med-card-badge { background-color: #DC2626; }
-
-      /* 주의 (주황) */
       .sev-warning {
         background-color: #FFFBEB;
         border: 1px solid rgba(217, 119, 6, 0.28);
         border-left: 6px solid #D97706;
       }
       .sev-warning .med-card-title { color: #B45309; }
-      .sev-warning .med-card-body { color: #78350F; }
-      .sev-warning .med-card-guide { color: #78350F; }
+      .sev-warning .med-card-body, .sev-warning .med-card-guide { color: #78350F; }
       .sev-warning .med-card-badge { background-color: #D97706; }
-
-      /* 기본 처치 · 감별 (네이비/블루) */
       .sev-info {
         background-color: #EFF6FF;
         border: 1px solid rgba(37, 99, 235, 0.24);
         border-left: 6px solid #2563EB;
       }
       .sev-info .med-card-title { color: #1D4ED8; }
-      .sev-info .med-card-body { color: #1E3A8A; }
-      .sev-info .med-card-guide { color: #1E3A8A; }
+      .sev-info .med-card-body, .sev-info .med-card-guide { color: #1E3A8A; }
       .sev-info .med-card-badge { background-color: #2563EB; }
 
-      /* 다크모드 자동 눈부심 완화 */
-      @media (prefers-color-scheme: dark) {
-        .sev-danger {
-          background-color: rgba(220, 38, 38, 0.14);
-          border-color: rgba(248, 113, 113, 0.28);
-          border-left-color: #EF4444;
-        }
-        .sev-danger .med-card-title { color: #FCA5A5; }
-        .sev-danger .med-card-body { color: #FEE2E2; }
-        .sev-danger .med-card-guide { color: #FECACA; }
-
-        .sev-warning {
-          background-color: rgba(217, 119, 6, 0.15);
-          border-color: rgba(251, 191, 36, 0.28);
-          border-left-color: #F59E0B;
-        }
-        .sev-warning .med-card-title { color: #FCD34D; }
-        .sev-warning .med-card-body { color: #FEF3C7; }
-        .sev-warning .med-card-guide { color: #FDE68A; }
-
-        .sev-info {
-          background-color: rgba(37, 99, 235, 0.15);
-          border-color: rgba(96, 165, 250, 0.28);
-          border-left-color: #3B82F6;
-        }
-        .sev-info .med-card-title { color: #93C5FD; }
-        .sev-info .med-card-body { color: #DBEAFE; }
-        .sev-info .med-card-guide { color: #BFDBFE; }
-      }
-
-      /* 15. 결과 확신도 배지 · 고정 고지문 (라이트/다크 모두 가독) */
+      /* 15. 결과 확신도 배지 (고대비 · v1.4-T 크기) · 고정 고지문 */
       .conf-badge {
-        display: inline-block;
+        display: inline-flex;
+        align-items: center;
         padding: 9px 15px;
         border-radius: 12px;
         font-size: 15px;
@@ -518,189 +804,230 @@ GLOBAL_CSS_HTML = """
         letter-spacing: -0.01em;
         margin: 2px 0;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        border: 1.5px solid transparent;
       }
       .conf-green {
         background: rgba(16, 185, 129, 0.14);
         color: #047857;
-        border: 1.5px solid rgba(16, 185, 129, 0.45);
+        border-color: rgba(16, 185, 129, 0.45);
       }
       .conf-amber {
         background: rgba(245, 158, 11, 0.16);
         color: #B45309;
-        border: 1.5px solid rgba(217, 119, 6, 0.50);
+        border-color: rgba(217, 119, 6, 0.50);
       }
       .conf-red {
         background: rgba(220, 38, 38, 0.12);
         color: #B91C1C;
-        border: 1.5px solid rgba(220, 38, 38, 0.45);
+        border-color: rgba(220, 38, 38, 0.45);
       }
-      .result-disclaimer {
-        font-size: 11.5px;
+      .result-disclaimer { font-size: 11.5px; line-height: 1.5; color: #64748B; margin: 2px 0; }
+
+      /* 16. 외형 조건 칩 — 선택 시 블루(#2563EB) 강조 (v1.4-T) */
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stElementContainer"]:has(.visual-cond-anchor),
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stElementContainer"]:has(.visual-cond-anchor) {
+        display: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: 0 !important;
+      }
+      .visual-cond-anchor { display: none !important; }
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] {
+        width: 100% !important;
+        display: block !important;
+      }
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] > div[role="radiogroup"],
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] > div[role="toolbar"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] > div[role="radiogroup"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] > div[role="toolbar"],
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual div[data-baseweb="button-group"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] {
+        width: 100% !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+        padding: 8px 10px !important;
+        border: none !important;
+        background: transparent !important;
+      }
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button,
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button,
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual div[data-baseweb="button-group"] button,
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button {
+        border-radius: 999px !important;
+        min-height: 44px !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        padding: 6px 13px !important;
+        background: #FFFFFF !important;
+        color: #334155 !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: none !important;
+        transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
+      }
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button p,
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button p,
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button [data-testid="stMarkdownContainer"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button [data-testid="stMarkdownContainer"],
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual div[data-baseweb="button-group"] button p,
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button p {
+        color: inherit !important;
+        font-size: 13px !important;
+        font-weight: inherit !important;
+      }
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button:hover,
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button:hover {
+        background: #EFF6FF !important;
+        border-color: #93C5FD !important;
+      }
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[aria-checked="true"],
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[data-selected="true"],
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[kind="pillsActive"],
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[data-testid="stBaseButton-pillsActive"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[aria-checked="true"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-selected="true"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[kind="pillsActive"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-testid="stBaseButton-pillsActive"] {
+        background: #2563EB !important;
+        border-color: #3B82F6 !important;
+        color: #FFFFFF !important;
+        font-weight: 800 !important;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.32) !important;
+      }
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[aria-checked="true"] p,
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[data-selected="true"] p,
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[kind="pillsActive"] p,
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[aria-checked="true"] [data-testid="stMarkdownContainer"],
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[data-selected="true"] [data-testid="stMarkdownContainer"],
+      div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[kind="pillsActive"] [data-testid="stMarkdownContainer"],
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[aria-checked="true"] p,
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-selected="true"] p,
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[kind="pillsActive"] p,
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-selected="true"] [data-testid="stMarkdownContainer"] {
+        color: #FFFFFF !important;
+        font-weight: 800 !important;
+      }
+
+      /* 17. AI 사진 판독 결과 카드 — 2열 키-밸류 그리드 (v1.4-T 블루 카드 톤) */
+      .ai-read-card {
+        background: #EFF6FF;
+        border: 1px solid rgba(37, 99, 235, 0.26);
+        border-left: 6px solid #2563EB;
+        border-radius: 12px;
+        padding: 12px 14px 10px 14px;
+        margin: 4px 0 12px 0;
+      }
+      .ai-read-head {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding-bottom: 8px;
+        margin-bottom: 2px;
+        border-bottom: 1px solid rgba(37, 99, 235, 0.18);
+      }
+      .ai-read-title {
+        font-size: 15px;
+        font-weight: 800;
+        color: #1D4ED8;
+        letter-spacing: -0.01em;
+      }
+      .conf-badge.ai-read-badge {
+        font-size: 12.5px !important;
+        padding: 4px 10px !important;
+        border-radius: 999px !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+      }
+      .ai-read-row {
+        display: grid !important;
+        grid-template-columns: 84px minmax(0, 1fr);
+        column-gap: 10px;
+        align-items: start;
+        font-size: 13.5px;
+        line-height: 1.55;
+        padding: 6px 0;
+        border-bottom: 1px solid rgba(37, 99, 235, 0.12);
+      }
+      .ai-read-row:last-of-type { border-bottom: none; }
+      .ai-read-key {
+        font-weight: 800;
+        color: #1E3A8A;
+        font-size: 12.5px;
+        line-height: 1.6;
+      }
+      .ai-read-val {
+        color: #1E3A8A;
+        font-weight: 600;
+        word-break: break-word;
+      }
+      .ai-read-meta {
+        font-size: 11.8px;
+        font-weight: 600;
+        color: #1E3A8A;
+        margin-top: 4px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(37, 99, 235, 0.12);
         line-height: 1.5;
-        opacity: 0.72;
-        margin: 2px 0;
       }
-      @media (prefers-color-scheme: dark) {
-        .conf-green {
-          background: rgba(16, 185, 129, 0.18);
-          color: #6EE7B7;
-          border-color: rgba(52, 211, 153, 0.55);
-        }
-        .conf-amber {
-          background: rgba(245, 158, 11, 0.18);
-          color: #FCD34D;
-          border-color: rgba(251, 191, 36, 0.55);
-        }
-        .conf-red {
-          background: rgba(220, 38, 38, 0.20);
-          color: #FCA5A5;
-          border-color: rgba(248, 113, 113, 0.55);
-        }
+
+      /* 18. 📦 다중 스캔 — 감지 알약 선택 버튼 가로 2열 컴팩트 그리드 */
+      div[data-testid="stVerticalBlock"].st-key-pill-grid-2col,
+      .st-key-pill-grid-2col > div[data-testid="stVerticalBlock"],
+      .st-key-pill-grid-2col > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"] {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        grid-auto-flow: row !important;
+        gap: 8px !important;
+        align-items: stretch !important;
       }
-      /* 16. 외형 조건 선택 카드 칩 박스 좌우 정렬 + 선택 칩 강조 */
-  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stElementContainer"]:has(.visual-cond-anchor) {
-    display: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    height: 0 !important;
-  }
-  .visual-cond-anchor {
-    display: none !important;
-  }
-  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"],
-  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] {
-    width: 100% !important;
-    display: flex !important;
-    flex-wrap: wrap !important;
-    gap: 6px !important;
-    padding: 8px 10px !important;
-    border-radius: 10px !important;
-    box-sizing: border-box !important;
-  }
-  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button,
-  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button {
-    border-radius: 999px !important;
-    font-size: 13px !important;
-    font-weight: 600 !important;
-    padding: 4px 12px !important;
-    transition: all 0.14s ease !important;
-  }
-  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button[aria-checked="true"],
-  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button[aria-pressed="true"],
-  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[aria-checked="true"],
-  div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[aria-pressed="true"] {
-    background: #2563EB !important;
-    border-color: #3B82F6 !important;
-    color: #FFFFFF !important;
-    font-weight: 800 !important;
-    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.32) !important;
-  }
-
-      /* 17. AI 사진 판독 결과 카드 — 💊 낱알 1정 · 📦 다중 스캔 · 📄 처방전 공통 모양 (v1.4-T) */
-  .ai-read-card {
-    border: 1px solid rgba(37, 99, 235, 0.26);
-    border-left: 6px solid #2563EB;
-    background: #EFF6FF;
-    border-radius: 12px;
-    padding: 11px 14px 9px 14px;
-    margin: 4px 0 10px 0;
-  }
-  .ai-read-head {
-    display: flex !important;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 7px;
-  }
-  .ai-read-title {
-    font-size: 15px;
-    font-weight: 800;
-    color: #1D4ED8;
-    letter-spacing: -0.01em;
-  }
-  .conf-badge.ai-read-badge {
-    font-size: 12.5px !important;
-    padding: 4px 10px !important;
-    border-radius: 999px !important;
-    box-shadow: none !important;
-    margin: 0 !important;
-  }
-  .ai-read-row {
-    display: flex !important;
-    gap: 8px;
-    font-size: 13.5px;
-    line-height: 1.55;
-    padding: 1.5px 0;
-  }
-  .ai-read-key {
-    flex: 0 0 84px;
-    font-weight: 800;
-    color: #1E3A8A;
-    opacity: 0.92;
-  }
-  .ai-read-val {
-    flex: 1 1 auto;
-    color: #1E3A8A;
-    font-weight: 600;
-    word-break: break-word;
-  }
-  .ai-read-meta {
-    font-size: 11.8px;
-    font-weight: 600;
-    color: #1E3A8A;
-    opacity: 0.72;
-    margin-top: 6px;
-  }
-  @media (prefers-color-scheme: dark) {
-    .ai-read-card {
-      background: rgba(37, 99, 235, 0.15);
-      border-color: rgba(96, 165, 250, 0.28);
-      border-left-color: #3B82F6;
-    }
-    .ai-read-title { color: #93C5FD; }
-    .ai-read-key, .ai-read-val, .ai-read-meta { color: #DBEAFE; }
-  }
-
-  /* 18. 📦 다중 스캔 — 감지 알약 선택 버튼 가로 2열 컴팩트 그리드 (v1.4-T-1219) */
-  div[data-testid="stVerticalBlock"].st-key-pill-grid-2col,
-  .st-key-pill-grid-2col > div[data-testid="stVerticalBlock"],
-  .st-key-pill-grid-2col > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"] {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    grid-auto-flow: row !important;
-    gap: 8px !important;
-    align-items: stretch !important;
-  }
-  div[data-testid="stVerticalBlock"].st-key-pill-grid-2col > div[data-testid="stElementContainer"],
-  .st-key-pill-grid-2col > div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"],
-  .st-key-pill-grid-2col > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"] {
-    min-width: 0 !important;
-    width: 100% !important;
-    margin: 0 !important;
-  }
-  .st-key-pill-grid-2col div.stButton,
-  .st-key-pill-grid-2col div.stButton > button {
-    width: 100% !important;
-  }
-  .st-key-pill-grid-2col div.stButton > button {
-    min-height: 40px !important;
-    padding: 6px 8px !important;
-    border-radius: 10px !important;
-    font-size: 13px !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-  }
-  .st-key-pill-grid-2col div.stButton > button p {
-    font-size: 13px !important;
-    font-weight: 700 !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    margin: 0 !important;
-  }
-</style>
+      div[data-testid="stVerticalBlock"].st-key-pill-grid-2col > div[data-testid="stElementContainer"],
+      .st-key-pill-grid-2col > div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"],
+      .st-key-pill-grid-2col > div[data-testid="stVerticalBlockBorderWrapper"] > div[data-testid="stVerticalBlock"] > div[data-testid="stElementContainer"] {
+        min-width: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+      }
+      .st-key-pill-grid-2col div.stButton,
+      .st-key-pill-grid-2col div[data-testid="stButton"],
+      .st-key-pill-grid-2col div.stButton button,
+      .st-key-pill-grid-2col div[data-testid="stButton"] button {
+        width: 100% !important;
+      }
+      .st-key-pill-grid-2col div.stButton button,
+      .st-key-pill-grid-2col div[data-testid="stButton"] button {
+        min-height: 44px !important;
+        padding: 6px 8px !important;
+        border-radius: 10px !important;
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        background: #FFFFFF !important;
+        color: #1E3A8A !important;
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: none !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+      }
+      .st-key-pill-grid-2col div.stButton button:hover,
+      .st-key-pill-grid-2col div[data-testid="stButton"] button:hover {
+        background: #EFF6FF !important;
+        border-color: #93C5FD !important;
+      }
+      .st-key-pill-grid-2col div.stButton button p,
+      .st-key-pill-grid-2col div[data-testid="stButton"] button p,
+      .st-key-pill-grid-2col div.stButton button [data-testid="stMarkdownContainer"],
+      .st-key-pill-grid-2col div[data-testid="stButton"] button [data-testid="stMarkdownContainer"] {
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        color: #1E3A8A !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        margin: 0 !important;
+      }
+    </style>
     """
 
 
@@ -901,9 +1228,10 @@ def render_section_help(heading_text: str, help_md: str):
       지원하지 않는 환경에서는 rerun 없는 <details> 경량 도움말로 같은 문구를 보여준다.
     """
     title = html.escape(heading_text)
+    _title_style = "font-size: 1.12rem; font-weight: 800; letter-spacing: -0.02em; color: #0F172A; line-height: 1.35; margin: 0;"
     if MD_HELP_SUPPORTED:
         st.markdown(
-            f"<div style='font-size: 1.25rem; font-weight: 800; line-height: 1.3; margin: 0;'>{title}</div>",
+            f"<div style='{_title_style}'>{title}</div>",
             unsafe_allow_html=True,
             help=help_md,
         )
@@ -911,7 +1239,7 @@ def render_section_help(heading_text: str, help_md: str):
     esc_help = html.escape(help_md).replace("\n", "<br/>")
     st.markdown(
         "<div style='display: flex; align-items: flex-start; gap: 6px;'>"
-        f"<span style='font-size: 1.25rem; font-weight: 800; line-height: 1.3;'>{title}</span>"
+        f"<span style='{_title_style}'>{title}</span>"
         f"<details class='lite-help'><summary>?</summary><div class='lite-help-body'>{esc_help}</div></details>"
         "</div>",
         unsafe_allow_html=True,
@@ -972,10 +1300,10 @@ def render_redflag_alerts(drug_names: list, db_items: list, is_single_pill_tab: 
             <div class="med-card {sev_cls}">
               <div class="med-card-header">
                 <div class="med-card-title">{r['title']}</div>
-                <span class="med-card-badge">⚠️ 현장 필독</span>
+                <span class="med-card-badge">필독</span>
               </div>
               <div class="med-card-body">{r['warning']}</div>
-              <div class="med-card-guide">📖 {r['guideline']}</div>
+              <div class="med-card-guide">지침 · {r['guideline']}</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1063,13 +1391,13 @@ def render_structured_briefing(raw_text: str, prefix: str = "brief", skip_rule_i
         if not rendered_bullets:
             continue
 
-        with st.container(border=True):
+        with st.container(border=True, key=f"ems-card-brief-{prefix}-{sec_idx}"):
             if sec_title:
-                st.markdown(f"#### 📌 {sec_title}")
+                st.markdown(f"#### {sec_title}")
             for b_idx, escaped_b, guide_badge, target_rule_id in rendered_bullets:
                 if escaped_b:
                     st.markdown(
-                        f"<div style='font-size: 15px; line-height: 1.65; margin-bottom: 6px;'>• {escaped_b}</div>",
+                        f"<div style='font-size: 14px; line-height: 1.65; margin-bottom: 6px; color: #0F172A;'>• {escaped_b}</div>",
                         unsafe_allow_html=True,
                     )
 
@@ -1094,7 +1422,7 @@ def render_confidence_badge(level: str, text: str):
 
 def render_result_disclaimer():
     st.markdown(
-        f"<div class='result-disclaimer'>ℹ️ {html.escape(RESULT_DISCLAIMER)}</div>",
+        f"<div class='result-disclaimer'>{html.escape(RESULT_DISCLAIMER)}</div>",
         unsafe_allow_html=True,
     )
 
@@ -1130,7 +1458,7 @@ def render_ai_read_card(
 ):
     """AI가 사진에서 무엇을 읽었는지 보여 주는 공통 카드.
 
-    - 상단: '🤖 AI 사진 판독 결과' + 확신도 배지(낱알·다중·처방전 동일 위치)
+    - 상단: 'AI 사진 판독 결과' + 확신도 배지(낱알·다중·처방전 동일 위치)
     - 본문: (항목, 값) 행 목록 — 값의 줄바꿈은 <br/>로 살린다
     - 하단 meta: 재판독 횟수·처리 시간 등 1줄
     - raw_text: 접이식 안에 AI 판독 원문을 그대로 보관
@@ -1151,7 +1479,7 @@ def render_ai_read_card(
     st.markdown(
         "<div class='ai-read-card'>"
         "<div class='ai-read-head'>"
-        "<div class='ai-read-title'>🤖 AI 사진 판독 결과</div>"
+        "<div class='ai-read-title'>AI 사진 판독 결과</div>"
         f"<span class='conf-badge ai-read-badge {css}'>{html.escape(conf_text)}</span>"
         "</div>"
         f"{rows_html}{meta_html}"
@@ -1281,33 +1609,20 @@ def _make_upload_on_change(key_prefix: str, widget_key: str):
 
 
 # 모바일 갤러리 호환성 확보 (type 확장자 제한 제거 + 초기화 카운터) + v1.4 업로드 유지 보강
+# v1.4-T 최종: '앱 내 카메라' 라디오 선택을 제거하고 촬영 · 앨범(file_uploader)만 직접 표시한다.
+#   (폰 기본 카메라 + 사진첩을 모두 지원하므로 중복 선택·권한 오류를 없앤다. cam_label은 호출 호환용으로 유지)
 def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
-    mode_key = f"{key_prefix}_input_mode"
-    if mode_key not in st.session_state:
-        st.session_state[mode_key] = "📁 촬영 · 앨범"
-
-    mode = st.radio(
-        "입력 방식",
-        ["📁 촬영 · 앨범", "📸 앱 내 카메라"],
-        horizontal=True,
-        key=mode_key,
-        label_visibility="collapsed",
-    )
-
     # v1.4: 업로더 키 버전은 pill · pouch · rx 모두 각자 보관한다.
     ver_key = f"{key_prefix}_uploader_ver"
     if ver_key not in st.session_state:
         st.session_state[ver_key] = 0
     ver = st.session_state[ver_key]
 
-    widget_key = f"{key_prefix}_cam_{ver}" if mode == "📸 앱 내 카메라" else f"{key_prefix}_up_{ver}"
+    widget_key = f"{key_prefix}_up_{ver}"
     st.session_state[f"{key_prefix}_widget_key"] = widget_key
     on_change = _make_upload_on_change(key_prefix, widget_key)
 
-    if mode == "📸 앱 내 카메라":
-        widget_file = st.camera_input(cam_label, key=widget_key, on_change=on_change)
-    else:
-        widget_file = st.file_uploader(upload_label, key=widget_key, on_change=on_change)
+    widget_file = st.file_uploader(upload_label, key=widget_key, on_change=on_change)
 
     cache_key = f"{key_prefix}_img_cache"
     cached = st.session_state.get(cache_key)
@@ -1355,7 +1670,7 @@ def render_image_input(upload_label: str, cam_label: str, key_prefix: str):
             cached.get("mime", "image/jpeg"),
         )
 
-    # 남아 있는 다른 위젯(이전 모드·이전 버전) 또는 이미 지운 사진의 보관본은 정리
+    # 남아 있는 다른 위젯(이전 버전) 또는 이미 지운 사진의 보관본은 정리
     if cached:
         st.session_state.pop(cache_key, None)
     st.session_state[f"{key_prefix}_widget_had_file"] = False
@@ -1377,8 +1692,8 @@ def render_privacy_mask_controls(prefix: str, processed_img, file_id_key: str, d
     if mode_key not in st.session_state:
         st.session_state[mode_key] = PRIVACY_MASK_MODE_BLACK
 
-    with st.container(border=True):
-        st.markdown("**🔒 개인정보 가림 설정 — AI 전송 전 이미지에 직접 적용**")
+    with st.container(border=True, key=f"ems-card-mask-{prefix}"):
+        st.markdown("**개인정보 가림 설정 — AI 전송 전 이미지에 직접 적용**")
         if pill_overlap_check:
             if offline:
                 st.caption("낱알 1정 모드 기본값은 0%(가림 없음)입니다. 알약 사진에는 환자 성명·주민등록번호가 없어 보통 그대로 두면 되고, 필요할 때만 비율을 올리세요. AI 미사용 모드에서는 이미지를 외부로 전송하지 않습니다.")
@@ -1491,9 +1806,9 @@ def render_kpic_drug_button(query_text: str):
     btn_label = f"💊 약학정보원에서 '{safe_q}' 통합검색 결과 열기" if query_text else "💊 약학정보원 의약품 통합검색 열기"
     components.html(
         f"""
-        <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0;">
+        <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0; font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;">
           <input type="hidden" name="search_word" value="{safe_q}" />
-          <button type="submit" style="width: 100%; padding: 12px 16px; background: linear-gradient(135deg, #1E3A8A, #2563EB); color: #FFFFFF; border: none; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 3px 10px rgba(30, 58, 138, 0.25);">
+          <button type="submit" style="width: 100%; padding: 11px 14px; background: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer;">
             {btn_label}
           </button>
         </form>
@@ -1513,7 +1828,7 @@ def render_kpic_multi_buttons(drug_list: list):
             f"""
             <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0;">
               <input type="hidden" name="search_word" value="{safe_q}" />
-              <button type="submit" style="width: 100%; padding: 11px 8px; background: linear-gradient(135deg, #1E3A8A, #2563EB); color: #FFFFFF; border: none; border-radius: 10px; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(30, 58, 138, 0.22);">
+              <button type="submit" style="width: 100%; padding: 10px 8px; background: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                 💊 {safe_q} 검색
               </button>
             </form>
@@ -1524,15 +1839,15 @@ def render_kpic_multi_buttons(drug_list: list):
     grid_height = rows * 50 + 8
     components.html(
         f"""
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;">
           {''.join(forms_html)}
         </div>
         """,
         height=grid_height,
     )
 
-def render_mfds_cards(items: list):
-    for item in items:
+def render_mfds_cards(items: list, key_prefix: str = "mfds"):
+    for idx, item in enumerate(items, start=1):
         item_name = item.get("ITEM_NAME") or "-"
         class_name = item.get("CLASS_NAME") or "분류 정보 없음"
         img_url = item.get("ITEM_IMAGE")
@@ -1540,7 +1855,7 @@ def render_mfds_cards(items: list):
         pf_disp = html.escape(str(item.get("PRINT_FRONT") or "없음"))
         pb_disp = html.escape(str(item.get("PRINT_BACK") or "없음"))
 
-        with st.container(border=True):
+        with st.container(border=True, key=f"ems-card-mfds-{key_prefix}-{idx}"):
             col_img, col_txt = st.columns([1, 2.3])
             with col_img:
                 if img_url:
@@ -1553,7 +1868,7 @@ def render_mfds_cards(items: list):
             with col_txt:
                 st.markdown(f"**{item_name}**")
                 st.markdown(
-                    f"<span style='display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700; background:rgba(37,99,235,0.12); color:#2563EB; border:1px solid rgba(37,99,235,0.25); margin-bottom:2px;'>{html.escape(class_name)}</span>",
+                    f"<span style='display:inline-block; padding:2px 8px; border-radius:6px; font-size:11.5px; font-weight:600; background:#F1F5F9; color:#475569; border:1px solid #E2E8F0; margin-bottom:2px;'>{html.escape(class_name)}</span>",
                     unsafe_allow_html=True,
                 )
                 st.markdown(
@@ -1566,7 +1881,7 @@ def render_mfds_cards(items: list):
                     unsafe_allow_html=True,
                 )
                 if matched_note:
-                    st.caption(f"✅ {matched_note}")
+                    st.caption(matched_note)
 
                 line_info = f"앞({item.get('LINE_FRONT') or '없음'}) / 뒤({item.get('LINE_BACK') or '없음'})"
                 c_disp = item.get("COLOR_CLASS1") or "-"
@@ -1739,22 +2054,22 @@ def render_appendix_tab(apply_sample_tylenol, apply_sample_viagra, apply_sample_
                             return esc
                         pat = re.compile("|".join(re.escape(html.escape(t)) for t in terms), re.IGNORECASE)
                         return pat.sub(
-                            lambda m: f"<mark style='background-color:#FACC15; color:#111827; padding:0 3px; border-radius:3px; font-weight:800;'>{m.group(0)}</mark>",
+                            lambda m: f"<mark style='background-color:#FDE68A; color:#0F172A; padding:0 3px; border-radius:3px; font-weight:800;'>{m.group(0)}</mark>",
                             esc,
                         )
 
                     st.markdown(f"**핵심 주의:** {_hl_txt(r['warning'], app_terms)}", unsafe_allow_html=True)
                     kw_badges = " ".join([
                         (
-                            f"<span style='display:inline-block; background-color:rgba(250,204,21,0.22); color:#FDE047; "
-                            f"border:1.5px solid #FACC15; border-radius:6px; padding:2px 8px; "
-                            f"font-size:12px; font-weight:800; margin:3px 4px 2px 0;'>{html.escape(kw)}</span>"
+                            f"<span style='display:inline-block; background-color:#FEF9C3; color:#713F12; "
+                            f"border:1px solid #FACC15; border-radius:6px; padding:2px 8px; "
+                            f"font-size:12px; font-weight:700; margin:3px 4px 2px 0;'>{html.escape(kw)}</span>"
                         )
                         if (app_terms and any(t in kw.lower() for t in app_terms))
                         else (
-                            f"<span style='display:inline-block; background-color:rgba(37,99,235,0.14); color:#60A5FA; "
-                            f"border:1px solid rgba(96,165,250,0.35); border-radius:6px; padding:2px 8px; "
-                            f"font-size:12px; font-weight:700; margin:3px 4px 2px 0;'>{html.escape(kw)}</span>"
+                            f"<span style='display:inline-block; background-color:#F1F5F9; color:#334155; "
+                            f"border:1px solid #E2E8F0; border-radius:6px; padding:2px 8px; "
+                            f"font-size:12px; font-weight:600; margin:3px 4px 2px 0;'>{html.escape(kw)}</span>"
                         )
                         for kw in r["keywords"]
                     ])
@@ -1762,12 +2077,12 @@ def render_appendix_tab(apply_sample_tylenol, apply_sample_viagra, apply_sample_
                     if r.get("exclude"):
                         excl_txt = ", ".join(r["exclude"])
                         excl_html = (
-                            f"<div style='opacity:0.78; font-size:12px; margin-top:6px;'>"
+                            f"<div style='color:#64748B; font-size:12px; margin-top:6px;'>"
                             f"※ 오탐 방지 제외 품목: {html.escape(excl_txt)}</div>"
                         )
 
-                    st.markdown(f"**📖 근거 지침:** {_hl_txt(r['guideline'], app_terms)}", unsafe_allow_html=True)
-                    st.markdown(f"**💊 대표 각인 예시:** {_hl_txt(r.get('sample_imprint', '-'), app_terms)}", unsafe_allow_html=True)
+                    st.markdown(f"**근거 지침:** {_hl_txt(r['guideline'], app_terms)}", unsafe_allow_html=True)
+                    st.markdown(f"**대표 각인 예시:** {_hl_txt(r.get('sample_imprint', '-'), app_terms)}", unsafe_allow_html=True)
                     st.markdown("**등록된 성분 · 제품명 · 약효분류 키워드:**")
                     st.markdown(kw_badges, unsafe_allow_html=True)
                     if excl_html:
@@ -1821,24 +2136,24 @@ def render_appendix_tab(apply_sample_tylenol, apply_sample_viagra, apply_sample_
                             return esc
                         pat = re.compile(re.escape(html.escape(q)), re.IGNORECASE)
                         return pat.sub(
-                            lambda m: f"<mark style='background-color:#FACC15; color:#111827; padding:0 3px; border-radius:3px; font-weight:800;'>{m.group(0)}</mark>",
+                            lambda m: f"<mark style='background-color:#FDE68A; color:#0F172A; padding:0 3px; border-radius:3px; font-weight:800;'>{m.group(0)}</mark>",
                             esc,
                         )
 
                     for act in t["actions"]:
                         st.markdown(f"• {_hl_tx(act, tx_query)}", unsafe_allow_html=True)
-                    st.markdown(f"**📖 {_hl_tx(t['guideline'], tx_query)}**", unsafe_allow_html=True)
+                    st.markdown(f"**지침: {_hl_tx(t['guideline'], tx_query)}**", unsafe_allow_html=True)
                     tags_html = " ".join([
                         (
-                            f"<span style='display:inline-block; background-color:rgba(250,204,21,0.22); color:#FDE047; "
-                            f"border:1.5px solid #FACC15; border-radius:6px; padding:2px 8px; "
-                            f"font-size:12px; font-weight:800; margin:3px 4px 2px 0;'>#{html.escape(tg)}</span>"
+                            f"<span style='display:inline-block; background-color:#FEF9C3; color:#713F12; "
+                            f"border:1px solid #FACC15; border-radius:6px; padding:2px 8px; "
+                            f"font-size:12px; font-weight:700; margin:3px 4px 2px 0;'>#{html.escape(tg)}</span>"
                         )
                         if (tx_query and tx_query in tg.lower())
                         else (
-                            f"<span style='display:inline-block; background-color:rgba(37,99,235,0.14); color:#60A5FA; "
-                            f"border:1px solid rgba(96,165,250,0.35); border-radius:6px; padding:2px 8px; "
-                            f"font-size:12px; font-weight:700; margin:3px 4px 2px 0;'>#{html.escape(tg)}</span>"
+                            f"<span style='display:inline-block; background-color:#F1F5F9; color:#334155; "
+                            f"border:1px solid #E2E8F0; border-radius:6px; padding:2px 8px; "
+                            f"font-size:12px; font-weight:600; margin:3px 4px 2px 0;'>#{html.escape(tg)}</span>"
                         )
                         for tg in t["tags"]
                     ])
@@ -1852,7 +2167,7 @@ def render_appendix_tab(apply_sample_tylenol, apply_sample_viagra, apply_sample_
             "테스트 중에도 실제 환자 복약·처치 확정은 반드시 의약품 포장·처방전·성분 표기로 최종 확인해 주세요."
         )
 
-        with st.container(border=True):
+        with st.container(border=True, key="ems-card-appx-bg"):
             st.markdown("#### 💡 개발 배경 및 목적")
             st.markdown(
                 "- **현장 문제 해결**: DI(약물중독)·다중 투약 현장에서 흩어진 낱알과 약봉투를 약학정보원에 일일이 검색하느라 발생하는 **초기 처치 시간 지체**를 줄이기 위해 구급대원이 직접 기획·구현\n"
@@ -1860,7 +2175,7 @@ def render_appendix_tab(apply_sample_tylenol, apply_sample_viagra, apply_sample_
                 "- **골든타임 · 안전 확보**: 약물 식별과 동시에 고위험 금기·중독 경고를 연결해, 대원의 판단 속도와 현장 안전을 함께 제고"
             )
 
-        with st.container(border=True):
+        with st.container(border=True, key="ems-card-appx-feat"):
             st.markdown("#### ✨ 핵심 특징 5가지")
             st.markdown(
                 "- **① 즉시 검색 · DB 분업**: 이름·사진 모두 내장 **식약처 25,551건 DB**로 **0.06초** 조회\n"
@@ -1870,7 +2185,7 @@ def render_appendix_tab(apply_sample_tylenol, apply_sample_viagra, apply_sample_
                 "- **⑤ 확신도 배지 · 후보 비교**: 1순위 단정 없이 후보를 나란히 보여 용량 오인 방지"
             )
 
-        with st.container(border=True):
+        with st.container(border=True, key="ems-card-appx-verify"):
             st.markdown("#### 📊 자체 검증 결과 (상세)")
             st.markdown(
                 "**1) 식약처 DB 전수 · 우선순위 검증 (고유 시그니처 16,031건)**\n"
@@ -1885,7 +2200,7 @@ def render_appendix_tab(apply_sample_tylenol, apply_sample_viagra, apply_sample_
                 "- **3사 교차 검증**: 고난도 3정(양면·분할선·곡선 각인)에 **Gemini · ChatGPT · Claude 모두 정답 판독** → 추후 본부 자체·국산 AI 엔진으로 교체 가능"
             )
 
-        with st.container(border=True):
+        with st.container(border=True, key="ems-card-appx-demo"):
             st.markdown("#### 📸 시연 · 테스트 이미지 예시 & 바로 실행")
             st.caption("실제 촬영 시 아래처럼 낱알 1정(각인이 보이게)을 올려서 판독합니다. 아래 시연 버튼을 누르면 입력·매칭 결과를 바로 체험할 수 있어요.")
             _ex_t = find_db_sample_item(["타이레놀정500"])

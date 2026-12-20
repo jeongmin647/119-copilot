@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""119 약물스캔 v1.4-T — 엔트리포인트 · 메인 탭 라우팅(낱알 1정 / 다중 스캔 / 처방전 / 부록).
+"""119 약물스캔 v2.0 — 엔트리포인트 · 메인 탭 라우팅(낱알 1정 / 다중 스캔 / 처방전 / 부록).
 
 역할별 모듈(모두 같은 폴더의 평면 .py):
   guidelines_data → pill_db → rx_guard / gemini_client → ui_components → app
@@ -329,36 +329,34 @@ if not PILL_DB:
     st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
 # ==========================================
-# 첫 화면 (HOME): 대형 헤더 + 삼색 신뢰도 배지 + 2분기 카드
+# 첫 화면 (HOME): v1.4-T 익숙한 카드 리듬 (A안) + v2.0 1줄 메타 + 즉시 검색
 # ==========================================
 if st.session_state["current_view"] == "HOME":
     st.title("🚑 119 약물스캔")
+    _home_db_total = len(PILL_DB or [])
     st.markdown(
-        """
-        <div class="trust-badges">
-          <span class="trust-badge trust-badge-green">✅ 식약처 DB 실시간 연동</span>
-          <span class="trust-badge trust-badge-blue">📖 2023 현장표준지침</span>
-          <span class="trust-badge trust-badge-yellow">🔒 개인정보 자동 마스킹</span>
-        </div>
-        """,
+        f"<div class='home-meta'>식약처 <b>{_home_db_total:,}건</b>"
+        "<span class='home-meta-dot'>·</span>2023 표준지침"
+        f"<span class='home-meta-dot'>·</span><span class='home-meta-ver'>{html.escape(APP_VERSION)}</span></div>",
         unsafe_allow_html=True,
     )
-    st.caption(f"📅 식약처 낱알 DB 기준일: {PILL_DB_BASELINE_DATE} · 🏷️ 앱 버전 {APP_VERSION}")
     st.markdown("#### 🔍 현장에 있는 약물 형태를 선택해 주세요")
-    st.write("")
 
     col_pill, col_rx = st.columns(2, gap="medium")
 
     with col_pill:
-        with st.container(border=True):
+        with st.container(border=True, key="ems-card-home-pill"):
             st.markdown(
                 """
-                <div style="text-align: center; padding: 14px 6px 10px 6px;">
-                  <div style="font-size: 46px; line-height: 1.1; margin-bottom: 10px;">💊</div>
-                  <div style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">1. 알약만 있어요</div>
-                  <div style="font-size: 13.5px; opacity: 0.78; line-height: 1.5; min-height: 42px;">
-                    낱알 1정 · 약포지·여러 알 촬영 또는<br/>식별문자(앞·뒤) · 외형으로 고속 조회
+                <div class="home-card">
+                  <div class="home-card-icon-wrap">
+                    <svg class="home-card-icon" width="44" height="44" style="width:44px;height:44px;min-width:44px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="8.5" width="18" height="7" rx="3.5"></rect>
+                      <path d="M12 8.5v7"></path>
+                    </svg>
                   </div>
+                  <div class="home-card-title">1. 알약만 있어요</div>
+                  <div class="home-card-desc">낱알 1정 · 약포지 · 각인/외형으로 고속 조회</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -372,15 +370,20 @@ if st.session_state["current_view"] == "HOME":
             )
 
     with col_rx:
-        with st.container(border=True):
+        with st.container(border=True, key="ems-card-home-rx"):
             st.markdown(
                 """
-                <div style="text-align: center; padding: 14px 6px 10px 6px;">
-                  <div style="font-size: 46px; line-height: 1.1; margin-bottom: 10px;">📄</div>
-                  <div style="font-size: 20px; font-weight: 800; margin-bottom: 6px;">2. 처방전이 있어요</div>
-                  <div style="font-size: 13.5px; opacity: 0.78; line-height: 1.5; min-height: 42px;">
-                    처방전·약봉투 촬영으로<br/>다중 약물 · 고위험 경고 일괄 분석
+                <div class="home-card">
+                  <div class="home-card-icon-wrap">
+                    <svg class="home-card-icon" width="44" height="44" style="width:44px;height:44px;min-width:44px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
+                      <path d="M14 3v5h5"></path>
+                      <path d="M9 13h6"></path>
+                      <path d="M9 17h4"></path>
+                    </svg>
                   </div>
+                  <div class="home-card-title">2. 처방전이 있어요</div>
+                  <div class="home-card-desc">처방전 · 약봉투로 다중 약물 · 경고 일괄 분석</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -394,7 +397,6 @@ if st.session_state["current_view"] == "HOME":
                 args=(TAB_RX,),
             )
 
-    st.write("")
     home_q = st.text_input(
         "🔎 약품명 · 성분 즉시 검색 (사진 없이 바로 조회)",
         key="home_quick_drug_search",
@@ -453,7 +455,7 @@ if st.session_state["current_view"] == "HOME":
             _show_limit = 20 if st.session_state.get("home_quick_more", False) else 8
             st.caption(f"📋 식약처 DB 검색 결과: 총 {len(_hq_items):,}건 중 상위 {min(len(_hq_items), _show_limit)}건")
             for _idx_h, _it in enumerate(_hq_items[:_show_limit], start=1):
-                with st.container(border=True):
+                with st.container(border=True, key=f"ems-card-home-q-{_idx_h}"):
                     _hc1, _hc2 = st.columns([1, 4])
                     with _hc1:
                         if _it.get("ITEM_IMAGE"):
@@ -470,7 +472,6 @@ if st.session_state["current_view"] == "HOME":
         elif not _rf_fired:
             st.info(f"'{home_q}'에 해당하는 약품이 식약처 낱알 DB에서 바로 잡히지 않아요. 성분명이나 앞·뒤 각인으로 '1. 알약만 있어요'에서 찾아보세요.")
 
-    st.write("")
     st.button(
         "📚 부록) 주의 • 경고 및 증상별 현장처치 바로보기",
         key="home_go_appendix",
@@ -487,22 +488,22 @@ if st.session_state["current_view"] == "HOME":
 if st.session_state["current_view"] == "PILL_SELECT":
     st.button("⬅️ 처음으로 돌아가기", key="pill_sel_back_home", on_click=go_home)
     st.markdown("#### 💊 알약 촬영 · 식별 방식을 선택해 주세요")
-    st.write("")
 
     col_single, col_pouch = st.columns(2, gap="medium")
 
     with col_single:
-        with st.container(border=True):
+        with st.container(border=True, key="ems-card-sel-single"):
             st.markdown(
                 """
-                <div style="text-align: center; padding: 14px 6px 10px 6px;">
-                  <div style="font-size: 44px; line-height: 1.1; margin-bottom: 10px;">💊</div>
-                  <div style="font-size: 19px; font-weight: 800; margin-bottom: 6px;">
-                    낱알 1정 식별 <span style="color: #059669; font-size: 14px;">(권장)</span>
+                <div class="home-card">
+                  <div class="home-card-icon-wrap">
+                    <svg class="home-card-icon" width="44" height="44" style="width:44px;height:44px;min-width:44px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="8.5"></circle>
+                      <path d="M12 3.5v17"></path>
+                    </svg>
                   </div>
-                  <div style="font-size: 13.5px; opacity: 0.78; line-height: 1.5; min-height: 48px;">
-                    알약 1정 근접 촬영 또는<br/>식별문자(앞·뒤) 직접 입력 — <b>가장 정확함</b>
-                  </div>
+                  <div class="home-card-title">낱알 1정 식별 <span class="tag-ok">권장</span></div>
+                  <div class="home-card-desc">알약 1정 근접 촬영 또는 식별문자(앞·뒤) 직접 입력 — <b>가장 정확함</b></div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -517,17 +518,20 @@ if st.session_state["current_view"] == "PILL_SELECT":
             )
 
     with col_pouch:
-        with st.container(border=True):
+        with st.container(border=True, key="ems-card-sel-pouch"):
             st.markdown(
                 """
-                <div style="text-align: center; padding: 14px 6px 10px 6px;">
-                  <div style="font-size: 44px; line-height: 1.1; margin-bottom: 10px;">📦</div>
-                  <div style="font-size: 19px; font-weight: 800; margin-bottom: 6px;">
-                    약포지 · 여러 알 <span style="color: #DC2626; font-size: 14px;">(비권장)</span>
+                <div class="home-card">
+                  <div class="home-card-icon-wrap">
+                    <svg class="home-card-icon" width="44" height="44" style="width:44px;height:44px;min-width:44px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="4" y="4" width="7" height="7" rx="1.5"></rect>
+                      <rect x="13" y="4" width="7" height="7" rx="1.5"></rect>
+                      <rect x="4" y="13" width="7" height="7" rx="1.5"></rect>
+                      <rect x="13" y="13" width="7" height="7" rx="1.5"></rect>
+                    </svg>
                   </div>
-                  <div style="font-size: 13.5px; color: #DC2626; line-height: 1.5; min-height: 48px;">
-                    약포지나 흩어진 여러 알약을 한 번에 찍어 다중 검색<br/><b>비닐 빛 반사·뒤집힘으로 인식률은 낮음</b> (보조용)
-                  </div>
+                  <div class="home-card-title">약포지 · 여러 알 <span class="tag-warn">비권장</span></div>
+                  <div class="home-card-desc">약포지나 흩어진 여러 알약을 한 번에 찍어 다중 검색 · 비닐 빛 반사·뒤집힘으로 인식률은 낮음 (보조용)</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -544,9 +548,9 @@ if st.session_state["current_view"] == "PILL_SELECT":
 # 초슬림 1줄 타이틀 바
 st.markdown(
     """
-    <div style="display:flex; align-items:center; justify-content:space-between; padding: 2px 4px 8px 4px;">
-      <span style="font-weight:900; font-size:17px; letter-spacing:-0.02em;">🚑 119 약물스캔</span>
-      <span style="font-size:11.5px; font-weight:700; opacity:0.65;">식약처 DB · 2023 표준지침</span>
+    <div class="app-topbar">
+      <span class="app-topbar-title">🚑 119 약물스캔</span>
+      <span class="app-topbar-meta">식약처 DB · 2023 표준지침</span>
     </div>
     """,
     unsafe_allow_html=True,
@@ -948,7 +952,7 @@ if selected_tab == TAB_PILL:
         )
 
     # 외형 조건 (접힘 없이 항상 표시)
-    with st.container(border=True):
+    with st.container(border=True, key="ems-card-visual"):
         st.markdown('<div class="visual-cond-anchor"></div>', unsafe_allow_html=True)
         st.markdown("**🎨 외형 조건 선택 (모양 · 색상 · 제형 · 분할선)**")
         sel_shape = single_chip_selector("모양선택", SHAPE_OPTIONS, "pill_shape")
@@ -1134,7 +1138,7 @@ if selected_tab == TAB_PILL:
             offline_name_items = search_local_drug_by_name(offline_name_query)
             if offline_name_items:
                 st.caption(f"🔎 '{offline_name_query}' 이름 일치 **{len(offline_name_items)}건** (최대 4건 표시)")
-                render_mfds_cards(offline_name_items)
+                render_mfds_cards(offline_name_items, key_prefix="offline")
                 render_redflag_alerts(
                     [offline_name_query],
                     offline_name_items,
@@ -1193,7 +1197,7 @@ if selected_tab == TAB_PILL:
             else:
                 st.caption(f"📋 전체 {total_n}건 중 {shown_n}건 표시")
 
-            render_mfds_cards(pill_items[:shown_n])
+            render_mfds_cards(pill_items[:shown_n], key_prefix="pill")
 
             if shown_n < max_available:
                 remain = max_available - shown_n
@@ -1448,7 +1452,7 @@ elif selected_tab == TAB_RX:
             header_badge = f"✅ {len(items)}건 매칭" if items else "⚠️ 미매칭"
             with st.expander(f"{idx}. {drug_kw} ({header_badge})", expanded=False):
                 if items:
-                    render_mfds_cards(items)
+                    render_mfds_cards(items, key_prefix=f"rx-{idx}")
                 else:
                     st.caption(f"식약처 낱알 DB에서 '{drug_kw}' 일치 항목이 없습니다. 아래 약학정보원 버튼을 이용해 주세요.")
     else:
