@@ -46,9 +46,10 @@ from pill_db import find_db_sample_item
 GLOBAL_CSS_HTML = """
     <style>
       /* =====================================================================
-         119 약물스캔 v2.0 — Clinical / EMS Utility (Anti-AI-Slop)
+         119 약물스캔 v2.0 (B안) — Modern Clean v2.0 폴리싱
          캔버스 #F7F8FA · 카드 #FFFFFF + 1px #E2E8F0 · 잉크 #0F172A / #475569 / #94A3B8
-         포인트 컬러: 119 레스큐 레드 #DC2626 하나만
+         주버튼 딥 네이비 #1E3A8A · 보조버튼 화이트 아웃라인
+         119 레드 #DC2626은 고위험 경고 · 선택 칩 포인트에만 절제 사용
          ===================================================================== */
       @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css');
 
@@ -97,11 +98,11 @@ GLOBAL_CSS_HTML = """
       }
       [data-testid="stMarkdownContainer"] h1,
       [data-testid="stHeading"] h1 {
-        font-size: 1.55rem !important;
+        font-size: 1.62rem !important;
         font-weight: 800 !important;
         letter-spacing: -0.02em !important;
         line-height: 1.25 !important;
-        margin: 0 0 2px 0 !important;
+        margin: 0 0 6px 0 !important;
         padding: 0 !important;
       }
       [data-testid="stHeading"] h1, [data-testid="stHeading"] h2, [data-testid="stHeading"] h3 {
@@ -131,25 +132,25 @@ GLOBAL_CSS_HTML = """
         overflow-wrap: break-word;
       }
 
-      /* 3. 레이아웃 여백 — 360×720 에서도 첫 화면이 한 번에 들어오게 */
+      /* 3. 레이아웃 여백 — 상단·제목·카드 사이 숨통 트기 (1.4~1.8rem 리듬) */
       .block-container, [data-testid="stMainBlockContainer"] {
-        padding-top: 1.1rem !important;
-        padding-bottom: 88px !important;
+        padding-top: 1.7rem !important;
+        padding-bottom: 92px !important;
         max-width: 760px;
       }
-      [data-testid="stVerticalBlock"] { gap: 0.55rem !important; }
+      [data-testid="stVerticalBlock"] { gap: 0.85rem !important; }
       @media (max-width: 640px) {
         .block-container, [data-testid="stMainBlockContainer"] {
-          padding-top: 0.7rem !important;
-          padding-left: 0.85rem !important;
-          padding-right: 0.85rem !important;
-          padding-bottom: 80px !important;
+          padding-top: 1.25rem !important;
+          padding-left: 0.95rem !important;
+          padding-right: 0.95rem !important;
+          padding-bottom: 84px !important;
         }
         [data-testid="stMarkdownContainer"] h1,
-        [data-testid="stHeading"] h1 { font-size: 1.35rem !important; }
+        [data-testid="stHeading"] h1 { font-size: 1.48rem !important; }
       }
 
-      /* 4. 버튼 — 주요 실행만 119 레드, 나머지는 조용한 화이트 + 헤어라인 */
+      /* 4. 버튼 — 주버튼 딥 네이비(#1E3A8A), 보조버튼 화이트 아웃라인. 119 레드는 고위험 경고 전용 */
       div.stButton button, div[data-testid="stButton"] button,
       a.stLinkButton, [data-testid="stLinkButton"] a, [data-testid="stLinkButton"] button {
         font-family: inherit !important;
@@ -163,13 +164,14 @@ GLOBAL_CSS_HTML = """
       }
       div.stButton button[kind="primary"], div[data-testid="stButton"] button[kind="primary"],
       button[data-testid="stBaseButton-primary"] {
-        background: #DC2626 !important;
+        background: #1E3A8A !important;
         background-image: none !important;
         color: #FFFFFF !important;
-        border: 1px solid #DC2626 !important;
+        border: 1px solid #1E3A8A !important;
         min-height: 48px !important;
         font-size: 15px !important;
         font-weight: 800 !important;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16) !important;
       }
       div.stButton button[kind="primary"] p, div.stButton button[kind="primary"] span,
       div.stButton button[kind="primary"] [data-testid="stMarkdownContainer"],
@@ -180,12 +182,17 @@ GLOBAL_CSS_HTML = """
         color: #FFFFFF !important;
         font-weight: 800 !important;
       }
-      div.stButton button[kind="primary"]:hover, div[data-testid="stButton"] button[kind="primary"]:hover {
-        background: #B91C1C !important;
-        border-color: #B91C1C !important;
+      div.stButton button[kind="primary"]:hover, div[data-testid="stButton"] button[kind="primary"]:hover,
+      button[data-testid="stBaseButton-primary"]:hover {
+        background: #172554 !important;
+        border-color: #172554 !important;
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.22) !important;
       }
-      div.stButton button[kind="primary"]:active, div[data-testid="stButton"] button[kind="primary"]:active {
-        background: #991B1B !important;
+      div.stButton button[kind="primary"]:active, div[data-testid="stButton"] button[kind="primary"]:active,
+      button[data-testid="stBaseButton-primary"]:active {
+        background: #0F172A !important;
+        border-color: #0F172A !important;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2) !important;
       }
       div.stButton button[kind="primary"]:focus-visible, div[data-testid="stButton"] button[kind="primary"]:focus-visible {
         outline: 2px solid #0F172A !important;
@@ -196,17 +203,36 @@ GLOBAL_CSS_HTML = """
       a.stLinkButton, [data-testid="stLinkButton"] a, [data-testid="stLinkButton"] button {
         background: #FFFFFF !important;
         color: #0F172A !important;
-        border: 1px solid #CBD5E1 !important;
-        font-weight: 600 !important;
+        border: 1.5px solid #CBD5E1 !important;
+        font-weight: 700 !important;
       }
-      div.stButton button[kind="secondary"] p, div[data-testid="stButton"] button[kind="secondary"] p {
+      div.stButton button[kind="secondary"] p, div[data-testid="stButton"] button[kind="secondary"] p,
+      button[data-testid="stBaseButton-secondary"] p {
         color: #0F172A !important;
-        font-weight: 600 !important;
+        font-weight: 700 !important;
       }
-      div.stButton button[kind="secondary"]:hover, div[data-testid="stButton"] button[kind="secondary"]:hover {
-        background: #F1F5F9 !important;
+      div.stButton button[kind="secondary"]:hover, div[data-testid="stButton"] button[kind="secondary"]:hover,
+      button[data-testid="stBaseButton-secondary"]:hover {
+        background: #F8FAFC !important;
         border-color: #94A3B8 !important;
       }
+      /* 홈 2번(처방전)은 선명한 화이트 아웃라인 보조 버튼으로 위계 분리 */
+      .st-key-home_go_rx button {
+        background: #FFFFFF !important;
+        color: #0F172A !important;
+        border: 1.5px solid #0F172A !important;
+        box-shadow: none !important;
+      }
+      .st-key-home_go_rx button p, .st-key-home_go_rx button span,
+      .st-key-home_go_rx button [data-testid="stMarkdownContainer"] {
+        color: #0F172A !important;
+        font-weight: 700 !important;
+      }
+      .st-key-home_go_rx button:hover {
+        background: #F1F5F9 !important;
+        border-color: #1E3A8A !important;
+      }
+      .st-key-home_go_rx button:hover p { color: #1E3A8A !important; }
       div.stButton button:disabled, div[data-testid="stButton"] button:disabled {
         background: #F1F5F9 !important;
         color: #94A3B8 !important;
@@ -216,15 +242,15 @@ GLOBAL_CSS_HTML = """
         color: #94A3B8 !important;
       }
 
-      /* 5. 카드 서피스 — 헤어라인 1px, 그림자·그라데이션 없음 */
+      /* 5. 카드 서피스 — 헤어라인 1px, 넉넉한 카드 여백 */
       div[data-testid="stVerticalBlock"][class*="st-key-ems-card-"],
       div[data-testid="stVerticalBlockBorderWrapper"][class*="st-key-ems-card-"] {
         background: #FFFFFF !important;
         border: 1px solid #E2E8F0 !important;
         border-radius: 12px !important;
-        box-shadow: none !important;
-        padding: 13px 14px !important;
-        gap: 0.5rem !important;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+        padding: 16px 16px !important;
+        gap: 0.7rem !important;
       }
       div[data-testid="stVerticalBlockBorderWrapper"]:not([class*="st-key-"]) {
         box-shadow: none !important;
@@ -423,14 +449,14 @@ GLOBAL_CSS_HTML = """
       /* 9. 입력칸 · 이미지 · 코드 · 접이식 · 알림 */
       [data-testid="stTextInputRootElement"] {
         background: #FFFFFF !important;
-        border: 1px solid #CBD5E1 !important;
-        border-radius: 8px !important;
+        border: 1.5px solid #CBD5E1 !important;
+        border-radius: 10px !important;
         box-shadow: none !important;
-        min-height: 44px !important;
+        min-height: 46px !important;
       }
       [data-testid="stTextInputRootElement"]:focus-within {
-        border-color: #DC2626 !important;
-        box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.16) !important;
+        border-color: #1E3A8A !important;
+        box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.12) !important;
       }
       [data-testid="stTextInputField"] {
         color: #0F172A !important;
@@ -449,14 +475,43 @@ GLOBAL_CSS_HTML = """
       }
       div[data-baseweb="input"], div[data-baseweb="textarea"], div[data-baseweb="base-input"] {
         background-color: #FFFFFF !important;
-        border-radius: 8px !important;
+        border-radius: 10px !important;
       }
       div[data-baseweb="input"] {
-        border: 1px solid #CBD5E1 !important;
+        border: 1.5px solid #CBD5E1 !important;
       }
       div[data-baseweb="input"]:focus-within {
-        border-color: #DC2626 !important;
-        box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.16) !important;
+        border-color: #1E3A8A !important;
+        box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.12) !important;
+      }
+      /* 홈 약품명 즉시 검색창 — 순백색(#FFFFFF) + 선명한 #CBD5E1 테두리 */
+      .st-key-home_quick_drug_search [data-testid="stTextInputRootElement"],
+      .st-key-home_quick_drug_search div[data-baseweb="input"],
+      .st-key-home_quick_drug_search div[data-baseweb="base-input"] {
+        background: #FFFFFF !important;
+        background-color: #FFFFFF !important;
+        border: 1.5px solid #CBD5E1 !important;
+        border-radius: 10px !important;
+        box-shadow: none !important;
+        min-height: 48px !important;
+      }
+      .st-key-home_quick_drug_search input,
+      .st-key-home_quick_drug_search [data-testid="stTextInputField"] {
+        background: #FFFFFF !important;
+        color: #0F172A !important;
+        -webkit-text-fill-color: #0F172A !important;
+        font-size: 14.5px !important;
+      }
+      .st-key-home_quick_drug_search [data-testid="stTextInputRootElement"]:focus-within,
+      .st-key-home_quick_drug_search div[data-baseweb="input"]:focus-within {
+        border-color: #1E3A8A !important;
+        box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.12) !important;
+      }
+      .st-key-home_quick_drug_search label p,
+      .st-key-home_quick_drug_search [data-testid="stWidgetLabel"] p {
+        color: #0F172A !important;
+        font-size: 13.5px !important;
+        font-weight: 700 !important;
       }
       div[data-baseweb="input"] input, div[data-baseweb="textarea"] textarea {
         color: #0F172A !important;
@@ -546,34 +601,62 @@ GLOBAL_CSS_HTML = """
         color: inherit !important;
       }
 
-      /* 10. 홈 화면 — 조용한 1줄 메타 + 컴팩트 액션 카드 */
+      /* 10. 홈 화면 — 넉넉한 제목-메타 여백 + 아이콘·제목 나란히(flex) */
       .home-meta {
-        font-size: 12.5px;
+        font-size: 13px;
         font-weight: 600;
         color: #475569;
         letter-spacing: -0.005em;
-        line-height: 1.4;
-        margin: -2px 0 2px 0;
+        line-height: 1.45;
+        margin: 2px 0 6px 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 0;
       }
-      .home-meta b, .home-meta .home-meta-ver { color: #0F172A; font-weight: 700; }
-      .home-meta .home-meta-dot { color: #CBD5E1; margin: 0 5px; }
+      .home-meta b { color: #0F172A; font-weight: 700; }
+      .home-meta .home-meta-ver {
+        display: inline-block;
+        background: #EFF6FF;
+        color: #1E3A8A;
+        border: 1px solid #BFDBFE;
+        border-radius: 999px;
+        padding: 1px 8px;
+        font-size: 11.5px;
+        font-weight: 800;
+        line-height: 1.5;
+      }
+      .home-meta .home-meta-dot { color: #CBD5E1; margin: 0 6px; }
       .home-card { padding: 0; }
-      .home-card-icon-wrap { margin-bottom: 7px; color: #0F172A; line-height: 0; }
-      .home-card-icon { width: 22px; height: 22px; display: block; }
+      .home-card-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+      .home-card-icon-wrap {
+        display: flex;
+        align-items: center;
+        flex-shrink: 0;
+        margin: 0;
+        color: #1E3A8A;
+        line-height: 0;
+      }
+      .home-card-icon { width: 22px; height: 22px; display: block; flex-shrink: 0; }
       .home-card-title {
-        font-size: 15.5px;
+        font-size: 16px;
         font-weight: 800;
         letter-spacing: -0.02em;
         color: #0F172A;
         line-height: 1.3;
-        margin-bottom: 3px;
+        margin-bottom: 0;
       }
       .home-card-desc {
-        font-size: 12.5px;
+        font-size: 12.8px;
         font-weight: 500;
         color: #475569;
-        line-height: 1.45;
-        min-height: 2.6em;
+        line-height: 1.5;
+        min-height: 2.7em;
       }
       .home-card-desc b { color: #0F172A; font-weight: 700; }
       .tag-ok { color: #166534; font-weight: 700; font-size: 12px; }
@@ -583,15 +666,16 @@ GLOBAL_CSS_HTML = """
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 2px 2px 8px 2px;
+        padding: 4px 2px 12px 2px;
         border-bottom: 1px solid #E2E8F0;
       }
       .app-topbar-title { font-weight: 800; font-size: 15px; letter-spacing: -0.02em; color: #0F172A; }
       .app-topbar-meta { font-size: 11.5px; font-weight: 600; color: #64748B; white-space: nowrap; }
       @media (max-width: 480px) {
-        .home-card-title { font-size: 14.5px; }
-        .home-card-desc { font-size: 12px; }
+        .home-card-title { font-size: 15px; }
+        .home-card-desc { font-size: 12.3px; }
         .home-card-icon { width: 20px; height: 20px; }
+        .home-card-head { gap: 8px; }
       }
 
       /* 11. 오프라인 모드 토글 행 · 경량 도움말 */
