@@ -712,6 +712,20 @@ GLOBAL_CSS_HTML = """
         stroke: #475569 !important;
         opacity: 1 !important;
       }
+      /* (?) 툴팁 말풍선 안 글씨 — 어두운 배경 위에서 항상 밝은 흰색 유지 */
+      [data-testid="stTooltipContent"],
+      [data-testid="stTooltipContent"] [data-testid="stMarkdownContainer"],
+      [data-testid="stTooltipContent"] p,
+      [data-testid="stTooltipContent"] li,
+      [data-testid="stTooltipContent"] strong,
+      div[data-baseweb="tooltip"],
+      div[data-baseweb="tooltip"] [data-testid="stMarkdownContainer"],
+      div[data-baseweb="tooltip"] p,
+      div[data-baseweb="tooltip"] li,
+      div[data-baseweb="tooltip"] strong {
+        background-color: #1E293B !important;
+        color: #F8FAFC !important;
+      }
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:last-child {
         flex: 1 1 auto !important;
         width: auto !important;
