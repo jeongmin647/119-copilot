@@ -82,6 +82,7 @@ GLOBAL_CSS_HTML = """
 
       /* 2. 캔버스 · Pretendard · 타이포그래피 (v1.4-T 큰 제목 리듬) */
       html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+        background: linear-gradient(180deg, #F8FAFC 0%, #EEF2F9 100%) !important;
         background-color: #F5F7FB !important;
         color: #0F172A;
       }
@@ -246,13 +247,13 @@ GLOBAL_CSS_HTML = """
         color: #94A3B8 !important;
       }
 
-      /* 5. 카드 서피스 — 14px 라운드 · 부드러운 그림자 (v1.4-T 카드 감성) */
+      /* 5. 카드 서피스 — v1.4-T 은은한 그라데이션 질감 + 소프트 그림자 */
       div[data-testid="stVerticalBlock"][class*="st-key-ems-card-"],
       div[data-testid="stVerticalBlockBorderWrapper"][class*="st-key-ems-card-"] {
-        background: #FFFFFF !important;
+        background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%) !important;
         border: 1px solid #E2E8F0 !important;
         border-radius: 14px !important;
-        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06) !important;
         padding: 16px 16px !important;
         gap: 0.75rem !important;
       }
@@ -649,6 +650,19 @@ GLOBAL_CSS_HTML = """
         .home-card-icon { width: 40px; height: 40px; }
       }
 
+      /* 토글 스위치 — 라이트 모드에서도 한눈에 보이도록 짙은 슬레이트 트랙 적용 */
+      [data-testid="stCheckbox"] label[data-baseweb="checkbox"] > div:first-child {
+        background-color: #334155 !important;
+        border: 1px solid #1E293B !important;
+      }
+      [data-testid="stCheckbox"] label[data-baseweb="checkbox"]:has(input:checked) > div:first-child {
+        background-color: #2563EB !important;
+        border-color: #1D4ED8 !important;
+      }
+      [data-testid="stCheckbox"] label[data-baseweb="checkbox"] > div:first-child > div {
+        background-color: #FFFFFF !important;
+      }
+
       /* 11. 오프라인 모드 토글 행 · 경량 도움말 */
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) {
         flex-direction: row !important;
@@ -876,8 +890,8 @@ GLOBAL_CSS_HTML = """
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual div[data-baseweb="button-group"],
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] {
         width: 100% !important;
-        display: flex !important;
-        flex-wrap: wrap !important;
+        display: grid !important;
+        grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)) !important;
         gap: 6px !important;
         padding: 4px 0 !important;
         margin: 0 !important;
@@ -888,15 +902,17 @@ GLOBAL_CSS_HTML = """
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button,
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual div[data-baseweb="button-group"] button,
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button {
+        width: 100% !important;
+        justify-content: center !important;
         border-radius: 999px !important;
         min-height: 44px !important;
         font-size: 13px !important;
         font-weight: 600 !important;
-        padding: 6px 13px !important;
-        background: #FFFFFF !important;
+        padding: 6px 8px !important;
+        background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%) !important;
         color: #334155 !important;
         border: 1px solid #CBD5E1 !important;
-        box-shadow: none !important;
+        box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.04) !important;
         transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
       }
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button p,
@@ -922,11 +938,11 @@ GLOBAL_CSS_HTML = """
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-selected="true"],
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[kind="pillsActive"],
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-testid="stBaseButton-pillsActive"] {
-        background: #2563EB !important;
-        border-color: #3B82F6 !important;
+        background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
+        border-color: #1E3A8A !important;
         color: #FFFFFF !important;
         font-weight: 800 !important;
-        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.32) !important;
+        box-shadow: 0 2px 8px rgba(30, 58, 138, 0.32) !important;
       }
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[aria-checked="true"] p,
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[data-selected="true"] p,
@@ -1078,6 +1094,7 @@ DARK_MODE_CSS_HTML = """
         --accent: #60A5FA;
       }
       html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+        background: linear-gradient(180deg, #0B1120 0%, #0F172A 100%) !important;
         background-color: #0B1120 !important;
         color: #F8FAFC !important;
       }
@@ -1124,10 +1141,11 @@ DARK_MODE_CSS_HTML = """
       .briefing-card,
       .empty-guide,
       [data-testid="stVerticalBlockBorderWrapper"] {
-        background: #111827 !important;
+        background: linear-gradient(180deg, #162033 0%, #0F172A 100%) !important;
         background-color: #111827 !important;
         border-color: #334155 !important;
         color: #F8FAFC !important;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35) !important;
       }
       .ai-read-val, .briefing-title, .home-card-title, .med-card-title {
         color: #F8FAFC !important;
@@ -2095,14 +2113,12 @@ def render_kpic_drug_button(query_text: str):
     safe_q = html.escape(query_text, quote=True)
     btn_label = f"💊 약학정보원에서 '{safe_q}' 통합검색 결과 열기" if query_text else "💊 약학정보원 의약품 통합검색 열기"
     _is_dark = bool(st.session_state.get("dark_mode", False))
-    _bg = "#1E293B" if _is_dark else "#FFFFFF"
-    _fg = "#F8FAFC" if _is_dark else "#0F172A"
-    _bd = "#475569" if _is_dark else "#CBD5E1"
+    _bg = "linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)" if not _is_dark else "linear-gradient(135deg, #1D4ED8 0%, #3B82F6 100%)"
     components.html(
         f"""
         <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0; font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;">
           <input type="hidden" name="search_word" value="{safe_q}" />
-          <button type="submit" style="width: 100%; padding: 11px 14px; background: {_bg}; color: {_fg}; border: 1px solid {_bd}; border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer;">
+          <button type="submit" style="width: 100%; padding: 12px 16px; background: {_bg}; color: #FFFFFF; border: none; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 3px 10px rgba(30, 58, 138, 0.25);">
             {btn_label}
           </button>
         </form>
@@ -2116,9 +2132,7 @@ def render_kpic_multi_buttons(drug_list: list):
         return
 
     _is_dark = bool(st.session_state.get("dark_mode", False))
-    _bg = "#1E293B" if _is_dark else "#FFFFFF"
-    _fg = "#F8FAFC" if _is_dark else "#0F172A"
-    _bd = "#475569" if _is_dark else "#CBD5E1"
+    _bg = "linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)" if not _is_dark else "linear-gradient(135deg, #1D4ED8 0%, #3B82F6 100%)"
     forms_html = []
     for drug in drug_list:
         safe_q = html.escape(drug, quote=True)
@@ -2126,7 +2140,7 @@ def render_kpic_multi_buttons(drug_list: list):
             f"""
             <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0;">
               <input type="hidden" name="search_word" value="{safe_q}" />
-              <button type="submit" style="width: 100%; padding: 10px 8px; background: {_bg}; color: {_fg}; border: 1px solid {_bd}; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+              <button type="submit" style="width: 100%; padding: 11px 8px; background: {_bg}; color: #FFFFFF; border: none; border-radius: 10px; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(30, 58, 138, 0.22);">
                 💊 {safe_q} 검색
               </button>
             </form>
