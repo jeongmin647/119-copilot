@@ -1166,20 +1166,35 @@ DARK_MODE_CSS_HTML = """
       .ai-read-row {
         border-bottom-color: #1E293B !important;
       }
-      /* 상단 통합 4탭 · 처음으로 버튼 */
+      /* 상단 통합 4탭 · 라디오 세그먼트 · 처음으로 버튼 (명시도 완전 매칭) */
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"],
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"],
       .st-key-slim-nav-wrap div[role="radiogroup"] {
-        background: #1E293B !important;
-        border-color: #334155 !important;
+        background: linear-gradient(180deg, #1E293B 0%, #111827 100%) !important;
+        border: 1px solid #334155 !important;
       }
-      .st-key-slim-nav-wrap div[role="radiogroup"] label,
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label,
+      .st-key-slim-nav-wrap div[role="radiogroup"] label {
+        background: transparent !important;
+        color: #CBD5E1 !important;
+      }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] label p,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label p,
       .st-key-slim-nav-wrap div[role="radiogroup"] label p {
         color: #CBD5E1 !important;
       }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked),
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked),
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label[data-selected="true"],
       .st-key-slim-nav-wrap div[role="radiogroup"] label:has(input:checked),
       .st-key-slim-nav-wrap div[role="radiogroup"] label[data-selected="true"] {
-        background: #2563EB !important;
+        background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
         color: #FFFFFF !important;
       }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) p,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) p,
+      div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label[data-selected="true"] p,
       .st-key-slim-nav-wrap div[role="radiogroup"] label:has(input:checked) p,
       .st-key-slim-nav-wrap div[role="radiogroup"] label[data-selected="true"] p {
         color: #FFFFFF !important;
@@ -1248,19 +1263,20 @@ DARK_MODE_CSS_HTML = """
       [data-testid="stFileUploaderDropzone"] span {
         color: #CBD5E1 !important;
       }
-      /* 알약 칩(st.pills) — 외형 조건 카드 내부 포함 */
+      /* 알약 칩(st.pills) — 외형 조건 카드 내부 포함 · 입체 그라데이션 질감 */
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button,
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button,
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual div[data-baseweb="button-group"] button,
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button,
       [data-testid="stButtonGroup"] button[kind="pills"] {
-        background: #1E293B !important;
+        background: linear-gradient(180deg, #293548 0%, #141D2D 100%) !important;
         color: #E2E8F0 !important;
         border-color: #475569 !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2px 4px rgba(0, 0, 0, 0.35) !important;
       }
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button:hover,
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button:hover {
-        background: #334155 !important;
+        background: linear-gradient(180deg, #334155 0%, #1E293B 100%) !important;
         border-color: #60A5FA !important;
       }
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[aria-checked="true"],
@@ -1272,9 +1288,10 @@ DARK_MODE_CSS_HTML = """
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[kind="pillsActive"],
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-testid="stBaseButton-pillsActive"],
       [data-testid="stButtonGroup"] button[kind="pillsActive"] {
-        background: #2563EB !important;
+        background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
         color: #FFFFFF !important;
         border-color: #3B82F6 !important;
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45) !important;
       }
       /* 접이식(Expander) & 코드블록 */
       [data-testid="stExpander"] details {
@@ -1339,6 +1356,33 @@ DARK_MODE_CSS_HTML = """
         background: #450A0A !important;
         border-color: #991B1B !important;
         color: #FECACA !important;
+      }
+      /* 부록 · 레드플래그 sev-danger / sev-warning / sev-info 카드 다크모드 */
+      .sev-danger {
+        background: linear-gradient(180deg, #450A0A 0%, #2B0707 100%) !important;
+        border: 1px solid #991B1B !important;
+        border-left: 6px solid #EF4444 !important;
+      }
+      .sev-danger .med-card-title { color: #FCA5A5 !important; }
+      .sev-danger .med-card-body, .sev-danger .med-card-guide { color: #FECACA !important; }
+      .sev-warning {
+        background: linear-gradient(180deg, #451A03 0%, #2D1102 100%) !important;
+        border: 1px solid #B45309 !important;
+        border-left: 6px solid #F59E0B !important;
+      }
+      .sev-warning .med-card-title { color: #FDE68A !important; }
+      .sev-warning .med-card-body, .sev-warning .med-card-guide { color: #FEF3C7 !important; }
+      .sev-info {
+        background: linear-gradient(180deg, #172554 0%, #0F172A 100%) !important;
+        border: 1px solid #1D4ED8 !important;
+        border-left: 6px solid #3B82F6 !important;
+      }
+      .sev-info .med-card-title { color: #93C5FD !important; }
+      .sev-info .med-card-body, .sev-info .med-card-guide { color: #DBEAFE !important; }
+      details.lite-help > .lite-help-body {
+        background: #172554 !important;
+        border-color: #1D4ED8 !important;
+        color: #DBEAFE !important;
       }
       /* 부록 알약 예시 칩 */
       .pill-chip {
