@@ -90,7 +90,9 @@ def get_asset_path(filename: str) -> str:
 # ==========================================
 # 글로벌 UI / 디자인 커스텀 CSS · 스크롤 처리
 # ==========================================
-ui_components.render_global_css()
+if "dark_mode" not in st.session_state:
+    st.session_state["dark_mode"] = False
+ui_components.render_global_css(dark_mode=bool(st.session_state.get("dark_mode", False)))
 ui_components.render_scroll_top_on_rerun()
 ui_components.render_floating_scroll_top_button()
 
@@ -332,7 +334,14 @@ if not PILL_DB:
 # 첫 화면 (HOME): v1.4-T 익숙한 카드 리듬 (A안) + v2.0 1줄 메타 + 즉시 검색
 # ==========================================
 if st.session_state["current_view"] == "HOME":
-    st.title("🚑 119 약물스캔")
+    _col_h_title, _col_h_dark = st.columns([3.2, 1.2], vertical_alignment="center")
+    with _col_h_title:
+        st.title("🚑 119 약물스캔")
+    with _col_h_dark:
+        if hasattr(st, "toggle"):
+            st.toggle("🌙 다크모드", key="dark_mode")
+        else:
+            st.checkbox("🌙 다크모드", key="dark_mode")
     _home_db_total = len(PILL_DB or [])
     st.markdown(
         f"<div class='home-meta'>식약처 <b>{_home_db_total:,}건</b>"
@@ -545,16 +554,23 @@ if st.session_state["current_view"] == "PILL_SELECT":
             )
     st.stop()
 
-# 초슬림 1줄 타이틀 바
-st.markdown(
-    """
-    <div class="app-topbar">
-      <span class="app-topbar-title">🚑 119 약물스캔</span>
-      <span class="app-topbar-meta">식약처 DB · 2023 표준지침</span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+# 초슬림 1줄 타이틀 바 + 다크모드 스위치
+_col_tb_title, _col_tb_dark = st.columns([3.4, 1.1], vertical_alignment="center")
+with _col_tb_title:
+    st.markdown(
+        """
+        <div class="app-topbar">
+          <span class="app-topbar-title">🚑 119 약물스캔</span>
+          <span class="app-topbar-meta">식약처 DB · 2023 표준지침</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+with _col_tb_dark:
+    if hasattr(st, "toggle"):
+        st.toggle("🌙 다크", key="dark_mode")
+    else:
+        st.checkbox("🌙 다크", key="dark_mode")
 
 # ==========================================
 # 상단 슬림 내비게이션 바 (v1.4: '🏠 처음으로' + 통합 4탭 1개 바)

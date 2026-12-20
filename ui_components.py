@@ -354,19 +354,26 @@ GLOBAL_CSS_HTML = """
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton button,
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div[data-testid="stButton"] button {
-        min-height: 42px !important;
-        height: 42px !important;
-        padding: 0 8px !important;
+        min-height: 44px !important;
+        height: 44px !important;
+        padding: 0 12px !important;
         font-size: 13px !important;
-        border-radius: 10px !important;
+        border-radius: 12px !important;
         white-space: nowrap !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child {
         flex: 1 1 auto !important;
-        width: auto !important;
+        width: 100% !important;
         min-width: 0 !important;
       }
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child div.stRadio,
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child div[data-testid="stRadio"],
+      div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child div.stRadio > div {
+        width: 100% !important;
+      }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] {
+        width: 100% !important;
+        min-height: 44px !important;
         flex-direction: row !important;
         flex-wrap: wrap !important;
         gap: 4px !important;
@@ -374,14 +381,14 @@ GLOBAL_CSS_HTML = """
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > div,
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
-        flex: 1 1 0 !important;
-        min-width: 0 !important;
+        flex: 1 1 auto !important;
+        min-width: fit-content !important;
         margin: 0 !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > div > label,
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
         min-height: 36px !important;
-        padding: 7px 4px !important;
+        padding: 7px 12px !important;
         white-space: nowrap !important;
         font-size: 13px !important;
         line-height: 1.2 !important;
@@ -529,12 +536,22 @@ GLOBAL_CSS_HTML = """
         border-radius: 12px !important;
       }
       [data-testid="stExpander"] summary,
-      [data-testid="stExpander"] summary p,
-      [data-testid="stExpander"] summary span {
+      [data-testid="stExpander"] details > summary,
+      [data-testid="stExpander"] details[open] > summary,
+      [data-testid="stExpander"] summary:focus,
+      [data-testid="stExpander"] summary:active {
+        background: #FFFFFF !important;
         color: #1E3A8A !important;
         font-weight: 700 !important;
       }
-      [data-testid="stExpander"] summary:hover {
+      [data-testid="stExpander"] summary p,
+      [data-testid="stExpander"] summary span,
+      [data-testid="stExpander"] summary svg {
+        color: #1E3A8A !important;
+        font-weight: 700 !important;
+      }
+      [data-testid="stExpander"] summary:hover,
+      [data-testid="stExpander"] details[open] > summary:hover {
         background: #EFF6FF !important;
       }
       [data-testid="stExpanderDetails"] {
@@ -550,6 +567,9 @@ GLOBAL_CSS_HTML = """
       [data-testid="stAlertContainer"] p, [data-testid="stAlertContainer"] div,
       [data-testid="stAlertContainer"] span, [data-testid="stAlertContainer"] strong {
         color: inherit !important;
+        font-family: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif !important;
+        font-size: 13.5px !important;
+        line-height: 1.55 !important;
       }
       [data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {
         background: #EFF6FF !important;
@@ -847,7 +867,8 @@ GLOBAL_CSS_HTML = """
         display: flex !important;
         flex-wrap: wrap !important;
         gap: 6px !important;
-        padding: 8px 10px !important;
+        padding: 4px 0 !important;
+        margin: 0 !important;
         border: none !important;
         background: transparent !important;
       }
@@ -1031,8 +1052,215 @@ GLOBAL_CSS_HTML = """
     """
 
 
-def render_global_css():
+DARK_MODE_CSS_HTML = """
+    <style>
+      :root {
+        --bg: #0B1120;
+        --surface: #111827;
+        --surface-2: #1E293B;
+        --line: #334155;
+        --line-strong: #475569;
+        --ink: #F8FAFC;
+        --ink-2: #CBD5E1;
+        --ink-3: #94A3B8;
+        --accent: #60A5FA;
+      }
+      html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+        background-color: #0B1120 !important;
+        color: #F8FAFC !important;
+      }
+      [data-testid="stHeader"], header[data-testid="stHeader"] {
+        background: rgba(11, 17, 32, 0.88) !important;
+      }
+      [data-testid="stMarkdownContainer"],
+      .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+      [data-testid="stHeading"] h1, [data-testid="stHeading"] h2, [data-testid="stHeading"] h3,
+      [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label,
+      [data-testid="stTextInput"] label, [data-testid="stSelectbox"] label,
+      [data-testid="stSlider"] label {
+        color: #F8FAFC !important;
+      }
+      [data-testid="stCaptionContainer"], .stCaption, [data-testid="stCaptionContainer"] p,
+      .app-topbar-meta, .home-meta, .home-card-desc, .offline-toggle-label,
+      .ai-read-meta, .ai-read-lbl, .result-disclaimer {
+        color: #CBD5E1 !important;
+      }
+      .app-topbar-title {
+        color: #93C5FD !important;
+      }
+      .app-topbar {
+        border-bottom-color: #334155 !important;
+      }
+      .home-meta-ver {
+        background: #1E293B !important;
+        color: #93C5FD !important;
+        border-color: #334155 !important;
+      }
+      .home-card-icon-wrap {
+        background: #1E293B !important;
+        color: #93C5FD !important;
+        border-color: #334155 !important;
+      }
+      .home-card-title {
+        color: #F8FAFC !important;
+      }
+      /* 카드 · 컨테이너 */
+      [class*="st-key-ems-card-"],
+      .ai-read-card,
+      .briefing-card,
+      [data-testid="stVerticalBlockBorderWrapper"] {
+        background-color: #111827 !important;
+        border-color: #334155 !important;
+        color: #F8FAFC !important;
+      }
+      .ai-read-val, .briefing-title {
+        color: #F8FAFC !important;
+      }
+      .ai-read-row {
+        border-bottom-color: #1E293B !important;
+      }
+      /* 상단 통합 4탭 · 처음으로 버튼 */
+      .st-key-slim-nav-wrap div[role="radiogroup"] {
+        background: #1E293B !important;
+        border-color: #334155 !important;
+      }
+      .st-key-slim-nav-wrap div[role="radiogroup"] label {
+        color: #CBD5E1 !important;
+      }
+      .st-key-slim-nav-wrap div[role="radiogroup"] label:has(input:checked) {
+        background: #2563EB !important;
+        color: #FFFFFF !important;
+      }
+      /* 일반 secondary 버튼 */
+      .stApp button[kind="secondary"],
+      .st-key-btn_go_home button {
+        background: #1E293B !important;
+        color: #F8FAFC !important;
+        border: 1px solid #475569 !important;
+      }
+      .stApp button[kind="secondary"]:hover,
+      .st-key-btn_go_home button:hover {
+        background: #334155 !important;
+        border-color: #60A5FA !important;
+      }
+      /* 입력창 · 드롭존 */
+      div[data-baseweb="input"],
+      div[data-baseweb="base-input"],
+      div[data-baseweb="textarea"],
+      div[data-baseweb="select"] > div {
+        background: #1E293B !important;
+        border-color: #475569 !important;
+        color: #F8FAFC !important;
+      }
+      [data-testid="stTextInputField"],
+      div[data-baseweb="input"] input,
+      div[data-baseweb="textarea"] textarea {
+        color: #F8FAFC !important;
+        -webkit-text-fill-color: #F8FAFC !important;
+      }
+      div[data-baseweb="input"] input::placeholder,
+      div[data-baseweb="textarea"] textarea::placeholder {
+        color: #94A3B8 !important;
+        -webkit-text-fill-color: #94A3B8 !important;
+      }
+      [data-testid="stFileUploaderDropzone"] {
+        background: #1E293B !important;
+        border-color: #475569 !important;
+        color: #F8FAFC !important;
+      }
+      [data-testid="stFileUploaderDropzone"] small,
+      [data-testid="stFileUploaderDropzone"] span {
+        color: #CBD5E1 !important;
+      }
+      /* 알약 칩(st.pills) */
+      [data-testid="stButtonGroup"] button[kind="pills"] {
+        background: #1E293B !important;
+        color: #E2E8F0 !important;
+        border-color: #475569 !important;
+      }
+      [data-testid="stButtonGroup"] button[kind="pillsActive"] {
+        background: #2563EB !important;
+        color: #FFFFFF !important;
+        border-color: #3B82F6 !important;
+      }
+      /* 접이식(Expander) & 코드블록 */
+      [data-testid="stExpander"] details {
+        background: #111827 !important;
+        border-color: #334155 !important;
+      }
+      [data-testid="stExpander"] summary,
+      [data-testid="stExpander"] details > summary,
+      [data-testid="stExpander"] details[open] > summary,
+      [data-testid="stExpander"] summary:focus,
+      [data-testid="stExpander"] summary:active {
+        background: #1E293B !important;
+        color: #93C5FD !important;
+      }
+      [data-testid="stExpander"] summary p,
+      [data-testid="stExpander"] summary span,
+      [data-testid="stExpander"] summary svg {
+        color: #93C5FD !important;
+      }
+      [data-testid="stExpander"] summary:hover,
+      [data-testid="stExpander"] details[open] > summary:hover {
+        background: #334155 !important;
+      }
+      [data-testid="stExpanderDetails"] {
+        background: #111827 !important;
+        color: #F8FAFC !important;
+      }
+      pre, code, [data-testid="stCode"] code {
+        background: #1E293B !important;
+        color: #F8FAFC !important;
+      }
+      [data-testid="stCode"], [data-testid="stCode"] pre,
+      [data-testid="stCode"] code, [data-testid="stCode"] span {
+        color: #F8FAFC !important;
+      }
+      /* 알림(정보/주의/오류/성공) */
+      [data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {
+        background: #172554 !important;
+        color: #DBEAFE !important;
+        border-color: #1D4ED8 !important;
+      }
+      [data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) {
+        background: #451A03 !important;
+        color: #FDE68A !important;
+        border-color: #B45309 !important;
+      }
+      [data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) {
+        background: #450A0A !important;
+        color: #FECACA !important;
+        border-color: #B91C1C !important;
+      }
+      [data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]) {
+        background: #052E16 !important;
+        color: #BBF7D0 !important;
+        border-color: #15803D !important;
+      }
+      /* 확신도 배지 · 레드플래그 */
+      .conf-green { background: #052E16 !important; color: #86EFAC !important; border-color: #166534 !important; }
+      .conf-amber { background: #451A03 !important; color: #FDE68A !important; border-color: #92400E !important; }
+      .conf-red   { background: #450A0A !important; color: #FCA5A5 !important; border-color: #991B1B !important; }
+      .redflag-box {
+        background: #450A0A !important;
+        border-color: #991B1B !important;
+        color: #FECACA !important;
+      }
+      /* 부록 알약 예시 칩 */
+      .pill-chip {
+        background: #1E293B !important;
+        color: #F8FAFC !important;
+        border-color: #475569 !important;
+      }
+    </style>
+    """
+
+
+def render_global_css(dark_mode: bool = False):
     st.markdown(GLOBAL_CSS_HTML, unsafe_allow_html=True)
+    if dark_mode:
+        st.markdown(DARK_MODE_CSS_HTML, unsafe_allow_html=True)
 
 
 # 화면 전환 시 최상단 이동(1회성 트리거)
@@ -1228,7 +1456,7 @@ def render_section_help(heading_text: str, help_md: str):
       지원하지 않는 환경에서는 rerun 없는 <details> 경량 도움말로 같은 문구를 보여준다.
     """
     title = html.escape(heading_text)
-    _title_style = "font-size: 1.12rem; font-weight: 800; letter-spacing: -0.02em; color: #0F172A; line-height: 1.35; margin: 0;"
+    _title_style = "font-size: 1.12rem; font-weight: 800; letter-spacing: -0.02em; color: var(--ink, #0F172A); line-height: 1.35; margin: 0;"
     if MD_HELP_SUPPORTED:
         st.markdown(
             f"<div style='{_title_style}'>{title}</div>",
@@ -1397,7 +1625,7 @@ def render_structured_briefing(raw_text: str, prefix: str = "brief", skip_rule_i
             for b_idx, escaped_b, guide_badge, target_rule_id in rendered_bullets:
                 if escaped_b:
                     st.markdown(
-                        f"<div style='font-size: 14px; line-height: 1.65; margin-bottom: 6px; color: #0F172A;'>• {escaped_b}</div>",
+                        f"<div style='font-size: 14px; line-height: 1.65; margin-bottom: 6px; color: var(--ink, #0F172A);'>• {escaped_b}</div>",
                         unsafe_allow_html=True,
                     )
 
@@ -1804,11 +2032,15 @@ def render_rotation_controls(deg_key: str, file_id_key: str, prefix: str):
 def render_kpic_drug_button(query_text: str):
     safe_q = html.escape(query_text, quote=True)
     btn_label = f"💊 약학정보원에서 '{safe_q}' 통합검색 결과 열기" if query_text else "💊 약학정보원 의약품 통합검색 열기"
+    _is_dark = bool(st.session_state.get("dark_mode", False))
+    _bg = "#1E293B" if _is_dark else "#FFFFFF"
+    _fg = "#F8FAFC" if _is_dark else "#0F172A"
+    _bd = "#475569" if _is_dark else "#CBD5E1"
     components.html(
         f"""
         <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0; font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;">
           <input type="hidden" name="search_word" value="{safe_q}" />
-          <button type="submit" style="width: 100%; padding: 11px 14px; background: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer;">
+          <button type="submit" style="width: 100%; padding: 11px 14px; background: {_bg}; color: {_fg}; border: 1px solid {_bd}; border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer;">
             {btn_label}
           </button>
         </form>
@@ -1821,6 +2053,10 @@ def render_kpic_multi_buttons(drug_list: list):
         render_kpic_drug_button("")
         return
 
+    _is_dark = bool(st.session_state.get("dark_mode", False))
+    _bg = "#1E293B" if _is_dark else "#FFFFFF"
+    _fg = "#F8FAFC" if _is_dark else "#0F172A"
+    _bd = "#475569" if _is_dark else "#CBD5E1"
     forms_html = []
     for drug in drug_list:
         safe_q = html.escape(drug, quote=True)
@@ -1828,7 +2064,7 @@ def render_kpic_multi_buttons(drug_list: list):
             f"""
             <form action="https://www.health.kr/searchDrug/search_total_result.asp" method="post" target="_blank" accept-charset="utf-8" style="margin: 0;">
               <input type="hidden" name="search_word" value="{safe_q}" />
-              <button type="submit" style="width: 100%; padding: 10px 8px; background: #FFFFFF; color: #0F172A; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+              <button type="submit" style="width: 100%; padding: 10px 8px; background: {_bg}; color: {_fg}; border: 1px solid {_bd}; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                 💊 {safe_q} 검색
               </button>
             </form>
