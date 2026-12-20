@@ -329,7 +329,7 @@ if not PILL_DB:
     st.warning("⚠️ `pills_db.json.gz` 파일을 찾을 수 없습니다. 깃허브 저장소 최상단에 파일이 업로드되어 있는지 확인해 주세요.")
 
 # ==========================================
-# 첫 화면 (HOME): B안 모던 클린 — 넉넉한 여백 + 딥 네이비 주버튼 / 화이트 아웃라인 보조 + 아이콘·제목 나란히
+# 첫 화면 (HOME): v1.4-T 익숙한 카드 리듬 (A안) + v2.0 1줄 메타 + 즉시 검색
 # ==========================================
 if st.session_state["current_view"] == "HOME":
     st.title("🚑 119 약물스캔")
@@ -340,23 +340,22 @@ if st.session_state["current_view"] == "HOME":
         f"<span class='home-meta-dot'>·</span><span class='home-meta-ver'>{html.escape(APP_VERSION)}</span></div>",
         unsafe_allow_html=True,
     )
+    st.markdown("#### 🔍 현장에 있는 약물 형태를 선택해 주세요")
 
-    col_pill, col_rx = st.columns(2, gap="small")
+    col_pill, col_rx = st.columns(2, gap="medium")
 
     with col_pill:
         with st.container(border=True, key="ems-card-home-pill"):
             st.markdown(
                 """
                 <div class="home-card">
-                  <div class="home-card-head">
-                    <div class="home-card-icon-wrap">
-                      <svg class="home-card-icon" width="22" height="22" style="width:22px;height:22px;min-width:22px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <rect x="3" y="8.5" width="18" height="7" rx="3.5"></rect>
-                        <path d="M12 8.5v7"></path>
-                      </svg>
-                    </div>
-                    <div class="home-card-title">1. 알약만 있어요</div>
+                  <div class="home-card-icon-wrap">
+                    <svg class="home-card-icon" width="44" height="44" style="width:44px;height:44px;min-width:44px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="8.5" width="18" height="7" rx="3.5"></rect>
+                      <path d="M12 8.5v7"></path>
+                    </svg>
                   </div>
+                  <div class="home-card-title">1. 알약만 있어요</div>
                   <div class="home-card-desc">낱알 1정 · 약포지 · 각인/외형으로 고속 조회</div>
                 </div>
                 """,
@@ -375,17 +374,15 @@ if st.session_state["current_view"] == "HOME":
             st.markdown(
                 """
                 <div class="home-card">
-                  <div class="home-card-head">
-                    <div class="home-card-icon-wrap">
-                      <svg class="home-card-icon" width="22" height="22" style="width:22px;height:22px;min-width:22px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
-                        <path d="M14 3v5h5"></path>
-                        <path d="M9 13h6"></path>
-                        <path d="M9 17h4"></path>
-                      </svg>
-                    </div>
-                    <div class="home-card-title">2. 처방전이 있어요</div>
+                  <div class="home-card-icon-wrap">
+                    <svg class="home-card-icon" width="44" height="44" style="width:44px;height:44px;min-width:44px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
+                      <path d="M14 3v5h5"></path>
+                      <path d="M9 13h6"></path>
+                      <path d="M9 17h4"></path>
+                    </svg>
                   </div>
+                  <div class="home-card-title">2. 처방전이 있어요</div>
                   <div class="home-card-desc">처방전 · 약봉투로 다중 약물 · 경고 일괄 분석</div>
                 </div>
                 """,
@@ -394,7 +391,7 @@ if st.session_state["current_view"] == "HOME":
             st.button(
                 "📄 처방전 스캔 시작하기",
                 key="home_go_rx",
-                type="secondary",
+                type="primary",
                 use_container_width=True,
                 on_click=enter_tab,
                 args=(TAB_RX,),
@@ -492,22 +489,20 @@ if st.session_state["current_view"] == "PILL_SELECT":
     st.button("⬅️ 처음으로 돌아가기", key="pill_sel_back_home", on_click=go_home)
     st.markdown("#### 💊 알약 촬영 · 식별 방식을 선택해 주세요")
 
-    col_single, col_pouch = st.columns(2, gap="small")
+    col_single, col_pouch = st.columns(2, gap="medium")
 
     with col_single:
         with st.container(border=True, key="ems-card-sel-single"):
             st.markdown(
                 """
                 <div class="home-card">
-                  <div class="home-card-head">
-                    <div class="home-card-icon-wrap">
-                      <svg class="home-card-icon" width="22" height="22" style="width:22px;height:22px;min-width:22px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="8.5"></circle>
-                        <path d="M12 3.5v17"></path>
-                      </svg>
-                    </div>
-                    <div class="home-card-title">낱알 1정 식별 <span class="tag-ok">권장</span></div>
+                  <div class="home-card-icon-wrap">
+                    <svg class="home-card-icon" width="44" height="44" style="width:44px;height:44px;min-width:44px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="8.5"></circle>
+                      <path d="M12 3.5v17"></path>
+                    </svg>
                   </div>
+                  <div class="home-card-title">낱알 1정 식별 <span class="tag-ok">권장</span></div>
                   <div class="home-card-desc">알약 1정 근접 촬영 또는 식별문자(앞·뒤) 직접 입력 — <b>가장 정확함</b></div>
                 </div>
                 """,
@@ -527,17 +522,15 @@ if st.session_state["current_view"] == "PILL_SELECT":
             st.markdown(
                 """
                 <div class="home-card">
-                  <div class="home-card-head">
-                    <div class="home-card-icon-wrap">
-                      <svg class="home-card-icon" width="22" height="22" style="width:22px;height:22px;min-width:22px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <rect x="4" y="4" width="7" height="7" rx="1.5"></rect>
-                        <rect x="13" y="4" width="7" height="7" rx="1.5"></rect>
-                        <rect x="4" y="13" width="7" height="7" rx="1.5"></rect>
-                        <rect x="13" y="13" width="7" height="7" rx="1.5"></rect>
-                      </svg>
-                    </div>
-                    <div class="home-card-title">약포지 · 여러 알 <span class="tag-warn">비권장</span></div>
+                  <div class="home-card-icon-wrap">
+                    <svg class="home-card-icon" width="44" height="44" style="width:44px;height:44px;min-width:44px;display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="4" y="4" width="7" height="7" rx="1.5"></rect>
+                      <rect x="13" y="4" width="7" height="7" rx="1.5"></rect>
+                      <rect x="4" y="13" width="7" height="7" rx="1.5"></rect>
+                      <rect x="13" y="13" width="7" height="7" rx="1.5"></rect>
+                    </svg>
                   </div>
+                  <div class="home-card-title">약포지 · 여러 알 <span class="tag-warn">비권장</span></div>
                   <div class="home-card-desc">약포지나 흩어진 여러 알약을 한 번에 찍어 다중 검색 · 비닐 빛 반사·뒤집힘으로 인식률은 낮음 (보조용)</div>
                 </div>
                 """,

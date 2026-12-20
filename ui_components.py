@@ -46,25 +46,31 @@ from pill_db import find_db_sample_item
 GLOBAL_CSS_HTML = """
     <style>
       /* =====================================================================
-         119 약물스캔 v2.0 (B안) — Modern Clean v2.0 폴리싱
-         캔버스 #F7F8FA · 카드 #FFFFFF + 1px #E2E8F0 · 잉크 #0F172A / #475569 / #94A3B8
-         주버튼 딥 네이비 #1E3A8A · 보조버튼 화이트 아웃라인
-         119 레드 #DC2626은 고위험 경고 · 선택 칩 포인트에만 절제 사용
+         119 약물스캔 v2.0 (A안) — 차분한 네이비 · v1.4-T 보기 편한 리듬 복원
+         캔버스 #F5F7FB · 카드 #FFFFFF + 14px 라운드 · 소프트 그림자
+         메인: 차분한 네이비 #1E3A8A → 블루 #2563EB · 고위험 경고: 119 레드 #DC2626
          ===================================================================== */
       @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css');
 
       :root {
-        --ems-bg: #F7F8FA;
-        --ems-surface: #FFFFFF;
-        --ems-line: #E2E8F0;
-        --ems-line-strong: #CBD5E1;
-        --ems-ink: #0F172A;
-        --ems-ink-2: #475569;
-        --ems-ink-3: #94A3B8;
-        --ems-red: #DC2626;
-        --ems-red-dark: #B91C1C;
-        --ems-red-soft: #FEF2F2;
-        --ems-track: #F1F5F9;
+        --navy: #1E3A8A;
+        --navy-dark: #1D4ED8;
+        --navy-deep: #172554;
+        --blue: #2563EB;
+        --blue-bright: #3B82F6;
+        --blue-soft: #EFF6FF;
+        --blue-border: #BFDBFE;
+        --bg: #F5F7FB;
+        --surface: #FFFFFF;
+        --line: #E2E8F0;
+        --line-strong: #CBD5E1;
+        --ink: #0F172A;
+        --ink-2: #475569;
+        --ink-3: #94A3B8;
+        --red: #DC2626;
+        --red-dark: #B91C1C;
+        --red-soft: #FEF2F2;
+        --track: #EEF2F7;
       }
 
       /* 1. Streamlit 기본 메뉴 · 툴바 · 헤더 · 푸터 숨김 */
@@ -74,9 +80,9 @@ GLOBAL_CSS_HTML = """
         display: none !important;
       }
 
-      /* 2. 캔버스 · Pretendard · 타이포그래피 · Tabular Nums */
+      /* 2. 캔버스 · Pretendard · 타이포그래피 (v1.4-T 큰 제목 리듬) */
       html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
-        background-color: #F7F8FA !important;
+        background-color: #F5F7FB !important;
         color: #0F172A;
       }
       html, body, .stApp, .stApp button, .stApp input, .stApp textarea, .stApp select,
@@ -94,84 +100,92 @@ GLOBAL_CSS_HTML = """
       }
       .stApp h1, .stApp h2, .stApp h3, .stApp h4 {
         color: #0F172A;
-        letter-spacing: -0.02em;
+        letter-spacing: -0.025em;
       }
       [data-testid="stMarkdownContainer"] h1,
       [data-testid="stHeading"] h1 {
-        font-size: 1.62rem !important;
+        font-size: 2.5rem !important;
         font-weight: 800 !important;
-        letter-spacing: -0.02em !important;
-        line-height: 1.25 !important;
-        margin: 0 0 6px 0 !important;
+        letter-spacing: -0.03em !important;
+        line-height: 1.22 !important;
+        margin: 0 0 4px 0 !important;
         padding: 0 !important;
       }
       [data-testid="stHeading"] h1, [data-testid="stHeading"] h2, [data-testid="stHeading"] h3 {
         color: #0F172A;
-        letter-spacing: -0.02em;
+        letter-spacing: -0.025em;
       }
       [data-testid="stMarkdownContainer"] h2 {
-        font-size: 1.2rem !important;
+        font-size: 1.35rem !important;
         font-weight: 800 !important;
         letter-spacing: -0.02em !important;
         line-height: 1.3 !important;
       }
-      [data-testid="stMarkdownContainer"] h3, [data-testid="stMarkdownContainer"] h4 {
-        font-size: 1.02rem !important;
+      [data-testid="stMarkdownContainer"] h3 {
+        font-size: 1.12rem !important;
         font-weight: 800 !important;
         letter-spacing: -0.02em !important;
         line-height: 1.35 !important;
       }
-      [data-testid="stMarkdownContainer"] p { margin-bottom: 0.35rem; }
+      [data-testid="stMarkdownContainer"] h4 {
+        font-size: 1.08rem !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.02em !important;
+        line-height: 1.38 !important;
+        color: #1E3A8A !important;
+      }
+      [data-testid="stMarkdownContainer"] p { margin-bottom: 0.4rem; }
       [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
         color: #475569 !important;
-        font-size: 12.5px !important;
-        line-height: 1.5 !important;
+        font-size: 12.8px !important;
+        line-height: 1.55 !important;
       }
       p, div, span, label, button, li {
         word-break: keep-all;
         overflow-wrap: break-word;
       }
 
-      /* 3. 레이아웃 여백 — 상단·제목·카드 사이 숨통 트기 (1.4~1.8rem 리듬) */
+      /* 3. 넉넉한 레이아웃 여백 — v1.4-T 상단 여백 리듬 복원 */
       .block-container, [data-testid="stMainBlockContainer"] {
-        padding-top: 1.7rem !important;
-        padding-bottom: 92px !important;
+        padding-top: 3.0rem !important;
+        padding-bottom: 96px !important;
         max-width: 760px;
       }
       [data-testid="stVerticalBlock"] { gap: 0.85rem !important; }
       @media (max-width: 640px) {
         .block-container, [data-testid="stMainBlockContainer"] {
-          padding-top: 1.25rem !important;
+          padding-top: 1.9rem !important;
           padding-left: 0.95rem !important;
           padding-right: 0.95rem !important;
-          padding-bottom: 84px !important;
+          padding-bottom: 88px !important;
         }
         [data-testid="stMarkdownContainer"] h1,
-        [data-testid="stHeading"] h1 { font-size: 1.48rem !important; }
+        [data-testid="stHeading"] h1 { font-size: 2.15rem !important; }
       }
 
-      /* 4. 버튼 — 주버튼 딥 네이비(#1E3A8A), 보조버튼 화이트 아웃라인. 119 레드는 고위험 경고 전용 */
+      /* 4. 버튼 — 차분한 네이비→블루 그라데이션(주요 실행), 보조는 화이트 + 헤어라인 */
       div.stButton button, div[data-testid="stButton"] button,
       a.stLinkButton, [data-testid="stLinkButton"] a, [data-testid="stLinkButton"] button {
         font-family: inherit !important;
-        border-radius: 10px !important;
-        min-height: 44px !important;
-        font-size: 14px !important;
+        border-radius: 11px !important;
+        min-height: 46px !important;
+        font-size: 14.5px !important;
         font-weight: 700 !important;
         letter-spacing: -0.01em;
-        box-shadow: none !important;
-        transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        box-shadow: none;
+        transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease,
+                    transform 0.12s ease, box-shadow 0.12s ease;
       }
       div.stButton button[kind="primary"], div[data-testid="stButton"] button[kind="primary"],
       button[data-testid="stBaseButton-primary"] {
-        background: #1E3A8A !important;
-        background-image: none !important;
+        background: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
+        background-image: linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%) !important;
         color: #FFFFFF !important;
         border: 1px solid #1E3A8A !important;
         min-height: 48px !important;
         font-size: 15px !important;
         font-weight: 800 !important;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16) !important;
+        box-shadow: 0 4px 12px rgba(30, 58, 138, 0.24) !important;
       }
       div.stButton button[kind="primary"] p, div.stButton button[kind="primary"] span,
       div.stButton button[kind="primary"] [data-testid="stMarkdownContainer"],
@@ -184,87 +198,76 @@ GLOBAL_CSS_HTML = """
       }
       div.stButton button[kind="primary"]:hover, div[data-testid="stButton"] button[kind="primary"]:hover,
       button[data-testid="stBaseButton-primary"]:hover {
-        background: #172554 !important;
-        border-color: #172554 !important;
-        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.22) !important;
+        background: linear-gradient(135deg, #1E3A8A 0%, #1D4ED8 100%) !important;
+        background-image: linear-gradient(135deg, #1E3A8A 0%, #1D4ED8 100%) !important;
+        border-color: #1E3A8A !important;
+        transform: translateY(-1px) !important;
+        box-shadow: 0 6px 16px rgba(30, 58, 138, 0.34) !important;
       }
       div.stButton button[kind="primary"]:active, div[data-testid="stButton"] button[kind="primary"]:active,
       button[data-testid="stBaseButton-primary"]:active {
-        background: #0F172A !important;
-        border-color: #0F172A !important;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2) !important;
+        background: linear-gradient(135deg, #172554 0%, #1E40AF 100%) !important;
+        background-image: linear-gradient(135deg, #172554 0%, #1E40AF 100%) !important;
+        transform: translateY(0) !important;
+        box-shadow: 0 2px 6px rgba(30, 58, 138, 0.28) !important;
       }
-      div.stButton button[kind="primary"]:focus-visible, div[data-testid="stButton"] button[kind="primary"]:focus-visible {
-        outline: 2px solid #0F172A !important;
+      div.stButton button[kind="primary"]:focus-visible, div[data-testid="stButton"] button[kind="primary"]:focus-visible,
+      button[data-testid="stBaseButton-primary"]:focus-visible {
+        outline: 2px solid #2563EB !important;
         outline-offset: 2px !important;
       }
       div.stButton button[kind="secondary"], div[data-testid="stButton"] button[kind="secondary"],
       button[data-testid="stBaseButton-secondary"],
       a.stLinkButton, [data-testid="stLinkButton"] a, [data-testid="stLinkButton"] button {
         background: #FFFFFF !important;
-        color: #0F172A !important;
-        border: 1.5px solid #CBD5E1 !important;
+        color: #1E3A8A !important;
+        border: 1px solid #CBD5E1 !important;
         font-weight: 700 !important;
+        min-height: 44px !important;
       }
       div.stButton button[kind="secondary"] p, div[data-testid="stButton"] button[kind="secondary"] p,
       button[data-testid="stBaseButton-secondary"] p {
-        color: #0F172A !important;
+        color: #1E3A8A !important;
         font-weight: 700 !important;
       }
       div.stButton button[kind="secondary"]:hover, div[data-testid="stButton"] button[kind="secondary"]:hover,
       button[data-testid="stBaseButton-secondary"]:hover {
-        background: #F8FAFC !important;
-        border-color: #94A3B8 !important;
+        background: #EFF6FF !important;
+        border-color: #93C5FD !important;
       }
-      /* 홈 2번(처방전)은 선명한 화이트 아웃라인 보조 버튼으로 위계 분리 */
-      .st-key-home_go_rx button {
-        background: #FFFFFF !important;
-        color: #0F172A !important;
-        border: 1.5px solid #0F172A !important;
-        box-shadow: none !important;
-      }
-      .st-key-home_go_rx button p, .st-key-home_go_rx button span,
-      .st-key-home_go_rx button [data-testid="stMarkdownContainer"] {
-        color: #0F172A !important;
-        font-weight: 700 !important;
-      }
-      .st-key-home_go_rx button:hover {
-        background: #F1F5F9 !important;
-        border-color: #1E3A8A !important;
-      }
-      .st-key-home_go_rx button:hover p { color: #1E3A8A !important; }
       div.stButton button:disabled, div[data-testid="stButton"] button:disabled {
         background: #F1F5F9 !important;
         color: #94A3B8 !important;
         border-color: #E2E8F0 !important;
+        box-shadow: none !important;
+        transform: none !important;
       }
       div.stButton button:disabled p, div[data-testid="stButton"] button:disabled p {
         color: #94A3B8 !important;
       }
 
-      /* 5. 카드 서피스 — 헤어라인 1px, 넉넉한 카드 여백 */
+      /* 5. 카드 서피스 — 14px 라운드 · 부드러운 그림자 (v1.4-T 카드 감성) */
       div[data-testid="stVerticalBlock"][class*="st-key-ems-card-"],
       div[data-testid="stVerticalBlockBorderWrapper"][class*="st-key-ems-card-"] {
         background: #FFFFFF !important;
         border: 1px solid #E2E8F0 !important;
-        border-radius: 12px !important;
-        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+        border-radius: 14px !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
         padding: 16px 16px !important;
-        gap: 0.7rem !important;
+        gap: 0.75rem !important;
       }
       div[data-testid="stVerticalBlockBorderWrapper"]:not([class*="st-key-"]) {
-        box-shadow: none !important;
-        border-radius: 12px !important;
+        border-radius: 14px !important;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
       }
 
-      /* 6. 가로 라디오 → 세그먼트 컨트롤 (#F1F5F9 트랙 + #FFFFFF 활성 탭)
-         Streamlit 1.68 DOM: [role=radiogroup] > div(옵션 셀·data-selected) > label > (원형 + 텍스트) */
+      /* 6. 가로 라디오 → 세그먼트 컨트롤 (선택 탭 차분한 네이비 #1E3A8A) */
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] {
-        gap: 2px !important;
-        background: #F1F5F9 !important;
-        padding: 3px !important;
+        gap: 4px !important;
+        background: #EEF2F7 !important;
+        padding: 4px !important;
         border: 1px solid #E2E8F0 !important;
-        border-radius: 10px !important;
+        border-radius: 12px !important;
         flex-wrap: wrap !important;
         align-items: stretch !important;
       }
@@ -274,7 +277,7 @@ GLOBAL_CSS_HTML = """
         min-width: fit-content !important;
         display: flex !important;
         margin: 0 !important;
-        border-radius: 7px !important;
+        border-radius: 9px !important;
         background: transparent !important;
       }
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > div > label,
@@ -284,11 +287,11 @@ GLOBAL_CSS_HTML = """
         display: flex !important;
         justify-content: center !important;
         align-items: center !important;
-        min-height: 38px !important;
-        padding: 6px 10px !important;
-        border-radius: 7px !important;
+        min-height: 40px !important;
+        padding: 7px 10px !important;
+        border-radius: 9px !important;
         margin: 0 !important;
-        font-weight: 600 !important;
+        font-weight: 700 !important;
         color: #475569 !important;
         cursor: pointer !important;
         transition: background-color 0.15s ease, color 0.15s ease !important;
@@ -297,7 +300,7 @@ GLOBAL_CSS_HTML = """
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label [data-testid="stMarkdownContainer"] {
         color: inherit !important;
         font-size: 13px !important;
-        font-weight: 600 !important;
+        font-weight: 700 !important;
         margin: 0 !important;
         line-height: 1.25 !important;
       }
@@ -310,14 +313,14 @@ GLOBAL_CSS_HTML = """
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label[data-selected="true"],
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label[data-checked="true"],
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {
-        background: #FFFFFF !important;
-        color: #0F172A !important;
-        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12) !important;
+        background: #1E3A8A !important;
+        color: #FFFFFF !important;
+        box-shadow: 0 2px 6px rgba(30, 58, 138, 0.28) !important;
       }
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label[data-selected="true"],
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label[data-checked="true"],
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {
-        color: #0F172A !important;
+        color: #FFFFFF !important;
       }
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > div[data-selected="true"] label p,
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label[data-selected="true"] p,
@@ -325,7 +328,7 @@ GLOBAL_CSS_HTML = """
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) p,
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] > div[data-selected="true"] label [data-testid="stMarkdownContainer"],
       div.stRadio div[role="radiogroup"][aria-orientation="horizontal"] label[data-selected="true"] [data-testid="stMarkdownContainer"] {
-        color: #0F172A !important;
+        color: #FFFFFF !important;
         font-weight: 800 !important;
       }
 
@@ -335,12 +338,12 @@ GLOBAL_CSS_HTML = """
         flex-wrap: nowrap !important;
         align-items: center !important;
         gap: 6px !important;
-        margin-bottom: 4px !important;
+        margin-bottom: 8px !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child {
-        flex: 0 0 94px !important;
-        width: 94px !important;
-        min-width: 94px !important;
+        flex: 0 0 114px !important;
+        width: 114px !important;
+        min-width: 114px !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child [data-testid="stElementContainer"]:has(.slim-nav-anchor),
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div:has(> .slim-nav-anchor) {
@@ -351,11 +354,11 @@ GLOBAL_CSS_HTML = """
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton button,
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div[data-testid="stButton"] button {
-        min-height: 38px !important;
-        height: 38px !important;
-        padding: 0 6px !important;
-        font-size: 12.5px !important;
-        border-radius: 8px !important;
+        min-height: 42px !important;
+        height: 42px !important;
+        padding: 0 8px !important;
+        font-size: 13px !important;
+        border-radius: 10px !important;
         white-space: nowrap !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:last-child {
@@ -366,7 +369,7 @@ GLOBAL_CSS_HTML = """
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] {
         flex-direction: row !important;
         flex-wrap: wrap !important;
-        gap: 2px !important;
+        gap: 4px !important;
         padding: 3px !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > div,
@@ -377,10 +380,10 @@ GLOBAL_CSS_HTML = """
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > div > label,
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
-        min-height: 34px !important;
-        padding: 6px 4px !important;
+        min-height: 36px !important;
+        padding: 7px 4px !important;
         white-space: nowrap !important;
-        font-size: 12.5px !important;
+        font-size: 13px !important;
         line-height: 1.2 !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] label p,
@@ -388,56 +391,56 @@ GLOBAL_CSS_HTML = """
         white-space: nowrap !important;
         overflow: visible !important;
         text-overflow: clip !important;
-        font-size: 12.5px !important;
+        font-size: 13px !important;
       }
       @media (max-width: 480px) {
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child {
-          flex: 0 0 88px !important;
-          width: 88px !important;
-          min-width: 88px !important;
+          flex: 0 0 110px !important;
+          width: 110px !important;
+          min-width: 110px !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div.stButton button,
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) > div[data-testid="stColumn"]:first-child div[data-testid="stButton"] button {
-          min-height: 36px !important;
-          height: 36px !important;
-          padding: 0 4px !important;
-          font-size: 11.5px !important;
+          min-height: 40px !important;
+          height: 40px !important;
+          padding: 0 6px !important;
+          font-size: 12.5px !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > div,
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
-          flex: 1 1 calc(50% - 2px) !important;
+          flex: 1 1 calc(50% - 4px) !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > div > label,
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] > label {
-          font-size: 12px !important;
-          padding: 5px 3px !important;
+          font-size: 12.5px !important;
+          padding: 6px 4px !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] label p,
         div[data-testid="stHorizontalBlock"]:has(.slim-nav-anchor) div[role="radiogroup"][aria-orientation="horizontal"] label [data-testid="stMarkdownContainer"] {
-          font-size: 12px !important;
+          font-size: 12.5px !important;
         }
       }
       .slim-nav-anchor {
         display: none !important;
       }
 
-      /* 8. 파일 업로더 — 조용한 드롭존 */
+      /* 8. 파일 업로더 — 블루 톤 드롭존 (v1.4-T) */
       [data-testid="stFileUploaderDropzone"] {
-        border: 1px dashed #CBD5E1 !important;
-        border-radius: 10px !important;
-        padding: 14px 12px !important;
-        background: #FFFFFF !important;
+        border: 2px dashed rgba(37, 99, 235, 0.45) !important;
+        border-radius: 14px !important;
+        padding: 16px 12px !important;
+        background: rgba(37, 99, 235, 0.04) !important;
       }
       [data-testid="stFileUploaderDropzone"]:hover {
-        border-color: #94A3B8 !important;
+        border-color: rgba(37, 99, 235, 0.70) !important;
       }
       [data-testid="stFileUploaderDropzone"] button {
-        border-radius: 8px !important;
-        border: 1px solid #CBD5E1 !important;
+        border-radius: 9px !important;
+        border: 1px solid #BFDBFE !important;
         background: #FFFFFF !important;
-        color: #0F172A !important;
-        font-weight: 600 !important;
-        padding: 6px 12px !important;
+        color: #1E3A8A !important;
+        font-weight: 700 !important;
+        padding: 6px 14px !important;
         box-shadow: none !important;
       }
       [data-testid="stFileUploaderDropzoneInstructions"] div,
@@ -449,74 +452,45 @@ GLOBAL_CSS_HTML = """
       /* 9. 입력칸 · 이미지 · 코드 · 접이식 · 알림 */
       [data-testid="stTextInputRootElement"] {
         background: #FFFFFF !important;
-        border: 1.5px solid #CBD5E1 !important;
+        border: 1px solid #CBD5E1 !important;
         border-radius: 10px !important;
         box-shadow: none !important;
         min-height: 46px !important;
       }
       [data-testid="stTextInputRootElement"]:focus-within {
-        border-color: #1E3A8A !important;
-        box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.12) !important;
+        border-color: #2563EB !important;
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22) !important;
       }
       [data-testid="stTextInputField"] {
         color: #0F172A !important;
         -webkit-text-fill-color: #0F172A !important;
         background: transparent !important;
-        font-size: 14px !important;
+        font-size: 14.5px !important;
       }
       [data-testid="stTextInputField"]::placeholder {
         color: #94A3B8 !important;
         -webkit-text-fill-color: #94A3B8 !important;
       }
       [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] [data-testid="stMarkdownContainer"] {
-        color: #475569 !important;
-        font-size: 12.5px !important;
-        font-weight: 600 !important;
+        color: #334155 !important;
+        font-size: 13px !important;
+        font-weight: 700 !important;
       }
       div[data-baseweb="input"], div[data-baseweb="textarea"], div[data-baseweb="base-input"] {
         background-color: #FFFFFF !important;
         border-radius: 10px !important;
       }
       div[data-baseweb="input"] {
-        border: 1.5px solid #CBD5E1 !important;
+        border: 1px solid #CBD5E1 !important;
       }
       div[data-baseweb="input"]:focus-within {
-        border-color: #1E3A8A !important;
-        box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.12) !important;
-      }
-      /* 홈 약품명 즉시 검색창 — 순백색(#FFFFFF) + 선명한 #CBD5E1 테두리 */
-      .st-key-home_quick_drug_search [data-testid="stTextInputRootElement"],
-      .st-key-home_quick_drug_search div[data-baseweb="input"],
-      .st-key-home_quick_drug_search div[data-baseweb="base-input"] {
-        background: #FFFFFF !important;
-        background-color: #FFFFFF !important;
-        border: 1.5px solid #CBD5E1 !important;
-        border-radius: 10px !important;
-        box-shadow: none !important;
-        min-height: 48px !important;
-      }
-      .st-key-home_quick_drug_search input,
-      .st-key-home_quick_drug_search [data-testid="stTextInputField"] {
-        background: #FFFFFF !important;
-        color: #0F172A !important;
-        -webkit-text-fill-color: #0F172A !important;
-        font-size: 14.5px !important;
-      }
-      .st-key-home_quick_drug_search [data-testid="stTextInputRootElement"]:focus-within,
-      .st-key-home_quick_drug_search div[data-baseweb="input"]:focus-within {
-        border-color: #1E3A8A !important;
-        box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.12) !important;
-      }
-      .st-key-home_quick_drug_search label p,
-      .st-key-home_quick_drug_search [data-testid="stWidgetLabel"] p {
-        color: #0F172A !important;
-        font-size: 13.5px !important;
-        font-weight: 700 !important;
+        border-color: #2563EB !important;
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22) !important;
       }
       div[data-baseweb="input"] input, div[data-baseweb="textarea"] textarea {
         color: #0F172A !important;
         -webkit-text-fill-color: #0F172A !important;
-        font-size: 14px !important;
+        font-size: 14.5px !important;
         background: transparent !important;
       }
       div[data-baseweb="input"] input::placeholder, div[data-baseweb="textarea"] textarea::placeholder {
@@ -524,12 +498,12 @@ GLOBAL_CSS_HTML = """
         -webkit-text-fill-color: #94A3B8 !important;
       }
       .stTextInput label p, [data-testid="stTextInput"] label p {
-        color: #334155 !important;
-        font-size: 13px !important;
-        font-weight: 600 !important;
+        color: #1E3A8A !important;
+        font-size: 13.5px !important;
+        font-weight: 700 !important;
       }
       [data-testid="stImage"] img {
-        border-radius: 8px !important;
+        border-radius: 10px !important;
         border: 1px solid #E2E8F0 !important;
       }
       [data-testid="stImageCaption"], [data-testid="stImageCaption"] * {
@@ -552,16 +526,16 @@ GLOBAL_CSS_HTML = """
       [data-testid="stExpander"] details {
         background: #FFFFFF !important;
         border: 1px solid #E2E8F0 !important;
-        border-radius: 10px !important;
+        border-radius: 12px !important;
       }
       [data-testid="stExpander"] summary,
       [data-testid="stExpander"] summary p,
       [data-testid="stExpander"] summary span {
-        color: #0F172A !important;
-        font-weight: 600 !important;
+        color: #1E3A8A !important;
+        font-weight: 700 !important;
       }
       [data-testid="stExpander"] summary:hover {
-        background: #F8FAFC !important;
+        background: #EFF6FF !important;
       }
       [data-testid="stExpanderDetails"] {
         background: #FFFFFF !important;
@@ -569,8 +543,8 @@ GLOBAL_CSS_HTML = """
       }
       /* 알림(정보/주의/오류/성공) — 색 배경 위에서도 고대비 유지 */
       [data-testid="stAlertContainer"] {
-        border-radius: 10px !important;
-        padding: 10px 12px !important;
+        border-radius: 12px !important;
+        padding: 11px 13px !important;
         border: 1px solid transparent !important;
       }
       [data-testid="stAlertContainer"] p, [data-testid="stAlertContainer"] div,
@@ -601,81 +575,58 @@ GLOBAL_CSS_HTML = """
         color: inherit !important;
       }
 
-      /* 10. 홈 화면 — 넉넉한 제목-메타 여백 + 아이콘·제목 나란히(flex) */
+      /* 10. 홈 화면 — v1.4-T 익숙한 카드 리듬 (중앙 정렬 · 넉넉한 여백) */
       .home-meta {
         font-size: 13px;
         font-weight: 600;
         color: #475569;
         letter-spacing: -0.005em;
-        line-height: 1.45;
-        margin: 2px 0 6px 0;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 4px 0;
-      }
-      .home-meta b { color: #0F172A; font-weight: 700; }
-      .home-meta .home-meta-ver {
-        display: inline-block;
-        background: #EFF6FF;
-        color: #1E3A8A;
-        border: 1px solid #BFDBFE;
-        border-radius: 999px;
-        padding: 1px 8px;
-        font-size: 11.5px;
-        font-weight: 800;
         line-height: 1.5;
+        margin: 2px 0 4px 0;
       }
+      .home-meta b, .home-meta .home-meta-ver { color: #1E3A8A; font-weight: 800; }
       .home-meta .home-meta-dot { color: #CBD5E1; margin: 0 6px; }
-      .home-card { padding: 0; }
-      .home-card-head {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        margin-bottom: 8px;
-      }
+      .home-card { padding: 6px 2px 2px 2px; text-align: center; }
       .home-card-icon-wrap {
         display: flex;
-        align-items: center;
-        flex-shrink: 0;
-        margin: 0;
+        justify-content: center;
+        margin-bottom: 10px;
         color: #1E3A8A;
         line-height: 0;
       }
-      .home-card-icon { width: 22px; height: 22px; display: block; flex-shrink: 0; }
+      .home-card-icon { width: 44px; height: 44px; display: block; }
       .home-card-title {
-        font-size: 16px;
+        font-size: 19px;
         font-weight: 800;
         letter-spacing: -0.02em;
         color: #0F172A;
-        line-height: 1.3;
-        margin-bottom: 0;
+        line-height: 1.32;
+        margin-bottom: 6px;
       }
       .home-card-desc {
-        font-size: 12.8px;
+        font-size: 13px;
         font-weight: 500;
         color: #475569;
-        line-height: 1.5;
-        min-height: 2.7em;
+        line-height: 1.55;
+        min-height: 3em;
       }
-      .home-card-desc b { color: #0F172A; font-weight: 700; }
-      .tag-ok { color: #166534; font-weight: 700; font-size: 12px; }
-      .tag-warn { color: #B91C1C; font-weight: 700; font-size: 12px; }
+      .home-card-desc b { color: #1E3A8A; font-weight: 800; }
+      .tag-ok { color: #059669; font-weight: 800; font-size: 13px; }
+      .tag-warn { color: #DC2626; font-weight: 800; font-size: 13px; }
       .app-topbar {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 4px 2px 12px 2px;
+        padding: 4px 2px 10px 2px;
         border-bottom: 1px solid #E2E8F0;
       }
-      .app-topbar-title { font-weight: 800; font-size: 15px; letter-spacing: -0.02em; color: #0F172A; }
+      .app-topbar-title { font-weight: 800; font-size: 16px; letter-spacing: -0.02em; color: #1E3A8A; }
       .app-topbar-meta { font-size: 11.5px; font-weight: 600; color: #64748B; white-space: nowrap; }
       @media (max-width: 480px) {
-        .home-card-title { font-size: 15px; }
-        .home-card-desc { font-size: 12.3px; }
-        .home-card-icon { width: 20px; height: 20px; }
-        .home-card-head { gap: 8px; }
+        .home-card-title { font-size: 18px; }
+        .home-card-desc { font-size: 12.5px; }
+        .home-card-icon { width: 40px; height: 40px; }
       }
 
       /* 11. 오프라인 모드 토글 행 · 경량 도움말 */
@@ -684,7 +635,7 @@ GLOBAL_CSS_HTML = """
         flex-wrap: nowrap !important;
         align-items: center !important;
         gap: 6px !important;
-        margin: 0 0 2px 0 !important;
+        margin: 2px 0 6px 0 !important;
       }
       div[data-testid="stHorizontalBlock"]:has(.offline-toggle-anchor) > div[data-testid="stColumn"]:first-child {
         flex: 0 0 44px !important;
@@ -706,9 +657,9 @@ GLOBAL_CSS_HTML = """
       }
       .offline-toggle-anchor { display: none !important; }
       .offline-toggle-label {
-        font-size: 13px !important;
-        font-weight: 600 !important;
-        color: #475569;
+        font-size: 13.5px !important;
+        font-weight: 700 !important;
+        color: #1E3A8A;
         line-height: 1.35 !important;
       }
       details.lite-help { flex: 0 0 auto; margin-top: 2px; }
@@ -721,8 +672,8 @@ GLOBAL_CSS_HTML = """
         width: 18px;
         height: 18px;
         border-radius: 999px;
-        border: 1px solid #CBD5E1;
-        color: #64748B;
+        border: 1px solid #93C5FD;
+        color: #1E3A8A;
         font-size: 11px;
         font-weight: 800;
       }
@@ -732,30 +683,30 @@ GLOBAL_CSS_HTML = """
         margin-top: 4px;
         padding: 8px 10px;
         border-radius: 8px;
-        background: #F1F5F9;
-        border: 1px solid #E2E8F0;
-        color: #334155;
+        background: #EFF6FF;
+        border: 1px solid #BFDBFE;
+        color: #1E3A8A;
         font-size: 12.5px;
         line-height: 1.5;
         white-space: pre-line;
       }
 
-      /* 12. 조건 칩 · 빈 안내 */
+      /* 12. 조건 칩 · 빈 안내 (v1.4-T 블루 틴트) */
       .cond-chip {
         display: inline-block;
-        padding: 2px 8px;
+        padding: 3px 9px;
         margin: 2px 4px 2px 0;
-        border-radius: 6px;
-        font-size: 12px;
-        font-weight: 600;
-        background: #F1F5F9;
-        color: #334155;
-        border: 1px solid #E2E8F0;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 700;
+        background: rgba(37, 99, 235, 0.12);
+        color: #2563EB;
+        border: 1px solid rgba(37, 99, 235, 0.24);
       }
       .empty-guide {
         padding: 18px 14px;
-        border-radius: 10px;
-        border: 1px dashed #CBD5E1;
+        border-radius: 12px;
+        border: 1.5px dashed #CBD5E1;
         background: #FFFFFF;
         color: #475569;
         text-align: center;
@@ -763,7 +714,7 @@ GLOBAL_CSS_HTML = """
         line-height: 1.55;
       }
 
-      /* 13. 식약처 DB 각인 표시 */
+      /* 13. 식약처 DB 각인 표시 (v1.4-T 알약형 배지) */
       .imprint-row {
         display: flex;
         flex-wrap: wrap;
@@ -775,29 +726,28 @@ GLOBAL_CSS_HTML = """
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        padding: 2px 8px;
-        border-radius: 6px;
-        background: #F8FAFC;
-        border: 1px solid #CBD5E1;
+        padding: 4px 11px;
+        border-radius: 999px;
+        background: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%);
+        border: 1.5px solid #CBD5E1;
+        box-shadow: inset 0 -1px 2px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
         color: #0F172A;
         font-size: 13px;
       }
-      .imprint-side { font-size: 10.5px; font-weight: 700; color: #64748B; }
+      .imprint-side { font-size: 11px; font-weight: 800; color: #64748B; }
       .imprint-code {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        color: #0F172A;
+        font-weight: 900;
+        letter-spacing: 0.05em;
+        color: #1E3A8A;
       }
 
-      /* 14. 3단계 경고 · 부록 카드 (색 배경 위 고대비) */
+      /* 14. 3단계 경고 · 부록 카드 (라이트 · 고대비) */
       .med-card {
-        padding: 12px 14px;
-        border-radius: 10px;
+        padding: 13px 15px;
+        border-radius: 12px;
         margin-bottom: 8px;
-        border: 1px solid #E2E8F0;
-        background: #FFFFFF;
-        box-shadow: none;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
       }
       .med-card-header {
         display: flex;
@@ -806,7 +756,7 @@ GLOBAL_CSS_HTML = """
         gap: 8px;
         margin-bottom: 5px;
       }
-      .med-card-title { font-weight: 800; font-size: 15px; line-height: 1.35; letter-spacing: -0.01em; }
+      .med-card-title { font-weight: 800; font-size: 15.5px; line-height: 1.35; letter-spacing: -0.01em; }
       .med-card-badge {
         flex-shrink: 0;
         color: #FFFFFF;
@@ -815,40 +765,65 @@ GLOBAL_CSS_HTML = """
         padding: 2px 8px;
         border-radius: 999px;
       }
-      .med-card-body { font-weight: 600; font-size: 13.5px; line-height: 1.55; }
+      .med-card-body { font-weight: 700; font-size: 13.8px; line-height: 1.52; }
       .med-card-guide { font-size: 12.5px; margin-top: 6px; font-weight: 600; }
-      .sev-danger { background: #FEF2F2; border-color: #FECACA; border-left: 4px solid #DC2626; }
-      .sev-danger .med-card-title { color: #991B1B; }
+      .sev-danger {
+        background-color: #FEF2F2;
+        border: 1px solid rgba(220, 38, 38, 0.24);
+        border-left: 6px solid #DC2626;
+      }
+      .sev-danger .med-card-title { color: #B91C1C; }
       .sev-danger .med-card-body, .sev-danger .med-card-guide { color: #7F1D1D; }
-      .sev-danger .med-card-badge { background: #DC2626; }
-      .sev-warning { background: #FFFBEB; border-color: #FDE68A; border-left: 4px solid #D97706; }
-      .sev-warning .med-card-title { color: #92400E; }
+      .sev-danger .med-card-badge { background-color: #DC2626; }
+      .sev-warning {
+        background-color: #FFFBEB;
+        border: 1px solid rgba(217, 119, 6, 0.28);
+        border-left: 6px solid #D97706;
+      }
+      .sev-warning .med-card-title { color: #B45309; }
       .sev-warning .med-card-body, .sev-warning .med-card-guide { color: #78350F; }
-      .sev-warning .med-card-badge { background: #B45309; }
-      .sev-info { background: #FFFFFF; border-color: #E2E8F0; border-left: 4px solid #475569; }
-      .sev-info .med-card-title { color: #0F172A; }
-      .sev-info .med-card-body, .sev-info .med-card-guide { color: #334155; }
-      .sev-info .med-card-badge { background: #475569; }
+      .sev-warning .med-card-badge { background-color: #D97706; }
+      .sev-info {
+        background-color: #EFF6FF;
+        border: 1px solid rgba(37, 99, 235, 0.24);
+        border-left: 6px solid #2563EB;
+      }
+      .sev-info .med-card-title { color: #1D4ED8; }
+      .sev-info .med-card-body, .sev-info .med-card-guide { color: #1E3A8A; }
+      .sev-info .med-card-badge { background-color: #2563EB; }
 
-      /* 15. 결과 확신도 배지 (고대비) · 고정 고지문 */
+      /* 15. 결과 확신도 배지 (고대비 · v1.4-T 크기) · 고정 고지문 */
       .conf-badge {
         display: inline-flex;
         align-items: center;
-        padding: 7px 12px;
-        border-radius: 8px;
-        font-size: 14px;
+        padding: 9px 15px;
+        border-radius: 12px;
+        font-size: 15px;
         font-weight: 800;
         line-height: 1.35;
         letter-spacing: -0.01em;
         margin: 2px 0;
-        border: 1px solid transparent;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        border: 1.5px solid transparent;
       }
-      .conf-green { background: #ECFDF5; color: #166534; border-color: #86EFAC; }
-      .conf-amber { background: #FFFBEB; color: #92400E; border-color: #FCD34D; }
-      .conf-red { background: #FEF2F2; color: #991B1B; border-color: #FCA5A5; }
+      .conf-green {
+        background: rgba(16, 185, 129, 0.14);
+        color: #047857;
+        border-color: rgba(16, 185, 129, 0.45);
+      }
+      .conf-amber {
+        background: rgba(245, 158, 11, 0.16);
+        color: #B45309;
+        border-color: rgba(217, 119, 6, 0.50);
+      }
+      .conf-red {
+        background: rgba(220, 38, 38, 0.12);
+        color: #B91C1C;
+        border-color: rgba(220, 38, 38, 0.45);
+      }
       .result-disclaimer { font-size: 11.5px; line-height: 1.5; color: #64748B; margin: 2px 0; }
 
-      /* 16. 외형 조건 칩 — 8px 라운드 · 44px 터치 타겟 · 선택 시 레드 보더/틴트 */
+      /* 16. 외형 조건 칩 — 선택 시 블루(#2563EB) 강조 (v1.4-T) */
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stElementContainer"]:has(.visual-cond-anchor),
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stElementContainer"]:has(.visual-cond-anchor) {
         display: none !important;
@@ -872,7 +847,7 @@ GLOBAL_CSS_HTML = """
         display: flex !important;
         flex-wrap: wrap !important;
         gap: 6px !important;
-        padding: 0 !important;
+        padding: 8px 10px !important;
         border: none !important;
         background: transparent !important;
       }
@@ -880,11 +855,11 @@ GLOBAL_CSS_HTML = """
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button,
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual div[data-baseweb="button-group"] button,
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) div[data-baseweb="button-group"] button {
-        border-radius: 8px !important;
+        border-radius: 999px !important;
         min-height: 44px !important;
         font-size: 13px !important;
         font-weight: 600 !important;
-        padding: 6px 12px !important;
+        padding: 6px 13px !important;
         background: #FFFFFF !important;
         color: #334155 !important;
         border: 1px solid #CBD5E1 !important;
@@ -903,8 +878,8 @@ GLOBAL_CSS_HTML = """
       }
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button:hover,
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button:hover {
-        background: #F8FAFC !important;
-        border-color: #94A3B8 !important;
+        background: #EFF6FF !important;
+        border-color: #93C5FD !important;
       }
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[aria-checked="true"],
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[data-selected="true"],
@@ -914,11 +889,11 @@ GLOBAL_CSS_HTML = """
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-selected="true"],
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[kind="pillsActive"],
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-testid="stBaseButton-pillsActive"] {
-        background: #FEF2F2 !important;
-        border-color: #DC2626 !important;
-        color: #991B1B !important;
-        font-weight: 700 !important;
-        box-shadow: inset 0 0 0 1px #DC2626 !important;
+        background: #2563EB !important;
+        border-color: #3B82F6 !important;
+        color: #FFFFFF !important;
+        font-weight: 800 !important;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.32) !important;
       }
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[aria-checked="true"] p,
       div[data-testid="stVerticalBlock"].st-key-ems-card-visual [data-testid="stButtonGroup"] button[data-selected="true"] p,
@@ -930,18 +905,18 @@ GLOBAL_CSS_HTML = """
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-selected="true"] p,
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[kind="pillsActive"] p,
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.visual-cond-anchor) [data-testid="stButtonGroup"] button[data-selected="true"] [data-testid="stMarkdownContainer"] {
-        color: #991B1B !important;
-        font-weight: 700 !important;
+        color: #FFFFFF !important;
+        font-weight: 800 !important;
       }
 
-      /* 17. AI 사진 판독 결과 카드 — 2열 키-밸류 그리드 */
+      /* 17. AI 사진 판독 결과 카드 — 2열 키-밸류 그리드 (v1.4-T 블루 카드 톤) */
       .ai-read-card {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
+        background: #EFF6FF;
+        border: 1px solid rgba(37, 99, 235, 0.26);
+        border-left: 6px solid #2563EB;
         border-radius: 12px;
         padding: 12px 14px 10px 14px;
         margin: 4px 0 12px 0;
-        box-shadow: none;
       }
       .ai-read-head {
         display: flex !important;
@@ -951,50 +926,50 @@ GLOBAL_CSS_HTML = """
         flex-wrap: wrap;
         padding-bottom: 8px;
         margin-bottom: 2px;
-        border-bottom: 1px solid #E2E8F0;
+        border-bottom: 1px solid rgba(37, 99, 235, 0.18);
       }
       .ai-read-title {
-        font-size: 13px;
-        font-weight: 700;
-        color: #475569;
+        font-size: 15px;
+        font-weight: 800;
+        color: #1D4ED8;
         letter-spacing: -0.01em;
       }
       .conf-badge.ai-read-badge {
-        font-size: 12px !important;
-        padding: 3px 9px !important;
-        border-radius: 6px !important;
+        font-size: 12.5px !important;
+        padding: 4px 10px !important;
+        border-radius: 999px !important;
         box-shadow: none !important;
         margin: 0 !important;
       }
       .ai-read-row {
         display: grid !important;
-        grid-template-columns: 82px minmax(0, 1fr);
+        grid-template-columns: 84px minmax(0, 1fr);
         column-gap: 10px;
         align-items: start;
         font-size: 13.5px;
-        line-height: 1.5;
-        padding: 7px 0;
-        border-bottom: 1px solid #F1F5F9;
+        line-height: 1.55;
+        padding: 6px 0;
+        border-bottom: 1px solid rgba(37, 99, 235, 0.12);
       }
       .ai-read-row:last-of-type { border-bottom: none; }
       .ai-read-key {
-        font-weight: 600;
-        color: #475569;
-        font-size: 12px;
-        line-height: 1.55;
+        font-weight: 800;
+        color: #1E3A8A;
+        font-size: 12.5px;
+        line-height: 1.6;
       }
       .ai-read-val {
-        color: #0F172A;
+        color: #1E3A8A;
         font-weight: 600;
         word-break: break-word;
       }
       .ai-read-meta {
-        font-size: 11.5px;
-        font-weight: 500;
-        color: #64748B;
+        font-size: 11.8px;
+        font-weight: 600;
+        color: #1E3A8A;
         margin-top: 4px;
         padding-top: 8px;
-        border-top: 1px solid #F1F5F9;
+        border-top: 1px solid rgba(37, 99, 235, 0.12);
         line-height: 1.5;
       }
 
@@ -1025,11 +1000,11 @@ GLOBAL_CSS_HTML = """
       .st-key-pill-grid-2col div[data-testid="stButton"] button {
         min-height: 44px !important;
         padding: 6px 8px !important;
-        border-radius: 8px !important;
+        border-radius: 10px !important;
         font-size: 13px !important;
-        font-weight: 600 !important;
+        font-weight: 700 !important;
         background: #FFFFFF !important;
-        color: #0F172A !important;
+        color: #1E3A8A !important;
         border: 1px solid #CBD5E1 !important;
         box-shadow: none !important;
         white-space: nowrap !important;
@@ -1037,16 +1012,16 @@ GLOBAL_CSS_HTML = """
       }
       .st-key-pill-grid-2col div.stButton button:hover,
       .st-key-pill-grid-2col div[data-testid="stButton"] button:hover {
-        background: #F1F5F9 !important;
-        border-color: #94A3B8 !important;
+        background: #EFF6FF !important;
+        border-color: #93C5FD !important;
       }
       .st-key-pill-grid-2col div.stButton button p,
       .st-key-pill-grid-2col div[data-testid="stButton"] button p,
       .st-key-pill-grid-2col div.stButton button [data-testid="stMarkdownContainer"],
       .st-key-pill-grid-2col div[data-testid="stButton"] button [data-testid="stMarkdownContainer"] {
         font-size: 13px !important;
-        font-weight: 600 !important;
-        color: #0F172A !important;
+        font-weight: 700 !important;
+        color: #1E3A8A !important;
         white-space: nowrap !important;
         overflow: hidden !important;
         text-overflow: ellipsis !important;
