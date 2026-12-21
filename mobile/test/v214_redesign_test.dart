@@ -22,6 +22,7 @@ import '../lib/core/app_theme.dart';
 import '../lib/core/bookmark_store.dart';
 import '../lib/core/pill_engine.dart';
 import '../lib/core/recent_pills_store.dart';
+import '../lib/core/theme_store.dart';
 import '../lib/main.dart';
 import '../lib/screens/app_shell.dart';
 import '../lib/screens/home_screen.dart';
@@ -165,6 +166,7 @@ Future<void> _pumpApp(
   await tester.pumpWidget(PillScanApp(
     splashDuration: splashDuration,
     recentStore: recentStore ?? RecentPillsStore.memory(),
+    themeStore: ThemeStore.memory(),
   ));
   await _waitFor(tester, find.byType(HomeScreen));
   expect(find.byType(HomeScreen), findsOneWidget);
@@ -275,7 +277,7 @@ void main() {
 
   // ───────────────────────────── 스플래시 ─────────────────────────────
 
-  testWidgets('v2.14 스플래시 — 약 700ms 동안 ㄱㄱㄷ 로고 + 119 약물스캔 표시 후 HomeScreen 진입', (tester) async {
+  testWidgets('v2.14 스플래시 — 지정한 시간(700ms) 동안 로고 + 119 약물스캔 표시 후 HomeScreen 진입', (tester) async {
     tester.view.physicalSize = const Size(412, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -284,13 +286,14 @@ void main() {
     await tester.pumpWidget(PillScanApp(
       splashDuration: const Duration(milliseconds: 700),
       recentStore: RecentPillsStore.memory(),
+      themeStore: ThemeStore.memory(),
     ));
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.byKey(const Key('splash-screen')), findsOneWidget);
     expect(find.byKey(const Key('splash-logo')), findsOneWidget);
     expect(find.byKey(const Key('splash-title')), findsOneWidget);
     expect(find.text('119 약물스캔'), findsOneWidget);
-    expect(find.textContaining('v2.14'), findsOneWidget);
+    expect(find.textContaining('v2.15'), findsOneWidget);
     expect(find.byType(HomeScreen), findsNothing, reason: '스플래시 동안에는 홈이 아직 보이지 않는다');
 
     // 700ms 경과 → 스플래시 종료

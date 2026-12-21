@@ -1,7 +1,7 @@
-// 119 약물스캔 — 부록(표준지침) 탭 (v2.12: 식별 불가 약물 카드의 '링크 복사' → '약학정보원 바로가기' 외부 브라우저 버튼(url_launcher))
+// 119 약물스캔 — 부록(표준지침) 탭 (v2.15: '사용법 · 안내' 맨 아래 업데이트 이력(v1.0 ~ v2.15) 카드 추가)
 //  · 5대 고위험 약물군 주의·경고 + 증상별 현장처치
 //  · 키워드 검색 + 접이식 카드 열람 (2023년 개정 현장표준지침)
-//  · '사용법 · 안내': 현장 빠른 사용법 · 식별 불가 약물/약학정보원 안내 · 개인정보/오프라인 DB/면책 고지
+//  · '사용법 · 안내': 현장 빠른 사용법 · 식별 불가 약물/약학정보원 안내 · 개인정보/오프라인 DB/면책 고지 · 업데이트 이력
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -141,6 +141,10 @@ class _GuidelineTabState extends State<GuidelineTab> with AutomaticKeepAliveClie
             ],
           ),
         ),
+        const SizedBox(height: 18),
+        const SectionLabel('업데이트 이력 (v1.0 ~ v2.15)', icon: Icons.history_rounded),
+        const SizedBox(height: 8),
+        const _ChangelogCard(),
       ],
     );
   }
@@ -404,6 +408,132 @@ class _GuideItem extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// v2.15 — 부록 '사용법 · 안내' 맨 아래 업데이트 이력 카드 (기본 접힘 · 탭하면 펼침)
+class _ChangelogCard extends StatefulWidget {
+  const _ChangelogCard();
+
+  @override
+  State<_ChangelogCard> createState() => _ChangelogCardState();
+}
+
+class _ChangelogCardState extends State<_ChangelogCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      key: const Key('guide-changelog'),
+      decoration: appCardDecoration(p, radius: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              key: const Key('guide-changelog-toggle'),
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: p.navySoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(Icons.history_rounded, color: p.navy, size: 19),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'v1.0 ~ v2.15 주요 변경사항',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink, height: 1.35),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${appChangelog.length}개 버전 · 눌러서 펼치기',
+                            style: TextStyle(fontSize: 11.8, fontWeight: FontWeight.w600, color: p.ink3),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(_expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: p.ink3),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: Column(
+                key: const Key('guide-changelog-list'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Divider(height: 1),
+                  const SizedBox(height: 10),
+                  for (var i = 0; i < appChangelog.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 12),
+                    _ChangelogRow(entry: appChangelog[i]),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChangelogRow extends StatelessWidget {
+  final AppChangelogEntry entry;
+
+  const _ChangelogRow({required this.entry});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 82,
+          child: Container(
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            decoration: BoxDecoration(
+              color: p.navySoft,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Text(
+              entry.version,
+              key: Key('changelog-version-${entry.version.replaceAll(' ', '')}'),
+              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w800, color: p.navy, height: 1.25),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            entry.summary,
+            style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w500, color: p.ink2, height: 1.5),
+          ),
+        ),
+      ],
     );
   }
 }

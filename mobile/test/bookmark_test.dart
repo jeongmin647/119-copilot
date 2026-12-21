@@ -20,6 +20,7 @@ import '../lib/core/bookmark_store.dart';
 import '../lib/core/guidelines_data.dart';
 import '../lib/core/pill_engine.dart';
 import '../lib/core/recent_pills_store.dart';
+import '../lib/core/theme_store.dart';
 import '../lib/main.dart';
 import '../lib/screens/app_shell.dart';
 import '../lib/screens/home_screen.dart';
@@ -94,6 +95,7 @@ Future<void> _pumpHome(WidgetTester tester, {Size size = const Size(412, 1500)})
   await tester.pumpWidget(PillScanApp(
     splashDuration: Duration.zero,
     recentStore: RecentPillsStore.memory(),
+    themeStore: ThemeStore.memory(),
   ));
   await _waitFor(tester, find.byType(HomeScreen));
   expect(find.byType(HomeScreen), findsOneWidget);

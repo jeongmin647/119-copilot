@@ -1,17 +1,22 @@
-// 119 약물스캔 — Flutter 네이티브 앱 (v2.14 · A안 토스 스타일 무테두리 UI · 하단 4탭 · 단계별 진행 표시 · 사진 확대 · 최근 본 약)
-// · v2.14: 앱 시작 시 약 700ms 깔끔한 스플래시(ㄱㄱㄷ 로고 + 119 약물스캔) → HomeScreen 진입
+// 119 약물스캔 — Flutter 네이티브 앱 (v2.15 · 1초 풀 로고 스플래시 · 다크/라이트 모드 저장·복원)
+// · v2.15: 앱 시작 시 1초(1000ms) 스플래시 — 경기도소방재난본부 풀 로고(gg_fire_logo_full.png)를
+//   흰색 둥근 패드 위에 크게 표시 + 119 약물스캔 → HomeScreen 진입
 //   (테스트에서는 splashDuration: Duration.zero로 스킵 가능 · 기존 신규/기존 출동 선택 다이얼로그는 홈 진입 직후 정상 동작)
+// · v2.15: ThemeStore — 마지막 다크/라이트 모드(pillscan_theme_settings.json)를 저장하고 앱 시작 시
+//   스플래시부터 그 테마로 바로 시작 · 테마를 바꿀 때마다 즉시 저장
+// · v2.14: A안 토스 스타일 무테두리 UI · 하단 4탭 · 단계별 진행 표시 · 사진 확대 · 최근 본 약
 // · v2.14: RecentPillsStore(로컬 JSON · 최대 6건) + RecentPillsScope — 상세 시트를 열 때마다 기록 · 낱알 1정 '최근 본 약' 칩
 // · v2.14: InteractiveViewer 사진 확대 뷰어 · AI 분석 중 단계별 진행 표시(사진 전송 → AI 분석 → DB 대조)
 // · v2.13: 최초 구동 기존 출동/신규 출동 선택(직전 북마크 있을 때만) · 최종 화면 뒤로가기 종료 확인 · 서버 자동 워밍업
 // · v2.10~2.13: 2단계 하이브리드 AI(외부망 Gemini / 내부망 OpenAI 호환) · 사진 미리보기 · 중계 서버 502/503 재시도
 //
 // 구성
-//  · core/guidelines_data.dart : 5대 고위험 약물군 · 증상별 현장처치 · 정적 상수 (appVersion v2.14)
+//  · core/guidelines_data.dart : 5대 고위험 약물군 · 증상별 현장처치 · 정적 상수 (appVersion v2.15)
 //  · core/pill_engine.dart     : 식약처 낱알 DB 검색 · 유사문자 보정 · v2.0 확신도 판정
 //  · core/pill_repository.dart : assets/pills_db.json.gz → Isolate에서 gzip/JSON 로드
 //  · core/bookmark_store.dart  : 출동 세션 약물 북마크(메모리 전용 · 재구동 시 초기화) + BookmarkScope
 //  · core/recent_pills_store.dart : 최근 본 약(로컬 JSON · 최대 6건) + RecentPillsScope
+//  · core/theme_store.dart     : 다크/라이트 모드 설정(로컬 JSON pillscan_theme_settings.json)
 //  · core/ai_settings_store.dart : AI 설정(모드 · Gemini 키/모델 · 로컬 서버 주소/모델/키) + 로컬 파일 저장
 //  · core/ai_vision_client.dart : dart:io HttpClient 하이브리드 AI 클라이언트 · JSON 파싱 · 사진 선택기(image_picker) · AiScope
 //  · core/ai_db_match.dart     : AI가 읽은 각인·외형·약품명을 오프라인 DB와 대조
@@ -37,26 +42,34 @@ import 'core/guidelines_data.dart';
 import 'core/pill_engine.dart';
 import 'core/pill_repository.dart';
 import 'core/recent_pills_store.dart';
+import 'core/theme_store.dart';
 import 'screens/app_shell.dart';
 import 'screens/home_screen.dart';
 import 'widgets/bookmark_sheet.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const PillScanApp());
+  // v2.15 — 첫 프레임 전에 마지막 테마를 읽어 스플래시부터 저장된 테마로 시작한다.
+  final themeStore = ThemeStore();
+  await themeStore.load();
+  runApp(PillScanApp(themeStore: themeStore));
 }
 
 class PillScanApp extends StatefulWidget {
-  /// v2.14 — 스플래시 표시 시간 (기본 700ms · 테스트에서는 Duration.zero로 스킵)
+  /// v2.15 — 스플래시 표시 시간 (기본 1000ms = 1초 · 테스트에서는 Duration.zero로 스킵)
   final Duration splashDuration;
 
   /// v2.14 — 최근 본 약 저장소 (지정하지 않으면 기본 로컬 JSON 파일 사용)
   final RecentPillsStore? recentStore;
 
+  /// v2.15 — 다크/라이트 모드 설정 저장소 (지정하지 않으면 기본 로컬 JSON 파일 사용)
+  final ThemeStore? themeStore;
+
   const PillScanApp({
     super.key,
-    this.splashDuration = const Duration(milliseconds: 700),
+    this.splashDuration = const Duration(milliseconds: 1000),
     this.recentStore,
+    this.themeStore,
   });
 
   @override
@@ -73,6 +86,10 @@ class _PillScanAppState extends State<PillScanApp> {
   late final RecentPillsStore _recent;
   late final bool _ownsRecent;
 
+  /// v2.15 — 다크/라이트 모드 설정 (로컬 JSON 파일 · 기본 라이트)
+  late final ThemeStore _theme;
+  late final bool _ownsTheme;
+
   /// 하이브리드 AI 판독 설정 · 클라이언트 · 사진 선택기 (v2.10 · 2단계)
   /// 설정은 pillscan_ai_settings.json에서 다시 읽어 재실행 후에도 유지된다.
   final AiSettingsStore _aiSettings = AiSettingsStore();
@@ -85,6 +102,11 @@ class _PillScanAppState extends State<PillScanApp> {
     _ownsRecent = widget.recentStore == null;
     _recent = widget.recentStore ?? RecentPillsStore();
     _recent.load();
+    _ownsTheme = widget.themeStore == null;
+    _theme = widget.themeStore ?? ThemeStore();
+    // v2.15 — 첫 프레임(스플래시) 전에 저장된 다크/라이트 모드를 동기로 복원한다.
+    if (!_theme.isLoaded) _theme.loadSync();
+    _dark = _theme.darkMode;
     _aiSettings.load();
   }
 
@@ -92,6 +114,7 @@ class _PillScanAppState extends State<PillScanApp> {
   void dispose() {
     _bookmarks.dispose();
     if (_ownsRecent) _recent.dispose();
+    if (_ownsTheme) _theme.dispose();
     _aiSettings.dispose();
     super.dispose();
   }
@@ -99,6 +122,8 @@ class _PillScanAppState extends State<PillScanApp> {
   void _setDark(bool value) {
     if (value == _dark) return;
     setState(() => _dark = value);
+    // v2.15 — 테마를 바꿀 때마다 즉시 로컬 JSON에 저장한다.
+    _theme.save(value);
   }
 
   @override
@@ -143,7 +168,7 @@ class _PillScanAppState extends State<PillScanApp> {
 }
 
 /// 앱 시작 시 내장 식약처 DB(25,551건)를 백그라운드 Isolate에서 로드하고,
-/// v2.14 스플래시(약 700ms · 로고 + 119 약물스캔)를 보여 준 뒤 HOME으로 들어간다.
+/// v2.15 스플래시(1초 · 경기도소방재난본부 풀 로고 + 119 약물스캔)를 보여 준 뒤 HOME으로 들어간다.
 class DbBootstrap extends StatefulWidget {
   final bool isDark;
   final ValueChanged<bool> onToggleDark;
@@ -153,7 +178,7 @@ class DbBootstrap extends StatefulWidget {
     super.key,
     required this.isDark,
     required this.onToggleDark,
-    this.splashDuration = const Duration(milliseconds: 700),
+    this.splashDuration = const Duration(milliseconds: 1000),
   });
 
   @override
@@ -212,7 +237,7 @@ class _DbBootstrapState extends State<DbBootstrap> {
   }
 }
 
-/// v2.14 — 앱 시작 스플래시: ㄱㄱㄷ 로고 + 119 약물스캔 (약 700ms)
+/// v2.15 — 앱 시작 스플래시: 경기도소방재난본부 풀 로고(흰 둥근 패드) + 119 약물스캔 (1초)
 class _SplashScreen extends StatelessWidget {
   final bool showSpinner;
 
@@ -240,23 +265,31 @@ class _SplashScreen extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  key: const Key('splash-logo'),
-                  width: 92,
-                  height: 92,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(26),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: p.isDark ? 0.35 : 0.08),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
+                // v2.15 — 공식 일러스트레이터 원본 풀 로고(남색 글씨)가 다크 모드에서도 묻히지 않도록
+                // 흰색 둥근 패드 위에 가로폭 최대 280px로 크게 배치한다.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 280),
+                  child: Container(
+                    key: const Key('splash-logo'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(26),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: p.isDark ? 0.35 : 0.08),
+                          blurRadius: 20,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Image.asset(
+                      'assets/gg_fire_logo_full.png',
+                      key: const Key('splash-logo-full'),
+                      fit: BoxFit.contain,
+                    ),
                   ),
-                  child: Image.asset('assets/gg_fire_symbol.png', fit: BoxFit.contain),
                 ),
                 const SizedBox(height: 24),
                 Text(

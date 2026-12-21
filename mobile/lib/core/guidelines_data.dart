@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.14';
+const String appVersion = 'v2.15';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer =
     '본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요.';
@@ -257,6 +257,57 @@ const List<SymptomTreatment> symptomTreatments = [
     ],
     guideline: '2023년 개정 현장표준지침 387p(중독) · 269p(행동 이상 및 자살)',
     tags: ['중독', '음독', '과다복용', '기도', '수면제', '약봉투'],
+  ),
+];
+
+/// v2.15 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순)
+class AppChangelogEntry {
+  final String version;
+  final String summary;
+
+  const AppChangelogEntry({required this.version, required this.summary});
+}
+
+const List<AppChangelogEntry> appChangelog = [
+  AppChangelogEntry(
+    version: 'v2.15',
+    summary: '스플래시 공식 일러스트레이터(ㄱㄱㄷ 경기도소방재난본부) 풀 로고 1초 표시, 다크/라이트 모드 마지막 설정 영구 저장, 부록 업데이트 이력 수록',
+  ),
+  AppChangelogEntry(
+    version: 'v2.14',
+    summary: '무테두리 상용 앱 스타일 UI 리디자인(하단 4탭 바·여백·버튼 강약), AI 대기 단계별 진행 표시, 약 사진 핀치 줌 확대, 스플래시·최근 본 약 바로가기',
+  ),
+  AppChangelogEntry(
+    version: 'v2.13',
+    summary: '앱 실행 시 자동 서버 워밍업(/health), 전송 사진 1024px 압축 최적화, 최초 구동 기존/신규 출동 선택, 최종 화면 뒤로가기 종료 확인창',
+  ),
+  AppChangelogEntry(
+    version: 'v2.12',
+    summary: '처방전 상단 큰 박스 제거, 부록 약학정보원 바로가기 외부 브라우저 연결, 중계 서버 502/503 자동 1회 재시도',
+  ),
+  AppChangelogEntry(
+    version: 'v2.11',
+    summary: '업로드 사진 미리보기 썸네일, 처방전 도움말 접이식 정리, 부록 사용법 · 안내 탭 신설, 기본 모델 gemini-3.5-flash-lite 갱신',
+  ),
+  AppChangelogEntry(
+    version: 'v2.10',
+    summary: 'AI 카메라·사진첩 스캔(외부 Gemini / 내부망 로컬 AI 하이브리드 교체형) 및 공식 ㄱㄱㄷ 앱 아이콘 적용',
+  ),
+  AppChangelogEntry(
+    version: 'v2.0 ~ v2.9',
+    summary: 'Flutter 네이티브 앱 전환, 경기도소방재난본부 공식 로고·이모지 제거 벡터 UI, 4탭 좌우 스와이프, 출동 메모 북마크·직전 출동 복구 배너, 고위험(2회)·주의(1회) 실진동, 유사 각인 1탭 보정, 약포지 낱알 총 개수 1줄 스테퍼',
+  ),
+  AppChangelogEntry(
+    version: 'v1.4-T',
+    summary: '4대 기능 선택형 홈 화면 개편, 다크모드·접이식 부록, 오프라인 0.06초 검색 안정화',
+  ),
+  AppChangelogEntry(
+    version: 'v1.1 ~ v1.3',
+    summary: '다중 스캔(약포지), 처방전·약봉투 개인정보 상단 마스킹, 증상별 119 표준지침 부록 추가',
+  ),
+  AppChangelogEntry(
+    version: 'v1.0',
+    summary: '119 구급 현장용 오프라인 25,551건 약물 DB 검색 및 5대 고위험 경보 최초 구현',
   ),
 ];
 
