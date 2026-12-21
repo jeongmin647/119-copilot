@@ -31,7 +31,27 @@ def clean_imprint_key(text: str) -> str:
     s = re.sub(r"분할선", "", str(text))
     return re.sub(r"[^A-Z0-9가-힣]", "", s.upper())
 
+# 유사문자 혼동 그룹 (v2.21 확장: H↔N↔M · E↔F · C↔G · U↔V · P↔R 추가)
+CONFUSABLE_CHAR_GROUPS = {
+    "0": ["O"], "O": ["0"],
+    "1": ["I", "L"], "I": ["1", "L"], "L": ["1", "I"],
+    "8": ["B"], "B": ["8"],
+    "5": ["S"], "S": ["5"],
+    "2": ["Z"], "Z": ["2"],
+    "H": ["N", "M"], "N": ["H", "M"], "M": ["H", "N"],
+    "E": ["F"], "F": ["E"],
+    "C": ["G"], "G": ["C"],
+    "U": ["V"], "V": ["U"],
+    "P": ["R"], "R": ["P"],
+}
+CONFUSABLE_LEGEND = "0↔O/1↔I↔L/5↔S/8↔B/2↔Z/H↔N↔M/E↔F/C↔G/U↔V/P↔R"
+
+
 def to_similar_imprint(text: str) -> str:
+    """혼동 문자를 대표 문자로 치환한 유사 각인 키를 만든다.
+
+    - 0→O, 1/L→I, 5→S, 8→B, 2/Z→Z, N/M→H, F→E, G→C, V→U, R→P
+    """
     cleaned = clean_imprint_key(text)
     if not cleaned:
         return ""
@@ -41,8 +61,87 @@ def to_similar_imprint(text: str) -> str:
         "L": "I",
         "5": "S",
         "8": "B",
+        "2": "Z",
+        "N": "H",
+        "M": "H",
+        "F": "E",
+        "G": "C",
+        "V": "U",
+        "R": "P",
     })
     return cleaned.translate(trans_table)
+
+
+def single_char_confusable_variants(s: str, max_variants: int = 24) -> list:
+    """한 글자만 혼동 그룹 문자로 바꾼 후보 각인 목록 (원본 제외 · 순서 유지).
+
+    · AI가 잘못 읽은 각인을 1글자씩 치환해 자동 재검색할 때 쓴다 (예: NVR → HVR).
+    """
+    if not s:
+        return []
+    out = []
+    seen = set()
+    chars = list(s)
+    for i, orig in enumerate(chars):
+        for alt in CONFUSABLE_CHAR_GROUPS.get(orig, []):
+            if alt == orig:
+                continue
+            chars[i] = alt
+            v = "".join(chars)
+            if v != s and v not in seen:
+                seen.add(v)
+                out.append(v)
+                if len(out) >= max_variants:
+                    return out
+        chars[i] = orig
+    return out
+
+
+def _confusable_variants(s: str, max_variants: int = 24) -> list:
+    """한쪽 각인에서 혼동 그룹 문자를 바꿔 만드는 변형 후보 (원본 제외 · 바뀐 글자 수 적은 순)."""
+    if not s:
+        return []
+    positions = [i for i, ch in enumerate(s) if ch in CONFUSABLE_CHAR_GROUPS]
+    if not positions:
+        return []
+    out = []
+    seen = set()
+
+    def dfs(start_pos, remaining, chars):
+        if remaining == 0:
+            v = "".join(chars)
+            if v != s and v not in seen:
+                seen.add(v)
+                out.append(v)
+            return len(out) >= max_variants
+        for pi in range(start_pos, len(positions)):
+            idx = positions[pi]
+            orig = chars[idx]
+            for alt in CONFUSABLE_CHAR_GROUPS.get(orig, []):
+                if alt == orig:
+                    continue
+                chars[idx] = alt
+                if dfs(pi + 1, remaining - 1, chars):
+                    chars[idx] = orig
+                    return True
+                chars[idx] = orig
+        return False
+
+    for k in range(1, len(positions) + 1):
+        if dfs(0, k, list(s)):
+            break
+    return out
+
+
+def _char_diff_count(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    n = min(len(a), len(b))
+    d = abs(len(a) - len(b))
+    for i in range(n):
+        if a[i] != b[i]:
+            d += 1
+    return d
 
 def mask_sensitive_info(text: str) -> str:
     if not text:
@@ -76,6 +175,9 @@ def load_local_pill_db():
         it["_pb_norm"] = clean_imprint_key(pb)
         it["_pf_sim"] = to_similar_imprint(pf)
         it["_pb_sim"] = to_similar_imprint(pb)
+        # v2.21 — 각인 원문에 '분할선' 문자가 들어 있는지 (예: 'H분할선3' → True, 'H3' → False)
+        it["_pf_lineword"] = "분할선" in pf
+        it["_pb_lineword"] = "분할선" in pb
         it["_name_norm"] = re.sub(r"\s+", "", name).lower()
         it["_c1"] = str(it.get("COLOR_CLASS1") or "")
         it["_c2"] = str(it.get("COLOR_CLASS2") or "")
@@ -325,13 +427,21 @@ def calc_mfds_visual_hits(item: dict, color_val, shape_val, form_val, line_val, 
 PILL_DB_RESULT_PAGE_SIZE = 20
 PILL_DB_RESULT_MAX = 100
 
-def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, form_val, line_val, name_hint: str = "", return_total: bool = False, color2_val=None):
+def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, form_val, line_val, name_hint: str = "", return_total: bool = False, color2_val=None, allow_similar: bool = True):
     """식약처 낱알 DB 검색.
 
     - name_hint(AI 추정 약품명)와 ITEM_NAME이 부분 일치하는 항목을 정렬 최우선으로 부스트한다.
     - 상한을 20건에서 PILL_DB_RESULT_MAX(100)건으로 늘려 정답이 20건 밖으로 밀려 사라지지 않게 한다.
     - return_total=True면 (items, is_strict_match, 전체건수) 3-튜플을 반환한다(기본은 기존과 동일한 2-튜플).
+    - v2.21: 각인 정규화 시 '분할선' 문자를 제거한 형태(예: H분할선3 → H3)로 전체 DB를 공통 매칭하고,
+      분할선 조건에 따라 정렬 우선순위를 조정한다.
+        * 분할선 있음(-형/+형/기타/분할선있음) 선택 → 실제 분할선이 있거나 DB 각인에 '분할선'이 포함된 약을 상위로
+        * 분할선 없음/미선택/모름 → 순수 각인 일치(H3)를 상위로, '분할선' 제거 보정에 의존한 일치(H분할선3)는 하위로
+    - allow_similar=False면 유사문자(혼동 그룹) 보정 일치(rank 3)를 제외한다 (AI 오인식 자동 보정용).
     """
+    # v2.21 — 분할선 '있음' 계열(-형/+형/기타/분할선있음)을 선택했는지
+    line_norm_preview = normalize_line_value(line_val)
+    prefers_imprint_lineword = line_norm_preview not in (None, LINE_UNKNOWN, LINE_NONE)
     if not PILL_DB:
         return ([], False, 0) if return_total else ([], False)
 
@@ -380,18 +490,28 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
     strict_matches = []
     fallback_matches = []
 
+    def _all_pure_match(target_list, side_pairs):
+        for t in target_list:
+            if not any((t in s) and (not lw) for s, lw in side_pairs):
+                return False
+        return True
+
     for item in PILL_DB:
         pf = item["_pf_norm"]
         pb = item["_pb_norm"]
-        sides = [s for s in [pf, pb] if s]
+        pf_lw = bool(item.get("_pf_lineword", False))
+        pb_lw = bool(item.get("_pb_lineword", False))
+        side_pairs = [(s, lw) for s, lw in [(pf, pf_lw), (pb, pb_lw)] if s]
+        sides = [s for s, _ in side_pairs]
 
         pf_s = item["_pf_sim"]
         pb_s = item["_pb_sim"]
-        sim_sides = [s for s in [pf_s, pb_s] if s]
+        sim_pairs = [(s, lw) for s, lw in [(pf_s, pf_lw), (pb_s, pb_lw)] if s]
+        sim_sides = [s for s, _ in sim_pairs]
 
         if targets:
             exact_sub = all(any(t in s for s in sides) for t in targets)
-            sim_sub = all(any(t in s for s in sim_sides) for t in sim_targets) if not exact_sub else False
+            sim_sub = allow_similar and (not exact_sub) and all(any(t in s for s in sim_sides) for t in sim_targets)
 
             if not exact_sub and not sim_sub:
                 continue
@@ -408,13 +528,23 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
             else:
                 rank = 3
 
+            # v2.21 — 순수 각인 일치(분할선 단어 제거 보정에 의존하지 않음) 여부
+            pure_match = _all_pure_match(targets, side_pairs) if exact_sub else _all_pure_match(sim_targets, sim_pairs)
+
             hits = calc_mfds_visual_hits(item, color_val, shape_val, form_val, None, color2_val=color2_val)
             line_penalty, line_hit = line_penalty_of(item)
             name_boost = name_hint_boost(item)
+            # v2.21 — 분할선 유무에 따른 정렬 우선순위 (0 = 우선, 1 = 후순위)
+            imprint_lineword = pf_lw or pb_lw
+            if prefers_imprint_lineword:
+                line_word_penalty = 0 if (line_hit is True or imprint_lineword) else 1
+            else:
+                line_word_penalty = 0 if pure_match else 1
             item_copy = dict(item)
             notes = []
             if rank == 3:
-                notes.append("유사문자 보정 일치(0↔O/1↔I↔L/5↔S/8↔B)")
+                _legend = globals().get("CONFUSABLE_LEGEND", "0↔O/1↔I↔L/5↔S/8↔B/2↔Z/H↔N↔M/E↔F/C↔G/U↔V/P↔R")
+                notes.append(f"유사문자 보정 일치({_legend})")
             if hits:
                 notes.append(f"식약처 조건 일치 ({', '.join(hits)})")
             if line_hit is True:
@@ -424,8 +554,8 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
             if notes:
                 item_copy["_matched_note"] = " · ".join(notes)
 
-            # 분할선은 감점으로만 반영(사라지지 않음)
-            sort_key = (name_boost, rank, -len(hits), line_penalty, len(item.get("ITEM_NAME", "")))
+            # 분할선은 감점으로만 반영(사라지지 않음) · v2.21: 분할선 유무 정렬 보정을 rank 다음에 반영
+            sort_key = (name_boost, rank, line_word_penalty, -len(hits), line_penalty, len(item.get("ITEM_NAME", "")))
             if selected_vis_count > 0 and len(hits) == selected_vis_count:
                 strict_matches.append((sort_key, item_copy))
             fallback_matches.append((sort_key, item_copy))
@@ -443,7 +573,7 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
                 if name_boost == 0:
                     note_parts.append("추정 약품명 일치")
                 item_copy["_matched_note"] = " · ".join(note_parts)
-                strict_matches.append(((name_boost, 0, -len(hits), line_penalty, len(item.get("ITEM_NAME", ""))), item_copy))
+                strict_matches.append(((name_boost, 0, 0, -len(hits), line_penalty, len(item.get("ITEM_NAME", ""))), item_copy))
 
     if strict_matches:
         strict_matches.sort(key=lambda x: x[0])
@@ -455,6 +585,218 @@ def search_local_pill_db(front_txt: str, back_txt: str, color_val, shape_val, fo
     total_count = len(fallback_matches)
     out_items = [x[1] for x in fallback_matches[:PILL_DB_RESULT_MAX]]
     return (out_items, False, total_count) if return_total else (out_items, False)
+
+
+def _has_exact_full_imprint_match(items, front: str, back: str) -> bool:
+    """결과 후보 중 양쪽(또는 한쪽) 각인이 후보 각인과 완전히 같은 항목이 있는지."""
+    for it in items or []:
+        pf = it.get("_pf_norm", "")
+        pb = it.get("_pb_norm", "")
+        if front and back:
+            if (pf == front and pb == back) or (pf == back and pb == front):
+                return True
+        elif front:
+            if pf == front or pb == front:
+                return True
+        elif back:
+            if pf == back or pb == back:
+                return True
+    return False
+
+
+def suggest_confusable_imprints(front_txt: str = "", back_txt: str = "", color=None, shape=None, form=None, line=None, color2=None, limit: int = 3) -> list:
+    """1탭 유사 각인 보정 제안 — 사용자 입력 각인의 혼동 문자를 DB 각인으로 바꿔 본 유효 변형을 찾는다.
+
+    - DB 각인에 '정확히' 들어맞는 변형만 제안한다 (유사문자 보정에만 의존하는 변형 제외).
+    - 현재 선택된 색상·모양·제형·분할선 조건을 함께 적용한 결과 건수를 담는다.
+    - 바뀐 글자 수가 적은 순, 같으면 결과가 적고 구체적인 순으로 정렬한다.
+    - H↔N↔M · E↔F · C↔G · U↔V · P↔R 확장 혼동 그룹을 포함한다.
+    """
+    if not PILL_DB or limit <= 0:
+        return []
+    f_norm = clean_imprint_key(front_txt)
+    b_norm = clean_imprint_key(back_txt)
+    if not f_norm and not b_norm:
+        return []
+
+    f_list = [""] if not f_norm else [f_norm] + _confusable_variants(f_norm)
+    b_list = [""] if not b_norm else [b_norm] + _confusable_variants(b_norm)
+
+    max_pairs = 60
+    pairs = []
+    for i in range(1, len(f_list)):
+        if len(pairs) >= max_pairs:
+            break
+        pairs.append((f_list[i], b_norm))
+    for j in range(1, len(b_list)):
+        if len(pairs) >= max_pairs:
+            break
+        pairs.append((f_norm, b_list[j]))
+    for i in range(1, len(f_list)):
+        for j in range(1, len(b_list)):
+            if len(pairs) >= max_pairs:
+                break
+            pairs.append((f_list[i], b_list[j]))
+        if len(pairs) >= max_pairs:
+            break
+    if not pairs:
+        return []
+
+    imprint_pairs = [(it.get("_pf_norm", ""), it.get("_pb_norm", "")) for it in PILL_DB]
+    exact_candidates = []
+    for vf, vb in pairs:
+        targets = [t for t in (vf, vb) if t]
+        hits = 0
+        for pf, pb in imprint_pairs:
+            ok = True
+            for t in targets:
+                if not ((pf and t in pf) or (pb and t in pb)):
+                    ok = False
+                    break
+            if ok:
+                hits += 1
+        if hits == 0:
+            continue
+        diff = _char_diff_count(f_norm, vf) + _char_diff_count(b_norm, vb)
+        exact_candidates.append((vf, vb, hits, diff))
+    if not exact_candidates:
+        return []
+    exact_candidates.sort(key=lambda c: (c[3], c[2]))
+
+    out = []
+    seen_pairs = set()
+    for vf, vb, _, _ in exact_candidates:
+        if len(out) >= limit:
+            break
+        items, is_strict, total = search_local_pill_db(
+            vf, vb, color, shape, form, line, name_hint="", return_total=True, color2_val=color2,
+        )
+        if int(total or 0) == 0:
+            continue
+        if (vf, vb) in seen_pairs:
+            continue
+        seen_pairs.add((vf, vb))
+        label = f"{vf} / {vb}" if (vf and vb) else (vf or vb)
+        out.append({
+            "front": vf,
+            "back": vb,
+            "label": label,
+            "total": int(total),
+            "is_strict": bool(is_strict),
+        })
+    return out
+
+
+def find_auto_corrected_imprint_match(front_txt: str = "", back_txt: str = "", color=None, shape=None, form=None, line=None, color2=None, name_hint: str = "", max_candidates: int = 48):
+    """AI 각인 오인식 자동 보정 — 원래 각인으로 DB 0건 + 각인 2글자 이상이면
+    혼동 그룹(H↔N↔M · O↔0 · I↔1↔L · B↔8 · 5↔S · 2↔Z · E↔F · C↔G · U↔V · P↔R)으로
+    1글자씩 치환한 후보 각인으로 DB를 자동 재검색한다.
+
+    반환: None 또는 {
+        'from_front', 'from_back', 'to_front', 'to_back',
+        'items', 'is_strict_match', 'total_count', 'label' (예: 'NVR → HVR')
+    }
+    """
+    if not PILL_DB:
+        return None
+    f_norm = clean_imprint_key(front_txt)
+    b_norm = clean_imprint_key(back_txt)
+    if not f_norm and not b_norm:
+        return None
+    if len(f_norm) < 2 and len(b_norm) < 2:
+        return None
+
+    f_vars = single_char_confusable_variants(f_norm) if len(f_norm) >= 2 else []
+    b_vars = single_char_confusable_variants(b_norm) if len(b_norm) >= 2 else []
+
+    candidates = []
+    seen = set()
+
+    def add(f, b):
+        if len(candidates) >= max_candidates:
+            return
+        if f == f_norm and b == b_norm:
+            return
+        key = (f, b)
+        if key in seen:
+            return
+        seen.add(key)
+        candidates.append(key)
+
+    for v in f_vars:
+        add(v, b_norm)
+    for v in b_vars:
+        add(f_norm, v)
+    for fv in f_vars:
+        for bv in b_vars:
+            add(fv, bv)
+    if not candidates:
+        return None
+
+    imprint_pairs = [(it.get("_pf_norm", ""), it.get("_pb_norm", "")) for it in PILL_DB]
+
+    def has_exact_hit(cf, cb):
+        targets = [t for t in (cf, cb) if t]
+        for pf, pb in imprint_pairs:
+            ok = True
+            for t in targets:
+                if not ((pf and t in pf) or (pb and t in pb)):
+                    ok = False
+                    break
+            if ok:
+                return True
+        return False
+
+    best = None
+    best_exact_full = False
+    best_strict = False
+    best_count = 0
+    for cf, cb in candidates:
+        if not has_exact_hit(cf, cb):
+            continue
+        items, strict, total = search_local_pill_db(
+            cf, cb, color, shape, form, line,
+            name_hint=name_hint, return_total=True, color2_val=color2, allow_similar=False,
+        )
+        if int(total or 0) == 0:
+            continue
+        exact_full = _has_exact_full_imprint_match(items, cf, cb)
+        if best is None:
+            better = True
+        elif exact_full != best_exact_full:
+            better = bool(exact_full)
+        elif bool(strict) != best_strict:
+            better = bool(strict)
+        else:
+            better = int(total) < best_count
+        if better:
+            best = (cf, cb, items, bool(strict), int(total))
+            best_exact_full = bool(exact_full)
+            best_strict = bool(strict)
+            best_count = int(total)
+    if best is None:
+        return None
+
+    cf, cb, items, strict, total = best
+    front_changed = cf != f_norm
+    back_changed = cb != b_norm
+    if front_changed and back_changed:
+        label = f"앞 {f_norm} → {cf} · 뒤 {b_norm} → {cb}"
+    elif front_changed:
+        label = f"{f_norm} → {cf}"
+    else:
+        label = f"{b_norm} → {cb}"
+    return {
+        "from_front": f_norm,
+        "from_back": b_norm,
+        "to_front": cf,
+        "to_back": cb,
+        "items": items,
+        "is_strict_match": strict,
+        "total_count": total,
+        "label": label,
+    }
+
 
 def search_local_drug_by_name(drug_query: str):
     if not PILL_DB or not drug_query:
@@ -495,6 +837,7 @@ def calc_pill_confidence(
     color2=None,
     is_strict_match=None,
     back_marked_none: bool = False,
+    auto_corrected: bool = False,
 ):
     """식약처 낱알 DB 매칭 결과를 실제 대조 조건과 함께 3단계 확신도로 판정한다.
 
@@ -556,6 +899,8 @@ def calc_pill_confidence(
             if name_matched and not visual_conflict and not back_none_conflict:
                 return "green", "✅ 확정에 가까움 · 유사문자 보정 + 추정 약품명 일치"
             return "amber", "🔍 유사문자 보정 일치 1건 · 원본 각인·외형 확인 필요"
+        if auto_corrected:
+            return "amber", "🔍 오인식 자동 보정 일치 1건 · 원본 각인·외형 확인 필요"
         if visual_conflict:
             return "amber", "🔍 후보 1건 · 외형 조건 불일치 — 확인 필요"
         if back_none_conflict:
@@ -623,7 +968,8 @@ def build_pill_condition_summary(
 
     notes = _pill_notes(items)
     if items:
-        sim_txt = "적용 (0↔O/1↔I↔L/5↔S/8↔B)" if any("유사문자 보정" in n for n in notes) else "미적용"
+        _legend = globals().get("CONFUSABLE_LEGEND", "0↔O/1↔I↔L/5↔S/8↔B/2↔Z/H↔N↔M/E↔F/C↔G/U↔V/P↔R")
+        sim_txt = f"적용 ({_legend})" if any("유사문자 보정" in n for n in notes) else "미적용"
     else:
         sim_txt = "해당 없음 (후보 0건)"
     matched_txt = " · ".join(matched) if matched else "없음"

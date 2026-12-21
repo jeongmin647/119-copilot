@@ -114,12 +114,16 @@ for key, default in [
     ("pill_uploader_ver", 0),
     ("pouch_uploader_ver", 0),
     ("rx_uploader_ver", 0),
+    ("pill_back_uploader_ver", 0),
+    ("pouch_back_uploader_ver", 0),
     ("pill_result_page", 1),
     ("pill_offline_mode", False),
     ("last_pill_file_id", ""),
     ("pill_rotate_deg", 0),
+    ("pill_back_rotate_deg", 0),
     ("last_pouch_file_id", ""),
     ("pouch_rotate_deg", 0),
+    ("pouch_back_rotate_deg", 0),
     ("pouch_pills", []),
     ("pill_analysis", ""),
     ("pill_drug_name", ""),
@@ -141,10 +145,15 @@ for key, default in [
     ("pill_ai_read", None),
     ("pouch_ai_read", None),
     ("rx_ai_read", None),
+    ("pill_auto_correction", None),
     ("pill_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT_SINGLE_PILL),
     ("pill_mask_mode", PRIVACY_MASK_MODE_BLACK),
+    ("pill_back_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT_SINGLE_PILL),
+    ("pill_back_mask_mode", PRIVACY_MASK_MODE_BLACK),
     ("pouch_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT),
     ("pouch_mask_mode", PRIVACY_MASK_MODE_BLACK),
+    ("pouch_back_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT),
+    ("pouch_back_mask_mode", PRIVACY_MASK_MODE_BLACK),
     ("rx_mask_top_pct", PRIVACY_MASK_DEFAULT_PCT),
     ("rx_mask_mode", PRIVACY_MASK_MODE_BLACK),
     ("appendix_focus_rule", ""),
@@ -169,6 +178,17 @@ def apply_pouch_pill(p_obj: dict):
     st.session_state["pill_drug_name"] = ""
     st.session_state["pill_analysis"] = ""
     st.session_state["pill_ai_read"] = None
+    _ac = p_obj.get("_auto_correction")
+    st.session_state["pill_auto_correction"] = (
+        {
+            "from_front": _ac.get("from_front", ""),
+            "from_back": _ac.get("from_back", ""),
+            "to_front": _ac.get("to_front", ""),
+            "to_back": _ac.get("to_back", ""),
+            "label": _ac.get("label", ""),
+        }
+        if isinstance(_ac, dict) and _ac.get("label") else None
+    )
     fc, bc, el = normalize_imprint_inputs(p_obj["front"], p_obj["back"], p_obj["line"])
     st.session_state["prev_pill_sig"] = (fc, bc, p_obj["color"], p_obj["shape"], p_obj["form"], el)
     st.session_state["auto_fill_kpic_from_mfds"] = True
@@ -194,11 +214,14 @@ def pouch_pill_btn_label(idx: int, p_obj: dict) -> str:
 def reset_pill_form():
     st.session_state["last_pill_file_id"] = ""
     st.session_state["pill_rotate_deg"] = 0
+    st.session_state["pill_back_rotate_deg"] = 0
     st.session_state["last_pouch_file_id"] = ""
     st.session_state["pouch_rotate_deg"] = 0
+    st.session_state["pouch_back_rotate_deg"] = 0
     st.session_state["pouch_pills"] = []
     st.session_state["pill_ai_read"] = None
     st.session_state["pouch_ai_read"] = None
+    st.session_state["pill_auto_correction"] = None
     st.session_state["pill_analysis"] = ""
     st.session_state["pill_drug_name"] = ""
     st.session_state["pill_front"] = ""
@@ -212,14 +235,28 @@ def reset_pill_form():
     st.session_state["pill_result_page"] = 1
     st.session_state["pill_uploader_ver"] = st.session_state.get("pill_uploader_ver", 0) + 1
     st.session_state["pouch_uploader_ver"] = st.session_state.get("pouch_uploader_ver", 0) + 1
+    st.session_state["pill_back_uploader_ver"] = st.session_state.get("pill_back_uploader_ver", 0) + 1
+    st.session_state["pouch_back_uploader_ver"] = st.session_state.get("pouch_back_uploader_ver", 0) + 1
     # v1.4: 보관 중인 업로드 사진과 위젯 상태도 함께 비운다.
-    for _cache_k in ("pill_img_cache", "pouch_img_cache"):
+    for _cache_k in ("pill_img_cache", "pouch_img_cache", "pill_back_img_cache", "pouch_back_img_cache"):
         st.session_state.pop(_cache_k, None)
     st.session_state["pill_widget_had_file"] = False
     st.session_state["pouch_widget_had_file"] = False
+    st.session_state["pill_back_widget_had_file"] = False
+    st.session_state["pouch_back_widget_had_file"] = False
 
 def show_more_pill_candidates():
     st.session_state["pill_result_page"] = int(st.session_state.get("pill_result_page", 1)) + 1
+
+def apply_imprint_suggestion(orig_front: str, orig_back: str, new_front: str, new_back: str):
+    """1탭 유사 각인 보정 칩 — 입력한 유사문자를 실제 DB 각인 제안으로 바꾸고 바로 재검색한다."""
+    if orig_front:
+        st.session_state["pill_front"] = new_front
+    if orig_back:
+        st.session_state["pill_back"] = new_back
+    st.session_state["pill_auto_correction"] = None
+    st.session_state["pill_drug_name"] = ""
+    st.session_state["pill_analysis"] = ""
 
 def _apply_db_pill_to_state(item, fallback_f, fallback_b, fallback_shape, fallback_color, drug_label, brief_text):
     if item:
@@ -241,6 +278,7 @@ def _apply_db_pill_to_state(item, fallback_f, fallback_b, fallback_shape, fallba
     st.session_state["pill_line"] = None
     st.session_state["pill_drug_name"] = drug_label
     st.session_state["pill_ai_read"] = None
+    st.session_state["pill_auto_correction"] = None
     fc, bc, el = normalize_imprint_inputs(pf, pb, None)
     st.session_state["prev_pill_sig"] = (fc, bc, color_v, shape_v, None, el)
     st.session_state["pill_analysis"] = brief_text
@@ -273,6 +311,10 @@ def apply_sample_photo(filename: str):
     st.session_state["pill_rot_deg"] = 0
     st.session_state["pill_analysis"] = None
     st.session_state["pill_ai_read"] = None
+    st.session_state["pill_auto_correction"] = None
+    st.session_state.pop("pill_back_img_cache", None)
+    st.session_state["pill_back_widget_had_file"] = False
+    st.session_state["pill_back_uploader_ver"] = st.session_state.get("pill_back_uploader_ver", 0) + 1
     st.session_state["pill_scan_target"] = MODE_SINGLE_PILL
     st.session_state["active_tab"] = TAB_PILL
     sync_nav_state()
@@ -654,6 +696,20 @@ if selected_tab == TAB_PILL:
             "알약 1정을 카메라로 가까이 촬영하세요",
             "pill",
         )
+        # v2.21: 낱알 1정 탭에도 선택적 뒷면 사진 업로더 — 2장을 함께 올리면 앞·뒤 동시 판독
+        with st.expander(
+            "➕ 뒷면 사진 추가 (선택) — 알약을 뒤집어 뒷면 각인까지 함께 판독",
+            expanded=bool(st.session_state.get("pill_back_img_cache") or st.session_state.get("pill_back_widget_had_file")),
+        ):
+            pill_back_file = render_image_input(
+                "➕ 뒷면 사진 추가 (선택)",
+                "뒤집은 알약 뒷면을 촬영하세요",
+                "pill_back",
+            )
+            if pill_back_file is not None:
+                st.caption("📸 앞면 + 뒷면 2장이 모두 있으면 두 장을 함께 판독합니다.")
+        if pill_file is not None and pill_back_file is not None:
+            st.info("📸 앞면 + 뒷면 2장으로 정확도를 높여 판독합니다.")
         pill_photo_ready = pill_file is not None
 
         if pill_file is None:
@@ -678,7 +734,26 @@ if selected_tab == TAB_PILL:
             if cur_deg:
                 st.caption(f"↻ 회전 {cur_deg}° 적용됨")
 
-            cur_pill_id = f"{getattr(pill_file, 'file_id', pill_file.name)}_{pill_file.size}_{cur_deg}"
+            # v2.21: 뒷면 사진이 있으면 같은 방식으로 전처리·개인정보 가림 후 2장을 함께 판독한다.
+            pill_back_masked = None
+            pill_back_privacy_safe = True
+            pill_back_id_part = ""
+            if pill_back_file is not None:
+                try:
+                    pill_back_deg = st.session_state.get("pill_back_rotate_deg", 0)
+                    pb_orig, pb_proc = prepare_image(pill_back_file, pill_back_deg)
+                except Exception:
+                    st.error("이미지 파일(JPG/PNG)만 업로드해 주세요.")
+                    st.stop()
+                pill_back_masked, pill_back_privacy_safe, pill_back_mask_pct, pill_back_mask_mode = render_privacy_mask_controls(
+                    "pill_back", pb_proc, "last_pill_file_id",
+                    default_pct=PRIVACY_MASK_DEFAULT_PCT_SINGLE_PILL, offline=offline_mode, pill_overlap_check=True
+                )
+                if pill_back_deg:
+                    st.caption(f"↻ 뒷면 사진 회전 {pill_back_deg}° 적용됨")
+                pill_back_id_part = f"_b{getattr(pill_back_file, 'file_id', pill_back_file.name)}_{pill_back_file.size}_{pill_back_deg}"
+
+            cur_pill_id = f"{getattr(pill_file, 'file_id', pill_file.name)}_{pill_file.size}_{cur_deg}{pill_back_id_part}"
             if cur_pill_id != st.session_state.get("pill_flow_file_id"):
                 st.session_state["pill_flow_file_id"] = cur_pill_id
                 st.session_state["pill_flow_started_at"] = time.perf_counter()
@@ -687,16 +762,20 @@ if selected_tab == TAB_PILL:
                 st.info("🔌 AI 미사용 모드 — 사진 자동 판독(AI)을 실행하지 않습니다. 아래 2번 칸에 각인·외형을 직접 입력해 검색하세요.")
             elif not pill_privacy_safe:
                 st.warning("🔒 가림 후에도 개인정보 패턴이 감지되어 AI 전송을 보류했습니다. 위 가림 비율을 늘리거나 가림 방식을 바꾼 뒤 다시 시도해 주세요.")
+            elif pill_back_file is not None and not pill_back_privacy_safe:
+                st.warning("🔒 뒷면 사진에서 개인정보 패턴이 감지되어 AI 전송을 보류했습니다. 위 가림 비율을 늘리거나 가림 방식을 바꾼 뒤 다시 시도해 주세요.")
             elif cur_pill_id != st.session_state["last_pill_file_id"]:
-                pill_prompt = build_pill_prompt()
+                has_back_photo = pill_back_file is not None
+                pill_prompt = build_pill_prompt(with_back=has_back_photo)
+                _pill_contents = [pill_prompt, p_masked] + ([pill_back_masked] if has_back_photo else [])
                 with st.status("⚡ AI 알약 판독 진행 중...", expanded=True) as status:
                     try:
                         mask_note = f"상단 {pill_mask_pct}% {pill_mask_mode}" if pill_mask_pct > 0 else "가림 없음(0%)"
                         st.write(f"① 이미지 선명도 · 대비 보정 · 개인정보 가림 적용 완료 ({mask_note})")
-                        st.write("② 각인 문자 · 분할선 · 외형 AI 판독 중...")
+                        st.write("② 각인 문자 · 분할선 · 외형 AI 판독 중..." + (" (앞면 + 뒷면 2장)" if has_back_photo else ""))
                         _t_ai0 = time.perf_counter()
                         p_res = call_gemini_safe(
-                            [pill_prompt, p_masked],
+                            _pill_contents,
                             {"temperature": 0.1, "max_output_tokens": 450},
                         )
                         _ai_ms_list = [round((time.perf_counter() - _t_ai0) * 1000, 1)]
@@ -717,7 +796,7 @@ if selected_tab == TAB_PILL:
                             for _extra_i in range(AI_REREAD_EXTRA_COUNT):
                                 _t_ai1 = time.perf_counter()
                                 p_res = call_gemini_safe(
-                                    [pill_prompt, p_masked],
+                                    _pill_contents,
                                     {"temperature": 0.1, "max_output_tokens": 450},
                                 )
                                 _ai_ms_list.append(round((time.perf_counter() - _t_ai1) * 1000, 1))
@@ -773,6 +852,7 @@ if selected_tab == TAB_PILL:
                             "readings": len(readings), "low_conf": bool(_low_conf),
                             "ai_ms": _ai_ms_list, "total_ms": _flow_total_ms,
                             "raw": _raw_first,
+                            "two_photo": bool(has_back_photo),
                         }
                         st.session_state["pill_analysis"] = brief
                         st.session_state["auto_fill_kpic_from_mfds"] = True
@@ -784,6 +864,8 @@ if selected_tab == TAB_PILL:
                         st.error(f"알약 자동 판독 오류: {e}")
 
             render_rotation_controls("pill_rotate_deg", "last_pill_file_id", "pill")
+            if pill_back_file is not None:
+                render_rotation_controls("pill_back_rotate_deg", "last_pill_file_id", "pill_back")
 
     else:
         render_section_help(
@@ -794,10 +876,24 @@ if selected_tab == TAB_PILL:
         )
         st.warning("⚠️ **비권장 기능:** 약포지나 바닥에 흩어진 여러 알약을 한 번에 찍어 다중 검색하는 기능입니다. 비닐 빛 반사·겹침·뒤집힌 알약 때문에 인식률이 낮습니다. 가급적 **낱알 1정 촬영** 또는 아래 **식별문자 직접 입력**을 이용해 주세요.")
         pouch_file = render_image_input(
-            "📸 약포지 · 여러 알 한꺼번에 촬영 또는 앨범 선택",
+            "📸 약포지 · 여러 알 앞면 촬영 또는 앨범 선택",
             "여러 알약이 한 화면에 다 들어오게 담아 촬영하세요",
             "pouch",
         )
+        # v2.21: 다중 스캔 앞면/뒷면 2개 업로더 — 1장만 올려도 동작, 2장 모두 올리면 좌우 대칭 매칭 2장 동시 판독
+        with st.expander(
+            "➕ 뒷면 사진 추가 (선택) — 약포지를 좌우로 뒤집어 뒷면까지 함께 판독",
+            expanded=bool(st.session_state.get("pouch_back_img_cache") or st.session_state.get("pouch_back_widget_had_file")),
+        ):
+            pouch_back_file = render_image_input(
+                "➕ 뒷면 사진 추가 (선택 · 약포지를 좌우로 뒤집어 촬영)",
+                "약포지를 뒤집어 뒷면을 촬영하세요",
+                "pouch_back",
+            )
+            if pouch_back_file is not None:
+                st.caption("📸 앞면 + 뒷면 2장이 모두 있으면 약포지를 좌우로 뒤집은 대칭 위치·모양·색상으로 알약을 짝지어 판독합니다.")
+        if pouch_file is not None and pouch_back_file is not None:
+            st.info("📸 앞면 + 뒷면 2장으로 정확도를 높여 판독합니다.")
         pill_photo_ready = pouch_file is not None
 
         if pouch_file is None:
@@ -818,41 +914,45 @@ if selected_tab == TAB_PILL:
             if cur_p_deg:
                 st.caption(f"↻ 회전 {cur_p_deg}° 적용됨")
 
-            cur_pouch_id = f"{getattr(pouch_file, 'file_id', pouch_file.name)}_{pouch_file.size}_{cur_p_deg}"
+            # v2.21: 뒷면 사진이 있으면 같은 방식으로 전처리·개인정보 가림 후 2장을 함께 판독한다.
+            pouch_back_masked = None
+            pouch_back_privacy_safe = True
+            pouch_back_id_part = ""
+            if pouch_back_file is not None:
+                try:
+                    cur_pb_deg = st.session_state.get("pouch_back_rotate_deg", 0)
+                    pbo_orig, pbo_proc = prepare_image(pouch_back_file, cur_pb_deg)
+                except Exception:
+                    st.error("이미지 파일(JPG/PNG)만 업로드해 주세요.")
+                    st.stop()
+                pouch_back_masked, pouch_back_privacy_safe, pouch_back_mask_pct, pouch_back_mask_mode = render_privacy_mask_controls(
+                    "pouch_back", pbo_proc, "last_pouch_file_id", default_pct=PRIVACY_MASK_DEFAULT_PCT, offline=offline_mode
+                )
+                if cur_pb_deg:
+                    st.caption(f"↻ 뒷면 사진 회전 {cur_pb_deg}° 적용됨")
+                pouch_back_id_part = f"_b{getattr(pouch_back_file, 'file_id', pouch_back_file.name)}_{pouch_back_file.size}_{cur_pb_deg}"
+
+            cur_pouch_id = f"{getattr(pouch_file, 'file_id', pouch_file.name)}_{pouch_file.size}_{cur_p_deg}{pouch_back_id_part}"
             if offline_mode:
                 st.info("🔌 AI 미사용 모드 — 약포지·여러 알 자동 분리(AI)를 실행하지 않습니다. 낱알 1정 모드에서 각인·외형을 직접 입력하거나 아래 약 이름 검색을 이용하세요.")
             elif not pouch_privacy_safe:
                 st.warning("🔒 가림 후에도 개인정보 패턴이 감지되어 AI 전송을 보류했습니다. 위 가림 비율을 늘리거나 가림 방식을 바꾼 뒤 다시 시도해 주세요.")
+            elif pouch_back_file is not None and not pouch_back_privacy_safe:
+                st.warning("🔒 뒷면 사진에서 개인정보 패턴이 감지되어 AI 전송을 보류했습니다. 위 가림 비율을 늘리거나 가림 방식을 바꾼 뒤 다시 시도해 주세요.")
             elif cur_pouch_id != st.session_state["last_pouch_file_id"]:
-                pouch_prompt = """
-                당신은 119 구급대원을 보조하는 의약품 외형 분리 AI입니다.
-                사진 속 약포지 또는 바닥에 흩어진 여러 알약들을 하나씩 분리해 식약처(MFDS) 낱알검색 기준으로 JSON 배열로만 출력하세요.
-                음각 분할선(-, +)은 절대 문자(1, I, T 등)로 읽지 마세요.
-                원형 테두리를 따라 둥글게 새겨진 곡선 각인은 12시 방향부터 시계방향으로 읽어 이어서 적으세요.
-                사진에 보이는 면이 앞면인지 뒷면인지 단정하지 말고 보이는 문자만 그대로 적으세요.
-                같은 약이 앞·뒤로 함께 보이면 한 객체의 front와 back에 나누어 적으세요. 다만 한 면이 무지(글자 없음, 분할선·십자홈·원형 테두리만 있음)면 반드시 '' 또는 '없음'으로 적고 절대 각인을 만들어내지 마세요. 보이지 않는 각인은 추측하지 말고 '없음'으로 적으세요. (분할선·십자홈·원형 테두리만 있는 면은 각인이 아닌 것으로 본다.)
-
-                각 객체 형식:
-                {
-                  "front": "표면에 보이는 영어/숫자 각인 (대문자, 분할선 위아래 두 줄 각인은 위→아래 순서대로 합치고 ·/-/공백 제거. 예: D·W / LXN → DWLXN. 없으면 '')",
-                  "back": "반대편 면의 각인. 무지(분할선·십자홈만 있는 면)이거나 없으면 ''", 
-                  "color": "식약처 16색 중 1개만: 하양, 노랑, 주황, 분홍, 빨강, 갈색, 연두, 초록, 청록, 파랑, 남색, 자주, 보라, 회색, 검정, 투명",
-                  "shape": "식약처 모양 중 1개만: 원형, 타원형, 반원형, 삼각형, 사각형, 마름모, 장방형, 오각형, 육각형, 팔각형, 기타",
-                  "form": "식약처 제형 중 1개만: 정제, 경질, 연질, 기타",
-                  "line": "식약처 분할선 중 1개만: 없음, +형, -형, 기타 (홈 유무가 불확실하면 '모름')",
-                  "note": "각인 유무 또는 뒤집힘 여부 등 1줄 현장 메모"
-                }
-                """
+                has_pouch_back = pouch_back_file is not None
+                pouch_prompt = build_pouch_prompt(with_back=has_pouch_back)
+                _pouch_contents = [pouch_prompt, po_masked] + ([pouch_back_masked] if has_pouch_back else [])
                 with st.status("⚡ 약포지 · 여러 알 분리 분석 중...", expanded=True) as status:
                     try:
                         st.write(f"① 약포지·여러 알 이미지 선명도 보정 · 개인정보 가림 적용 완료 (상단 {pouch_mask_pct}% {pouch_mask_mode})")
-                        st.write("② 개별 알약 위치 · 외형 · 각인 분리 중...")
+                        st.write("② 개별 알약 위치 · 외형 · 각인 분리 중..." + (" (앞면 + 뒷면 2장)" if has_pouch_back else ""))
                         _t_po0 = time.perf_counter()
                         po_res = call_gemini_safe(
-                            [pouch_prompt, po_masked],
+                            _pouch_contents,
                             {
                                 "temperature": 0.1,
-                                "max_output_tokens": 900,
+                                "max_output_tokens": 1200,
                                 "response_mime_type": "application/json",
                             },
                         )
@@ -894,10 +994,28 @@ if selected_tab == TAB_PILL:
                         #         AI가 읽은 결과를 'AI 사진 판독 결과' 카드용으로 보관한다.
                         for c_pill in clean_pills:
                             _c_fc, _c_bc, _c_el = normalize_imprint_inputs(c_pill["front"], c_pill["back"], c_pill["line"])
-                            _c_items, _, _c_total = search_local_pill_db(
+                            _c_items, _c_strict, _c_total = search_local_pill_db(
                                 _c_fc, _c_bc, c_pill["color"], c_pill["shape"], c_pill["form"], _c_el,
-                                return_total=True,
+                                return_total=True, allow_similar=False,
                             )
+                            if int(_c_total or 0) == 0:
+                                # v2.21 — AI 오인식 자동 보정: 0건 + 각인 2글자 이상이면 1글자 혼동 치환 후보로 재검색
+                                _ac = find_auto_corrected_imprint_match(
+                                    _c_fc, _c_bc, c_pill["color"], c_pill["shape"], c_pill["form"], _c_el,
+                                )
+                                if _ac:
+                                    c_pill["_auto_correction"] = {
+                                        "from_front": _ac["from_front"], "from_back": _ac["from_back"],
+                                        "to_front": _ac["to_front"], "to_back": _ac["to_back"],
+                                        "label": _ac["label"],
+                                    }
+                                    c_pill["_db_matches"] = int(_ac["total_count"])
+                                    continue
+                                # 자동 보정도 실패하면 기존처럼 유사문자 보정(rank 3) 결과라도 보여 준다.
+                                _c_items, _c_strict, _c_total = search_local_pill_db(
+                                    _c_fc, _c_bc, c_pill["color"], c_pill["shape"], c_pill["form"], _c_el,
+                                    return_total=True, allow_similar=True,
+                                )
                             c_pill["_db_matches"] = int(_c_total)
 
                         st.session_state["last_pouch_file_id"] = cur_pouch_id
@@ -906,6 +1024,7 @@ if selected_tab == TAB_PILL:
                             "pills": [dict(p) for p in clean_pills],
                             "ai_ms": _po_ms,
                             "raw": mask_sensitive_info(po_res.text or ""),
+                            "two_photo": bool(has_pouch_back),
                         }
                         status.update(label=f"✅ 총 {len(clean_pills)}개 알약 분리 완료!", state="complete", expanded=False)
                         st.rerun()
@@ -914,12 +1033,16 @@ if selected_tab == TAB_PILL:
                         st.error(f"약포지 · 여러 알 분리 분석 오류: {e}")
 
             render_rotation_controls("pouch_rotate_deg", "last_pouch_file_id", "pouch")
+            if pouch_back_file is not None:
+                render_rotation_controls("pouch_back_rotate_deg", "last_pouch_file_id", "pouch_back")
 
         if st.session_state["pouch_pills"]:
             # v1.4-T: 💊 낱알 1정 · 📄 처방전과 같은 모양의 'AI 사진 판독 결과' 카드
             _pouch_conf_lv, _pouch_conf_tx = calc_pouch_confidence(st.session_state["pouch_pills"])
             _pouch_ai_r = st.session_state.get("pouch_ai_read") or {}
             _pouch_meta = []
+            if _pouch_ai_r.get("two_photo"):
+                _pouch_meta.append("📸 앞+뒤 2장 판독")
             _pouch_sec = fmt_ai_sec(_pouch_ai_r.get("ai_ms"))
             if _pouch_sec:
                 _pouch_meta.append(f"⏱ AI 판독 {_pouch_sec}")
@@ -951,7 +1074,7 @@ if selected_tab == TAB_PILL:
         "- 음각 분할선(-, +)은 글자가 아닙니다.\n"
         "- 위 `DW` / 아래 `LXN` → `DWLXN`으로 붙여서 입력",
     )
-    st.caption("※ 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`) 자동 보정 · 각인 없는 무지 연질캡슐은 색·모양·제형만 입력해도 후보가 나옵니다")
+    st.caption("※ 유사 문자(`0↔O`, `1↔I↔L`, `5↔S`, `8↔B`, `2↔Z`, `H↔N↔M`, `E↔F`, `C↔G`, `U↔V`, `P↔R`) 자동 보정 · 각인 없는 무지 연질캡슐은 색·모양·제형만 입력해도 후보가 나옵니다")
 
     col_f, col_b = st.columns(2)
     with col_f:
@@ -998,15 +1121,61 @@ if selected_tab == TAB_PILL:
     st.session_state["prev_pill_sig"] = cur_pill_sig
 
     has_any_input = any([front_clean, back_clean, sel_color, sel_color2, sel_shape, sel_form, line_for_cond])
+    _pill_ai_r = st.session_state.get("pill_ai_read")
+    _is_ai_sig = bool(_pill_ai_r and _pill_ai_r.get("sig") == cur_pill_sig)
+    _prev_corr = st.session_state.get("pill_auto_correction")
+    if _prev_corr and not (
+        isinstance(_prev_corr, dict)
+        and _prev_corr.get("from_front") == clean_imprint_key(front_clean)
+        and _prev_corr.get("from_back") == clean_imprint_key(back_clean)
+    ):
+        st.session_state["pill_auto_correction"] = None
+        _prev_corr = None
+    _try_auto_correct = _is_ai_sig or bool(
+        isinstance(_prev_corr, dict)
+        and _prev_corr.get("from_front") == clean_imprint_key(front_clean)
+        and _prev_corr.get("from_back") == clean_imprint_key(back_clean)
+    )
+    pill_auto_correction = None
+    pill_suggestions = []
     if has_any_input:
         # AI 추정 약품명(pill_drug_name) 일치 항목을 정렬 최우선으로 부스트 + 전체 건수 반환
         _t_db0 = time.perf_counter()
-        pill_items, is_strict_match, pill_total_count = search_local_pill_db(
-            front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line,
-            name_hint=st.session_state.get("pill_drug_name", ""),
-            return_total=True,
-            color2_val=sel_color2,
-        )
+        _name_hint = st.session_state.get("pill_drug_name", "")
+        if _try_auto_correct:
+            # v2.21 — AI 판독 결과: 먼저 정확/부분 매칭만 시도 (유사문자 자동 fallback 제외)
+            pill_items, is_strict_match, pill_total_count = search_local_pill_db(
+                front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line,
+                name_hint=_name_hint, return_total=True, color2_val=sel_color2, allow_similar=False,
+            )
+            if int(pill_total_count or 0) == 0:
+                # v2.21 — 0건 + 각인 2글자 이상이면 혼동 그룹 1글자 치환 후보로 자동 재검색
+                _ac = find_auto_corrected_imprint_match(
+                    front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line,
+                    color2=sel_color2, name_hint=_name_hint,
+                )
+                if _ac:
+                    pill_items = _ac["items"]
+                    is_strict_match = _ac["is_strict_match"]
+                    pill_total_count = _ac["total_count"]
+                    pill_auto_correction = {
+                        "from_front": _ac["from_front"], "from_back": _ac["from_back"],
+                        "to_front": _ac["to_front"], "to_back": _ac["to_back"],
+                        "label": _ac["label"],
+                    }
+                    st.session_state["pill_auto_correction"] = pill_auto_correction
+                else:
+                    st.session_state["pill_auto_correction"] = None
+                    # 자동 보정도 실패하면 기존처럼 유사문자 보정(rank 3) 결과라도 보여 준다.
+                    pill_items, is_strict_match, pill_total_count = search_local_pill_db(
+                        front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line,
+                        name_hint=_name_hint, return_total=True, color2_val=sel_color2, allow_similar=True,
+                    )
+        else:
+            pill_items, is_strict_match, pill_total_count = search_local_pill_db(
+                front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line,
+                name_hint=_name_hint, return_total=True, color2_val=sel_color2,
+            )
         _db_ms = round((time.perf_counter() - _t_db0) * 1000, 2)
         if st.session_state.get("pill_timing_pending"):
             st.session_state["pill_timing_pending"] = False
@@ -1016,6 +1185,24 @@ if selected_tab == TAB_PILL:
                 _db_ms, st.session_state.get("pill_timing_readings"), st.session_state.get("pill_timing_ai_ms"),
                 _total_to_result_ms, pill_total_count,
             )
+        # 1탭 유사 각인 보정 제안 — 정확 일치가 없거나(0건) 유사문자 보정에만 의존한 결과일 때
+        if pill_auto_correction is None:
+            _has_exact_item = any("유사문자 보정" not in str(it.get("_matched_note", "")) for it in pill_items)
+            if int(pill_total_count or 0) == 0 or not _has_exact_item:
+                pill_suggestions = suggest_confusable_imprints(
+                    front_clean, back_clean, sel_color, sel_shape, sel_form, effective_line,
+                    color2=sel_color2, limit=3,
+                )
+        else:
+            # 자동 보정 결과도 입력칸에 바로 적용할 수 있는 보정 칩으로 함께 보여 준다.
+            _cf = pill_auto_correction["to_front"]
+            _cb = pill_auto_correction["to_back"]
+            pill_suggestions = [{
+                "front": _cf, "back": _cb,
+                "label": (f"{_cf} / {_cb}" if (_cf and _cb) else (_cf or _cb)),
+                "total": int(pill_total_count or 0),
+                "is_strict": bool(is_strict_match),
+            }]
     else:
         pill_items, is_strict_match, pill_total_count = [], False, 0
 
@@ -1036,17 +1223,28 @@ if selected_tab == TAB_PILL:
 
     pill_total_display = max(pill_total_count, len(pill_items))
     if has_any_input:
+        # v2.21 — 자동 보정으로 찾은 경우 확신도·대조 조건 요약은 보정된 각인 기준으로 계산한다.
+        _eff_front = pill_auto_correction["to_front"] if pill_auto_correction else front_clean
+        _eff_back = pill_auto_correction["to_back"] if pill_auto_correction else back_clean
+        if pill_auto_correction:
+            st.info(
+                f"🔍 오인식 자동 보정: {pill_auto_correction['label']} — "
+                "AI가 잘못 읽은 각인 1글자를 혼동 문자(H↔N↔M 등)로 바꿔 재검색한 결과입니다. 원본 각인·외형을 확인하세요."
+            )
         # 결과 최상단: AI 판독 카드(사진 판독 직후) 또는 식약처 DB 매칭 3단계 확신도 배지
         conf_level, conf_text = calc_pill_confidence(
-            pill_items, pill_total_count, front_clean, back_clean,
+            pill_items, pill_total_count, _eff_front, _eff_back,
             color=sel_color, shape=sel_shape, form=sel_form, line=effective_line,
             color2=sel_color2, is_strict_match=is_strict_match, back_marked_none=back_marked_none,
+            auto_corrected=bool(pill_auto_correction),
         )
         _pill_ai_r = st.session_state.get("pill_ai_read")
         # 카드에는 낱알 1정 사진 판독값이 들어가므로, 낱알 1정 모드에서 그 값이 그대로일 때만 보인다.
         # (다중 스캔은 자체 카드를 쓰고, 여기서는 기존처럼 확신도 배지만 보인다)
         if _pill_ai_r and is_single_mode and _pill_ai_r.get("sig") == cur_pill_sig:
             _ai_meta = []
+            if _pill_ai_r.get("two_photo"):
+                _ai_meta.append("📸 앞+뒤 2장 판독")
             _n_read = int(_pill_ai_r.get("readings") or 1)
             if _n_read >= 2:
                 _ai_meta.append(f"🔁 저확신으로 {_n_read}회 자동 재판독 · 다수결 확정")
@@ -1061,7 +1259,10 @@ if selected_tab == TAB_PILL:
             render_ai_read_card(
                 conf_level,
                 conf_text,
-                build_pill_ai_read_rows(_pill_ai_r, pill_total_display, is_strict_match),
+                build_pill_ai_read_rows(
+                    _pill_ai_r, pill_total_display, is_strict_match,
+                    auto_note=(pill_auto_correction["label"] if pill_auto_correction else ""),
+                ),
                 meta=" · ".join(_ai_meta),
                 raw_text=_pill_ai_r.get("raw") or "",
                 raw_title="📄 AI 1차 판독 원문 보기",
@@ -1071,21 +1272,34 @@ if selected_tab == TAB_PILL:
         # v1.4-T-1220: 대조한 조건 / 비어 있는 조건 / 유사문자 보정 여부를 1줄 캡션으로 표시 (카드 레이아웃 유지)
         st.caption(
             build_pill_condition_summary(
-                front_clean, back_clean,
+                _eff_front, _eff_back,
                 color=sel_color, shape=sel_shape, form=sel_form, line=effective_line,
                 color2=sel_color2, items=pill_items, back_marked_none=back_marked_none,
             )
         )
+        # 1탭 유사 각인 보정 칩 — 결과 바로 아래에서 누르면 입력을 바꾸고 즉시 재검색
+        if pill_suggestions:
+            with st.container(border=True, key="imprint-suggestion-box"):
+                st.caption("💡 혹시 이 각인인가요? 눌러서 바로 다시 검색")
+                for _sugg_i, _sugg in enumerate(pill_suggestions):
+                    _sugg_key = hashlib.md5(f"{_sugg['front']}|{_sugg['back']}|{_sugg_i}".encode("utf-8")).hexdigest()[:10]
+                    st.button(
+                        f"🔍 유사 각인 보정: {_sugg['label']} ({_sugg['total']}건)",
+                        key=f"pill_sugg_{_sugg_key}",
+                        on_click=apply_imprint_suggestion,
+                        args=(front_clean, back_clean, _sugg["front"], _sugg["back"]),
+                        use_container_width=True,
+                    )
 
     pill_rf_ids = render_redflag_alerts([st.session_state.get("pill_drug_name", "")], pill_items, is_single_pill_tab=True, prefix="pill_rf") or set()
 
     if run_criteria_ai:
         if has_any_input:
             cond_list = []
-            if front_clean:
-                cond_list.append(f"앞면각인:{front_clean}")
-            if back_clean:
-                cond_list.append(f"뒷면각인:{back_clean}")
+            if _eff_front:
+                cond_list.append(f"앞면각인:{_eff_front}")
+            if _eff_back:
+                cond_list.append(f"뒷면각인:{_eff_back}")
             if sel_shape:
                 cond_list.append(f"모양:{sel_shape}")
             if sel_color:

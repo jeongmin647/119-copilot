@@ -1890,7 +1890,7 @@ def render_ai_read_card(
 
 
 
-def build_pill_ai_read_rows(ai: dict, db_total: int, is_strict: bool):
+def build_pill_ai_read_rows(ai: dict, db_total: int, is_strict: bool, auto_note: str = ""):
     """💊 낱알 1정: AI가 읽은 각인·외형·추정 약품 + DB 대조 근거 행을 만든다."""
     front = ai.get("front") or "없음"
     back = ai.get("back") or "없음"
@@ -1898,12 +1898,15 @@ def build_pill_ai_read_rows(ai: dict, db_total: int, is_strict: bool):
     vis = [x for x in [ai.get("color"), color2, ai.get("shape"), ai.get("form")] if x]
     line_v = ai.get("line")
     line_txt = f" · 분할선 {line_v}" if line_v and line_v != LINE_UNKNOWN else ""
-    return [
+    rows = [
         ("읽은 각인", f"앞 [{front}] · 뒤 [{back}]"),
         ("읽은 외형", (" · ".join(vis) if vis else "미상") + line_txt),
         ("추정 약품", ai.get("drug") or "없음"),
         ("DB 대조", (f"식약처 낱알 DB 정확 일치 후보 {db_total}건" if is_strict else f"식약처 낱알 DB 후보 {db_total}건")),
     ]
+    if auto_note:
+        rows.append(("오인식 자동 보정", f"🔍 {auto_note} · 1글자 혼동 치환 후 재검색"))
+    return rows
 
 
 def build_pouch_ai_read_rows(pills: list):
@@ -1914,7 +1917,12 @@ def build_pouch_ai_read_rows(pills: list):
         f_txt = p.get("front") or "-"
         b_txt = p.get("back") or "-"
         vis = "/".join([x for x in [p.get("color"), p.get("shape"), p.get("form")] if x]) or "외형 미상"
-        lines.append(f"{idx}번 앞[{f_txt}] 뒤[{b_txt}] · {vis}")
+        line_txt = f"{idx}번 앞[{f_txt}] 뒤[{b_txt}] · {vis}"
+        ac = p.get("_auto_correction") or {}
+        ac_label = ac.get("label") if isinstance(ac, dict) else ""
+        if ac_label:
+            line_txt += f" · 🔍 오인식 자동 보정: {ac_label}"
+        lines.append(line_txt)
     matched = sum(1 for p in pills if int(p.get("_db_matches", 0) or 0) > 0)
     return [
         ("읽은 알약", f"{len(pills)}개 분리\n" + "\n".join(lines)),
