@@ -104,7 +104,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: p.isDark ? Colors.white : p.line, width: 1),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: p.isDark ? 0.35 : 0.06),
@@ -269,23 +268,18 @@ class _ModeCard extends StatelessWidget {
     final p = AppPalette.of(context);
     final tagBg = tagTone == _TagTone.amber ? p.amberSoft : p.navySoft;
     final tagFg = tagTone == _TagTone.amber ? p.amberFg : p.navy;
-    final tagBorder = tagTone == _TagTone.amber ? p.amberBorder : p.navyBorder;
-    return Material(
-      color: p.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(
-          color: highlight ? p.primary.withValues(alpha: 0.55) : p.line,
-          width: highlight ? 1.5 : 1,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: Key('home-card-${appTabKey(tab)}'),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(15, 16, 12, 16),
-          child: Row(
+    return Container(
+      decoration: appCardDecoration(p, radius: 20),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: Key('home-card-${appTabKey(tab)}'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(15, 16, 12, 16),
+            child: Row(
             children: [
               Container(
                 width: 54,
@@ -322,7 +316,6 @@ class _ModeCard extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: tagBg,
                               borderRadius: BorderRadius.circular(7),
-                              border: Border.all(color: tagBorder, width: 1),
                             ),
                             child: Text(
                               tag!,
@@ -350,6 +343,7 @@ class _ModeCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

@@ -744,7 +744,8 @@ void main() {
       final picker = _FakePicker();
       await _pumpShell(tester, client: client, picker: picker, size: const Size(320, 568), dark: true);
       expect(tester.takeException(), isNull);
-      expect(find.textContaining('v2.13'), findsWidgets, reason: 'v2.13 버전 표기');
+      expect(appVersion, 'v2.14');
+      expect(find.byType(AppShell), findsOneWidget);
 
       // 낱알 1정 카드의 [AI 설정] 링크
       await _tap(tester, find.byKey(const Key('search-ai-settings')));

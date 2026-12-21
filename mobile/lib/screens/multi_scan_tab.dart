@@ -135,8 +135,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                 decoration: BoxDecoration(
                   color: p.amberSoft,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: p.amberBorder, width: 1),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -403,11 +402,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
     return Container(
       key: const Key('multi-ai-result-card'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.line, width: 1),
-      ),
+      decoration: appCardDecoration(p, radius: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -562,8 +557,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
             decoration: BoxDecoration(
               color: p.amberSoft,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: p.amberBorder, width: 1),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
               '오프라인 DB에서 일치하는 약을 찾지 못했습니다. AI 판독값을 참고해 아래 약품명 즉시 검색으로 이름을 직접 확인해 보세요.',
@@ -701,10 +695,9 @@ class _CountStepButton extends StatelessWidget {
       enabled: enabled,
       label: semanticsLabel,
       child: Material(
-        color: p.surface,
+        color: p.track,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: enabled ? p.lineStrong : p.line, width: 1),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/core/app_theme.dart';
+import '../lib/core/recent_pills_store.dart';
 import '../lib/main.dart';
 import '../lib/screens/app_shell.dart';
 import '../lib/screens/home_screen.dart';
@@ -41,7 +42,10 @@ Future<void> _pumpHome(WidgetTester tester, {Size size = const Size(412, 1500)})
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(const PillScanApp());
+  await tester.pumpWidget(PillScanApp(
+    splashDuration: Duration.zero,
+    recentStore: RecentPillsStore.memory(),
+  ));
   await _waitFor(tester, find.byType(HomeScreen));
   expect(find.byType(HomeScreen), findsOneWidget);
 }
@@ -71,10 +75,12 @@ void _expectNoEmoji(WidgetTester tester, String where) {
   }
 }
 
-Material _tabMaterial(WidgetTester tester, String key) {
-  return tester.widget<Material>(
-    find.ancestor(of: find.byKey(Key('tab-$key')), matching: find.byType(Material)).first,
+/// v2.14 — 하단 4탭 네비게이션 바의 선택 표시(라벨 색)를 읽는다 (선택: 메인 블루 · 비선택: 연한 회색)
+Color _tabLabelColor(WidgetTester tester, String key) {
+  final text = tester.widget<Text>(
+    find.descendant(of: find.byKey(Key('tab-$key')), matching: find.byType(Text)),
   );
+  return text.style!.color!;
 }
 
 Future<void> _verifyVectorFilterChips(WidgetTester tester, {required bool dark}) async {
@@ -442,9 +448,9 @@ void main() {
     );
     await _settle(tester, 500);
     expect(find.byKey(const Key('multi-search-field')), findsOneWidget);
-    expect(_tabMaterial(tester, 'multi').color, AppPalette.light.primary,
-        reason: '스와이프 후 2번째 탭 인디케이터가 즉시 활성화된다');
-    expect(_tabMaterial(tester, 'single').color, Colors.transparent);
+    expect(_tabLabelColor(tester, 'multi'), AppPalette.light.primary,
+        reason: '스와이프 후 2번째 탭이 즉시 활성화된다');
+    expect(_tabLabelColor(tester, 'single'), AppPalette.light.ink3);
     _expectNoEmoji(tester, '다중 스캔');
 
     // 오른쪽 스와이프로 1번째 칸 복귀 → 입력값 유지(keep-alive)
@@ -456,7 +462,7 @@ void main() {
     expect(find.byKey(const Key('search-front-field')), findsOneWidget);
     final frontField = tester.widget<TextField>(find.byKey(const Key('search-front-field')));
     expect(frontField.controller!.text, '75', reason: '탭을 스와이프해 떠났다 돌아와도 입력한 각인이 유지된다');
-    expect(_tabMaterial(tester, 'single').color, AppPalette.light.primary);
+    expect(_tabLabelColor(tester, 'single'), AppPalette.light.primary);
 
     // 나머지 탭도 이모지 없이
     for (final k in ['rx', 'appendix']) {

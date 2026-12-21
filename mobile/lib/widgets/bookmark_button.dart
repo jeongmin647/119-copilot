@@ -35,10 +35,7 @@ class BookmarkButton extends StatelessWidget {
     final bookmarked = store.isBookmarked(item);
     final bg = bookmarked
         ? bookmarkGold.withValues(alpha: p.isDark ? 0.22 : 0.14)
-        : (p.isDark ? p.track : p.surface);
-    final border = bookmarked
-        ? bookmarkGold.withValues(alpha: 0.65)
-        : (p.isDark ? p.lineStrong : p.lineStrong);
+        : p.track;
     final iconColor = bookmarked ? bookmarkGold : p.ink3;
     final label = '${semanticsPrefix ?? '북마크'} ${bookmarked ? '해제' : '추가'}';
     return Tooltip(
@@ -52,7 +49,7 @@ class BookmarkButton extends StatelessWidget {
           height: size,
           child: Material(
             color: bg,
-            shape: CircleBorder(side: BorderSide(color: border, width: 1)),
+            shape: const CircleBorder(),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => store.toggle(item),

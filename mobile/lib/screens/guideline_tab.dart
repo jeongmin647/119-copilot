@@ -352,13 +352,13 @@ class _SegmentChip extends StatelessWidget {
       selected: selected,
       showCheckmark: false,
       selectedColor: p.primary,
-      backgroundColor: p.surface,
+      backgroundColor: p.track,
       labelStyle: TextStyle(
         fontSize: 13,
         fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
         color: selected ? Colors.white : p.ink2,
       ),
-      side: BorderSide(color: selected ? p.primary : p.lineStrong, width: 1.1),
+      side: BorderSide.none,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       onSelected: (_) => onTap(),
     );
@@ -418,11 +418,7 @@ class _MiniEmpty extends StatelessWidget {
     final p = AppPalette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.line, width: 1),
-      ),
+      decoration: appCardDecoration(p, radius: 16),
       child: Text(text, style: TextStyle(fontSize: 12.5, color: p.ink2)),
     );
   }
@@ -482,11 +478,7 @@ class _RuleExpandCard extends StatelessWidget {
     final accent = severityFgColor(rule.severity, p);
     final soft = severitySoftColor(rule.severity, p);
     return Container(
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.line, width: 1),
-      ),
+      decoration: appCardDecoration(p, radius: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -625,11 +617,7 @@ class _TreatmentExpandCard extends StatelessWidget {
     final soft = severitySoftColor(treatment.severity, p);
     final solid = severityColor(treatment.severity, p);
     return Container(
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.line, width: 1),
-      ),
+      decoration: appCardDecoration(p, radius: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -1,12 +1,12 @@
 // 119 약물스캔 — APP 화면 셸 (모드 선택 후 진입)
-// 상단 바: 경기도소방재난본부 심볼(흰 둥근 배지) + 119 약물스캔 + 다크모드 토글 + AI 설정 톱니바퀴 + 처음으로
-// v3: 이모지 제거 → Material 벡터 아이콘. 4탭을 좌우 슬라이드(PageView)로도 넘길 수 있다.
+// v2.14 A안(토스 스타일):
+//  · 상단 헤더 슬림화 — ㄱㄱㄷ 심볼 배지 + 119 약물스캔 + 우측 라이트/다크 · AI 설정 · 홈 버튼만 남긴다.
+//  · 기존 상단 4탭 바를 제거하고 하단 4탭 네비게이션 바(낱알 1정 · 다중 스캔 · 처방전 · 부록)로 이동.
+//  · PageView 좌우 스와이프와 양방향 동기화 · 우하단 북마크 FAB는 하단 바 위에 자동 배치된다.
+// v3: 이모지 제거 → Material 벡터 아이콘.
 // v4: 우측 아래 북마크 FAB(별 + 건수 배지) → 북마크한 약물 모아 보기 시트.
-// v2.10(2단계): 다크모드 버튼 옆에 AI 설정 톱니바퀴(Icons.settings_outlined · Key('ai-settings-button')) 추가.
-//   · 처방전 탭에 내장 DB를 넘겨 AI가 읽은 약품명을 오프라인 DB와 대조하게 한다.
-//   · 320px처럼 좀은 폭에서는 '처음으로' 버튼을 아이콘만으로 줄여 제목이 잘리지 않게 한다.
-// v2.13(2단계): 앱 실행(initState) 시 저장된 AI 설정을 읽어 내부망/중계 서버를 백그라운드에서 미리 깨운다(warmUpServer · unawaited).
-// v2.13(2단계): 시스템 뒤로가기는 AppRoot(main.dart)의 PopScope가 먼저 HOME으로 돌려보낸다(종료 확인창은 HOME에서만).
+// v2.10(2단계): AI 설정 톱니바퀴(Key('ai-settings-button')) 추가.
+// v2.13(2단계): 앱 실행 시 서버 자동 워밍업(warmUpServer · unawaited) · 시스템 뒤로가기는 AppRoot가 HOME으로.
 
 import 'dart:async';
 
@@ -67,7 +67,6 @@ class _AppShellState extends State<AppShell> {
   }
 
   /// v2.13 — AiSettingsStore.load() 결과로 warmUpServer를 unawaited로 1회 실행.
-  /// 조건(내부망/중계 모드 · 주소 입력)과 오류 무시는 warmUpServer 안에서 처리한다.
   Future<void> _warmUpOnLaunch() async {
     final services = AiScope.servicesOf(context);
     if (services == null) return;
@@ -116,17 +115,19 @@ class _AppShellState extends State<AppShell> {
     final bookmarks = BookmarkScope.of(context);
     return Scaffold(
       backgroundColor: p.canvas,
+      // 하단 네비게이션 바가 있으면 Scaffold가 FAB를 그 위로 띄워 겹치지 않는다.
       floatingActionButton: BookmarkFab(onPressed: () => showBookmarkSheet(context)),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      bottomNavigationBar: _buildBottomNav(context, p),
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
             _buildTopBar(context, p),
-            _buildTabBar(context, p),
             // 직전 세션 북마크가 있고 지금은 비어 있을 때만 조용한 복구 배너를 띄운다.
             if (bookmarks.count == 0 && bookmarks.hasRecovery)
               const Padding(
-                padding: EdgeInsets.fromLTRB(14, 0, 14, 6),
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: BookmarkRecoveryBanner(idSuffix: 'shell'),
               ),
             Expanded(
@@ -148,32 +149,25 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// v2.14 A안 — 슬림 상단 바 (테두리 없음 · 바탕색 그대로 위에 심볼 + 제목 + 우측 아이콘 3개)
   Widget _buildTopBar(BuildContext context, AppPalette p) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compactWidth = constraints.maxWidth < 360;
-        return Container(
-      padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
-      decoration: BoxDecoration(
-        color: p.surface,
-        border: Border(bottom: BorderSide(color: p.line, width: 1)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       child: Row(
         children: [
-          // 좌측 상단: 경기도소방재난본부 심볼 (흰 둥근 배지 → 다크모드에서도 선명)
+          // 좌측 상단: 경기도소방재난본부 ㄱㄱㄷ 심볼 (흰 둥근 배지 → 다크모드에서도 선명)
           Container(
             key: const Key('app-logo-symbol'),
-            width: 38,
-            height: 38,
+            width: 34,
+            height: 34,
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: p.isDark ? Colors.white : p.line, width: 1),
+              borderRadius: BorderRadius.circular(10),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 6,
+                  color: Colors.black.withValues(alpha: p.isDark ? 0.28 : 0.08),
+                  blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
               ],
@@ -182,184 +176,121 @@ class _AppShellState extends State<AppShell> {
           ),
           const SizedBox(width: 9),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  appTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: p.ink,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-                Text(
-                  '오프라인 DB 25,551건 · $appVersion',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: p.ink3),
-                ),
-              ],
-            ),
-          ),
-          // 다크모드 토글 (벡터 아이콘)
-          Tooltip(
-            message: widget.isDark ? '라이트 모드로 전환' : '다크 모드로 전환',
-            child: Semantics(
-              label: '다크모드',
-              toggled: widget.isDark,
-              button: true,
-              child: Material(
-                color: p.track,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  side: BorderSide(color: p.line, width: 1),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: const Key('app-dark-toggle'),
-                  onTap: () => widget.onToggleDark(!widget.isDark),
-                  child: SizedBox(
-                    width: 38,
-                    height: 38,
-                    child: Center(
-                      child: Icon(
-                        widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                        size: 19,
-                        color: p.ink2,
-                      ),
-                    ),
-                  ),
-                ),
+            child: Text(
+              appTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+                color: p.ink,
+                letterSpacing: -0.4,
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          // AI 설정 (v2.10) — 다크모드 버튼 바로 옆 톱니바퀴
-          Tooltip(
-            message: 'AI 설정',
-            child: Semantics(
-              label: 'AI 설정',
-              button: true,
-              child: Material(
-                color: p.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  side: BorderSide(color: p.lineStrong, width: 1),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: const Key('ai-settings-button'),
-                  onTap: () => showAiSettingsSheet(context),
-                  child: SizedBox(
-                    width: 38,
-                    height: 38,
-                    child: Center(
-                      child: Icon(Icons.settings_outlined, size: 19, color: p.ink2),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          _TopIconButton(
+            key: const Key('app-dark-toggle'),
+            icon: widget.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            tooltip: widget.isDark ? '라이트 모드로 전환' : '다크 모드로 전환',
+            semanticsLabel: '다크모드',
+            semanticsToggled: widget.isDark,
+            onTap: () => widget.onToggleDark(!widget.isDark),
           ),
-          const SizedBox(width: 6),
-          // 처음으로 — 좁은 폭(320px 등)에서는 아이콘만 표시
-          Material(
-            color: p.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(color: p.lineStrong, width: 1),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: const Key('app-home-button'),
-              onTap: widget.onGoHome,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: compactWidth ? 9 : 9, vertical: 9),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.home_outlined, size: 16, color: p.ink2),
-                    if (!compactWidth) ...[
-                      const SizedBox(width: 3),
-                      Text(
-                        '처음으로',
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.ink),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+          _TopIconButton(
+            key: const Key('ai-settings-button'),
+            icon: Icons.settings_outlined,
+            tooltip: 'AI 설정',
+            semanticsLabel: 'AI 설정',
+            onTap: () => showAiSettingsSheet(context),
+          ),
+          _TopIconButton(
+            key: const Key('app-home-button'),
+            icon: Icons.home_outlined,
+            tooltip: '처음으로',
+            semanticsLabel: '처음으로',
+            onTap: widget.onGoHome,
           ),
         ],
       ),
     );
-      },
-    );
   }
 
-  Widget _buildTabBar(BuildContext context, AppPalette p) {
+  /// v2.14 A안 — 하단 4탭 네비게이션 바 (선택 탭: 상단 짧은 인디케이터 + 메인 블루 아이콘·라벨)
+  Widget _buildBottomNav(BuildContext context, AppPalette p) {
     final current = appTabs[_index];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: p.track,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: p.line, width: 1),
-        ),
+    return Container(
+      key: const Key('bottom-nav-bar'),
+      decoration: BoxDecoration(
+        color: p.surface,
+        boxShadow: p.isDark
+            ? const <BoxShadow>[]
+            : [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+                  blurRadius: 18,
+                  offset: const Offset(0, -3),
+                ),
+              ],
+      ),
+      child: SafeArea(
+        top: false,
         child: Row(
           children: [
             for (var i = 0; i < appTabs.length; i++)
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(right: i == appTabs.length - 1 ? 0 : 4),
+                child: KeyedSubtree(
+                  key: Key('nav-${appTabKey(appTabs[i])}'),
                   child: Semantics(
                     button: true,
                     selected: appTabs[i] == current,
                     label: appTabFullLabel(appTabs[i]),
                     child: Material(
-                      color: appTabs[i] == current ? p.primary : Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                      clipBehavior: Clip.antiAlias,
+                      color: Colors.transparent,
                       child: InkWell(
                         key: Key('tab-${appTabKey(appTabs[i])}'),
                         onTap: () => _selectIndex(i),
                         child: SizedBox(
-                          height: 38,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 3),
-                            child: Center(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Row(
+                          height: 62,
+                          child: Stack(
+                            alignment: Alignment.topCenter,
+                            children: [
+                              if (appTabs[i] == current)
+                                Container(
+                                  width: 26,
+                                  height: 3,
+                                  decoration: BoxDecoration(
+                                    color: p.primary,
+                                    borderRadius: const BorderRadius.vertical(
+                                      bottom: Radius.circular(3),
+                                    ),
+                                  ),
+                                ),
+                              Center(
+                                child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
                                       appTabIcon(appTabs[i]),
-                                      size: 14,
-                                      color: appTabs[i] == current ? Colors.white : p.ink3,
+                                      size: 23,
+                                      color: appTabs[i] == current ? p.primary : p.ink3,
                                     ),
-                                    const SizedBox(width: 3),
+                                    const SizedBox(height: 4),
                                     Text(
-                                      appTabFullLabel(appTabs[i]),
+                                      appTabLabel(appTabs[i]),
                                       maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: appTabs[i] == current ? FontWeight.w800 : FontWeight.w600,
-                                        color: appTabs[i] == current ? Colors.white : p.ink2,
+                                        fontSize: 11,
+                                        fontWeight:
+                                            appTabs[i] == current ? FontWeight.w800 : FontWeight.w600,
+                                        color: appTabs[i] == current ? p.primary : p.ink3,
+                                        letterSpacing: -0.2,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       ),
@@ -368,6 +299,52 @@ class _AppShellState extends State<AppShell> {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 상단 바 우측 아이콘 버튼 (테두리 · 배경 없이 아이콘만 · 터치 영역 40x40)
+class _TopIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final String semanticsLabel;
+  final bool? semanticsToggled;
+  final VoidCallback onTap;
+
+  const _TopIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.semanticsLabel,
+    this.semanticsToggled,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        label: semanticsLabel,
+        button: true,
+        toggled: semanticsToggled,
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              width: 40,
+              height: 40,
+              child: Center(
+                child: Icon(icon, size: 21, color: p.ink2),
+              ),
+            ),
+          ),
         ),
       ),
     );

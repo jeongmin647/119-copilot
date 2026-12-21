@@ -1,22 +1,25 @@
 // 119 약물스캔 — 색 팔레트 · Material 3 테마(라이트/다크) · 공통 인풋 데코레이션.
-// 라이트 토큰: 캔버스 #F7F8FA · 카드 #FFFFFF + 1px #E2E8F0 · 딥 네이비 #1E3A8A · 119 레드 #DC2626
-// 다크 토큰  : 캔버스 #0B1120 · 카드 #111827 + 1px #334155 · 텍스트 #F8FAFC · 강조 #93C5FD
+// v2.14 A안(토스 스타일 무테두리): 중첩 테두리를 걷어내고 면 색감 · 여백 · 은은한 그림자로 구분한다.
+//  · 라이트: 바탕 #F2F4F7 · 무테두리 카드 #FFFFFF(+은은한 그림자) · 입력칸 #F2F4F7
+//  · 다크  : 바탕 #0F172A · 무테두리 카드 #1E293B · 입력칸 #111827
+//  · 메인 블루 #3182F6(라이트) / #3B82F6(다크)
 
 import 'package:flutter/material.dart';
 
 /// 라이트 모드 기본 색 상수 (정적 값 · 그라데이션 등 컨텍스트 밖에서도 쓰는 값)
 class AppColors {
-  static const Color canvas = Color(0xFFF7F8FA);
+  static const Color canvas = Color(0xFFF2F4F7);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color line = Color(0xFFE2E8F0);
+  static const Color line = Color(0xFFE5E8EC);
   static const Color lineStrong = Color(0xFFCBD5E1);
   static const Color ink = Color(0xFF0F172A);
-  static const Color ink2 = Color(0xFF475569);
-  static const Color ink3 = Color(0xFF94A3B8);
-  static const Color navy = Color(0xFF1E3A8A);
-  static const Color navyDark = Color(0xFF172554);
-  static const Color navySoft = Color(0xFFEFF6FF);
-  static const Color navyBorder = Color(0xFFBFDBFE);
+  static const Color ink2 = Color(0xFF4E5968);
+  static const Color ink3 = Color(0xFF8B95A1);
+  static const Color navy = Color(0xFF1B64DA);
+  static const Color navyDark = Color(0xFF1947A8);
+  static const Color navySoft = Color(0xFFE8F3FF);
+  static const Color navyBorder = Color(0xFFD6E7FF);
+  static const Color primary = Color(0xFF3182F6);
   static const Color red = Color(0xFFDC2626);
   static const Color redDark = Color(0xFFB91C1C);
   static const Color redSoft = Color(0xFFFEF2F2);
@@ -29,11 +32,12 @@ class AppColors {
   static const Color greenFg = Color(0xFF15803D);
   static const Color greenSoft = Color(0xFFF0FDF4);
   static const Color greenBorder = Color(0xFF86EFAC);
-  static const Color track = Color(0xFFF1F5F9);
+  static const Color track = Color(0xFFE8ECF1);
 
   // 다크 모드 기준 토큰 (스플래시 · 시스템 UI 등 참고용)
-  static const Color darkCanvas = Color(0xFF0B1120);
-  static const Color darkSurface = Color(0xFF111827);
+  static const Color darkCanvas = Color(0xFF0F172A);
+  static const Color darkSurface = Color(0xFF1E293B);
+  static const Color darkInput = Color(0xFF111827);
 }
 
 /// 화면 밝기에 따라 달라지는 의미 색 토큰 모음.
@@ -116,17 +120,17 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   static const AppPalette light = AppPalette(
     isDark: false,
-    canvas: AppColors.canvas,
-    surface: AppColors.surface,
-    sheet: AppColors.surface,
-    inputFill: Color(0xFFFFFFFF),
+    canvas: AppColors.canvas, // #F2F4F7
+    surface: AppColors.surface, // #FFFFFF
+    sheet: AppColors.canvas,
+    inputFill: AppColors.canvas,
     line: AppColors.line,
     lineStrong: AppColors.lineStrong,
     ink: AppColors.ink,
     ink2: AppColors.ink2,
     ink3: AppColors.ink3,
-    primary: AppColors.navy,
-    navy: AppColors.navy,
+    primary: AppColors.primary, // #3182F6
+    navy: AppColors.navy, // #1B64DA
     navySoft: AppColors.navySoft,
     navyBorder: AppColors.navyBorder,
     red: AppColors.red,
@@ -144,22 +148,22 @@ class AppPalette extends ThemeExtension<AppPalette> {
     track: AppColors.track,
   );
 
-  /// 다크 모드 토큰 — 웹앱 v1.4-T 다크모드 팔레트와 동일한 색감
+  /// 다크 모드 토큰 — A안: #0F172A 바탕 / #1E293B 무테두리 카드 / #111827 입력칸
   static const AppPalette dark = AppPalette(
     isDark: true,
-    canvas: AppColors.darkCanvas, // #0B1120
-    surface: AppColors.darkSurface, // #111827
-    sheet: Color(0xFF111827),
-    inputFill: Color(0xFF1E293B),
-    line: Color(0xFF334155),
-    lineStrong: Color(0xFF475569),
+    canvas: AppColors.darkCanvas, // #0F172A
+    surface: AppColors.darkSurface, // #1E293B
+    sheet: AppColors.darkCanvas, // #0F172A
+    inputFill: AppColors.darkInput, // #111827
+    line: Color(0xFF293548),
+    lineStrong: Color(0xFF3B4B63),
     ink: Color(0xFFF8FAFC),
     ink2: Color(0xFFCBD5E1),
     ink3: Color(0xFF94A3B8),
-    primary: Color(0xFF2563EB),
-    navy: Color(0xFF93C5FD),
-    navySoft: Color(0xFF172554),
-    navyBorder: Color(0xFF1E40AF),
+    primary: Color(0xFF3B82F6),
+    navy: Color(0xFF7FB2FF),
+    navySoft: Color(0xFF172B4D),
+    navyBorder: Color(0xFF24446F),
     red: Color(0xFFDC2626),
     redDark: Color(0xFFFCA5A5),
     redSoft: Color(0xFF3B1518),
@@ -172,7 +176,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     greenFg: Color(0xFF86EFAC),
     greenSoft: Color(0xFF10301F),
     greenBorder: Color(0xFF166534),
-    track: Color(0xFF1E293B),
+    track: Color(0xFF243247),
   );
 
   static AppPalette of(BuildContext context) =>
@@ -246,6 +250,26 @@ class AppPalette extends ThemeExtension<AppPalette> {
   }
 }
 
+/// 무테두리 카드용 은은한 그림자 (라이트 모드만 · 다크는 면 색으로 구분)
+List<BoxShadow> appCardShadow(AppPalette p) => p.isDark
+    ? const <BoxShadow>[]
+    : <BoxShadow>[
+        BoxShadow(
+          color: const Color(0xFF0F172A).withValues(alpha: 0.05),
+          blurRadius: 14,
+          offset: const Offset(0, 4),
+        ),
+      ];
+
+/// 공통 무테두리 카드 장식 (면 색 + 둥근 모서리 + 라이트 그림자)
+BoxDecoration appCardDecoration(AppPalette p, {double radius = 18, Color? color}) {
+  return BoxDecoration(
+    color: color ?? p.surface,
+    borderRadius: BorderRadius.circular(radius),
+    boxShadow: appCardShadow(p),
+  );
+}
+
 ThemeData buildAppTheme(Brightness brightness) {
   final p = brightness == Brightness.dark ? AppPalette.dark : AppPalette.light;
   final scheme = ColorScheme.fromSeed(
@@ -297,18 +321,18 @@ ThemeData buildAppTheme(Brightness brightness) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: p.ink,
-        backgroundColor: p.surface,
+        backgroundColor: p.track,
         minimumSize: const Size.fromHeight(52),
-        side: BorderSide(color: p.lineStrong, width: 1.2),
+        side: BorderSide.none,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
       ),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: p.surface,
+      backgroundColor: p.track,
       selectedColor: p.primary,
       disabledColor: p.track,
-      side: BorderSide(color: p.lineStrong),
+      side: BorderSide.none,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       labelStyle: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.ink),
       secondaryLabelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.white),
@@ -319,9 +343,7 @@ ThemeData buildAppTheme(Brightness brightness) {
       trackColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected) ? p.primary : p.lineStrong,
       ),
-      trackOutlineColor: WidgetStatePropertyAll(
-        p.isDark ? const Color(0xFF94A3B8) : const Color(0xFF94A3B8),
-      ),
+      trackOutlineColor: const WidgetStatePropertyAll(Color(0xFF94A3B8)),
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: p.isDark ? const Color(0xFF334155) : p.ink,
@@ -331,6 +353,10 @@ ThemeData buildAppTheme(Brightness brightness) {
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: p.sheet,
+      surfaceTintColor: Colors.transparent,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
     ),
     navigationBarTheme: NavigationBarThemeData(
@@ -344,12 +370,12 @@ ThemeData buildAppTheme(Brightness brightness) {
         return TextStyle(
           fontSize: 11.5,
           fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-          color: selected ? p.navy : p.ink2,
+          color: selected ? p.primary : p.ink3,
         );
       }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
-        return IconThemeData(size: 24, color: selected ? p.navy : p.ink3);
+        return IconThemeData(size: 24, color: selected ? p.primary : p.ink3);
       }),
     ),
     extensions: [p],
@@ -380,9 +406,15 @@ InputDecoration appInputDecoration(
     fillColor: p.inputFill,
     isDense: true,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-    enabledBorder: border(p.lineStrong),
-    focusedBorder: border(p.navy, 1.6),
-    disabledBorder: border(p.line),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide.none,
+    ),
+    focusedBorder: border(p.primary, 1.6),
+    disabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide.none,
+    ),
     errorBorder: border(p.red),
     focusedErrorBorder: border(p.red, 1.6),
   );

@@ -153,7 +153,6 @@ class _AiSettingsSheetState extends State<AiSettingsSheet> {
                 decoration: BoxDecoration(
                   color: p.track,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: p.line, width: 1),
                 ),
                 child: Row(
                   children: [
@@ -221,8 +220,7 @@ class _AiSettingsSheetState extends State<AiSettingsSheet> {
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 decoration: BoxDecoration(
                   color: p.amberSoft,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: p.amberBorder, width: 1),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,

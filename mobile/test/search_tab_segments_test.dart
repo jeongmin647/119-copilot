@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/core/app_theme.dart';
+import '../lib/core/recent_pills_store.dart';
 import '../lib/main.dart';
 import '../lib/screens/home_screen.dart';
 
@@ -36,7 +37,10 @@ Future<void> _pumpHome(WidgetTester tester, {Size size = const Size(412, 1500)})
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(const PillScanApp());
+  await tester.pumpWidget(PillScanApp(
+    splashDuration: Duration.zero,
+    recentStore: RecentPillsStore.memory(),
+  ));
   await _waitFor(tester, find.byType(HomeScreen));
   expect(find.byType(HomeScreen), findsOneWidget);
 }
@@ -200,7 +204,8 @@ Future<void> _verifySmall(WidgetTester tester, {required bool dark}) async {
 
   final card = tester.widget<Container>(find.byKey(const Key('search-ai-scan-card')));
   final deco = card.decoration! as BoxDecoration;
-  expect(deco.color, p.navySoft);
+  expect(deco.color, p.surface, reason: 'v2.14 A안: 무테두리 카드는 면 색감(p.surface)으로 구분한다');
+  expect(deco.border, isNull, reason: 'v2.14 A안: 중첩 테두리 제거');
   expect(find.text('AI 사진 스캔'), findsOneWidget);
   expect(find.byKey(const Key('search-ai-camera')), findsOneWidget);
   expect(find.byKey(const Key('search-ai-gallery')), findsOneWidget);

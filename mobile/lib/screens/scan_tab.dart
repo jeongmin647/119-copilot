@@ -246,8 +246,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: p.navySoft,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.navyBorder, width: 1),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -277,11 +276,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
     return Container(
       key: const Key('rx-ai-result-card'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.line, width: 1),
-      ),
+      decoration: appCardDecoration(p, radius: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -405,8 +400,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
             decoration: BoxDecoration(
               color: p.amberSoft,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: p.amberBorder, width: 1),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
               '오프라인 DB에서 이 약품명을 찾지 못했습니다. 약품명 철자를 확인하거나 낱알 1정 탭에서 각인으로 검색해 보세요.',
@@ -513,45 +507,43 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
 
   /// v2.11 — (?) 원형 물음표 토글 · 기본 접힘(_showHelp = false) · 탭하면 부드럽게 펼침/접힘
   Widget _buildHelpToggle(AppPalette p) {
-    return Material(
-      color: p.surface,
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: const Key('rx-help-toggle'),
-        onTap: () => setState(() => _showHelp = !_showHelp),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: p.line, width: 1),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: p.navySoft,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: p.navyBorder, width: 1),
+    return Container(
+      decoration: appCardDecoration(p, radius: 16),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const Key('rx-help-toggle'),
+          onTap: () => setState(() => _showHelp = !_showHelp),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: p.navySoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.help_outline_rounded, size: 16, color: p.navy),
                 ),
-                child: Icon(Icons.help_outline_rounded, size: 16, color: p.navy),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '동작 방식 · 개인정보 가림 미리보기',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: p.ink),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '동작 방식 · 개인정보 가림 미리보기',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: p.ink),
+                  ),
                 ),
-              ),
-              AnimatedRotation(
-                turns: _showHelp ? 0.5 : 0,
-                duration: const Duration(milliseconds: 200),
-                child: Icon(Icons.expand_more_rounded, size: 20, color: p.ink3),
-              ),
-            ],
+                AnimatedRotation(
+                  turns: _showHelp ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(Icons.expand_more_rounded, size: 20, color: p.ink3),
+                ),
+              ],
+            ),
           ),
         ),
       ),

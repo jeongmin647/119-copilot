@@ -1,6 +1,8 @@
 // 119 약물스캔 — 검색 결과 카드 & 약물 상세 바텀시트 (복사 버튼 포함)
 // · 결과 카드: 약 이미지 썸네일 + 각인·외형 칩 + (해당 약만의) 고위험 배지
 // · 상세 시트: 선택한 약 1정의 전체 고위험 경고 배너 + 식별 정보 + 정보 복사
+// · v2.14: 결과 카드 썸네일 · 상세 시트 낱알 사진을 탭하면 InteractiveViewer(핀치 줌) 확대 뷰어로 크게 본다.
+// · v2.14: 상세 시트를 열 때마다 RecentPillsStore(최근 본 약 · 최대 6건)에 기록한다.
 // · v8: 고위험(danger) 약 상세 시트 진동은 vibration 패키지로 —
 //   Vibration.hasVibrator() 확인 후 Vibration.vibrate(pattern: [0, 180, 90, 220]) 호출.
 // · v2.10(2단계): danger가 없고 warning(주의)만 있는 약은 Vibration.vibrate(duration: 140)로
@@ -13,8 +15,10 @@ import 'package:vibration/vibration.dart';
 import '../core/app_theme.dart';
 import '../core/guidelines_data.dart';
 import '../core/pill_engine.dart';
+import '../core/recent_pills_store.dart';
 import '../widgets/bookmark_button.dart';
 import '../widgets/common.dart';
+import '../widgets/image_zoom_viewer.dart';
 
 /// 검색 결과 목록 카드
 class PillResultCard extends StatelessWidget {
@@ -49,7 +53,18 @@ class PillResultCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PillThumb(imageUrl: item.itemImage, size: 62),
+          PillThumb(
+            imageUrl: item.itemImage,
+            size: 62,
+            onTap: item.itemImage.trim().isEmpty
+                ? null
+                : () => showPillImageZoomDialog(
+                      context,
+                      title: item.itemName,
+                      imageUrl: item.itemImage,
+                      subtitle: '식약처 낱알 사진',
+                    ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -146,6 +161,8 @@ Future<void> showPillDetailSheet(
   PillItem item, {
   List<RedflagRule>? rules,
 }) {
+  // v2.14 — 상세 시트를 열 때마다 최근 본 약에 기록한다 (최대 6건 · 로컬 JSON 파일).
+  RecentPillsScope.maybeOf(context)?.add(item);
   final matched = rules ?? matchRedflagsForItems([item], limit: 1);
   return showModalBottomSheet<void>(
     context: context,
@@ -294,31 +311,58 @@ class _PillDetailSheetState extends State<PillDetailSheet> {
                         if (item.itemImage.isNotEmpty) ...[
                           HairlineCard(
                             padding: const EdgeInsets.all(10),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: Image.network(
-                                item.itemImage,
-                                height: 150,
-                                fit: BoxFit.contain,
-                                errorBuilder: (context, error, stackTrace) => SizedBox(
-                                  height: 54,
-                                  child: Center(
-                                    child: Text(
-                                      '식약처 낱알 사진은 인터넷 연결 시 표시됩니다',
-                                      style: TextStyle(fontSize: 12, color: p.ink3),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                GestureDetector(
+                                  key: const Key('detail-image-zoom'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => showPillImageZoomDialog(
+                                    context,
+                                    title: item.itemName,
+                                    imageUrl: item.itemImage,
+                                    subtitle: '식약처 낱알 사진 · 탭해서 확대',
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Image.network(
+                                      item.itemImage,
+                                      height: 150,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (context, error, stackTrace) => SizedBox(
+                                        height: 54,
+                                        child: Center(
+                                          child: Text(
+                                            '식약처 낱알 사진은 인터넷 연결 시 표시됩니다',
+                                            style: TextStyle(fontSize: 12, color: p.ink3),
+                                          ),
+                                        ),
+                                      ),
+                                      loadingBuilder: (context, child, progress) {
+                                        if (progress == null) return child;
+                                        return SizedBox(
+                                          height: 150,
+                                          child: Center(
+                                            child: CircularProgressIndicator(strokeWidth: 2.5, color: p.primary),
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ),
                                 ),
-                                loadingBuilder: (context, child, progress) {
-                                  if (progress == null) return child;
-                                  return SizedBox(
-                                    height: 150,
-                                    child: Center(
-                                      child: CircularProgressIndicator(strokeWidth: 2.5, color: p.navy),
+                                const SizedBox(height: 6),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.zoom_in_rounded, size: 14, color: p.ink3),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '사진을 탭하면 크게 볼 수 있습니다',
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: p.ink3),
                                     ),
-                                  );
-                                },
-                              ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -359,7 +403,7 @@ class _PillDetailSheetState extends State<PillDetailSheet> {
                 Container(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                   decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: p.line, width: 1)),
+                    color: p.sheet,
                   ),
                   child: Row(
                     children: [

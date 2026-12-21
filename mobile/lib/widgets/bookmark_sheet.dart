@@ -96,8 +96,7 @@ class BookmarkRecoveryBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(11, 6, 6, 6),
       decoration: BoxDecoration(
         color: p.amberSoft,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.amberBorder, width: 1),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [

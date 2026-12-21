@@ -1,4 +1,6 @@
-// 119 약물스캔 — 낱알 1정 탭 (v2.11: AI 사진 스캔 카드에 선택·촬영 사진 미리보기 썸네일 추가 — 분석 중 + 완료 후 표시, [초기화]·새 사진 선택 시 깔끔히 갱신/초기화)
+// 119 약물스캔 — 낱알 1정 탭 (v2.14: A안 무테두리 + '최근 본 약' 가로 칩 · AI 카드 단계별 진행 표시 · 사진 확대)
+//  · v2.14: 상세 시트를 열 때마다 RecentPillsStore(최대 6건)에 기록 · AI 스캔 카드 아래 '최근 본 약' 가로 스크롤 칩 → 탭하면 바로 상세 시트
+//  · v2.11: AI 사진 스캔 카드에 선택·촬영 사진 미리보기 썸네일 추가 — 분석 중 + 완료 후 표시, [초기화]·새 사진 선택 시 깔끔히 갱신/초기화
 //  · v2.10 2단계: AI 사진 스캔 카드가 실제 동작 — [카메라 찍기] · [사진첩] · [AI 설정] → AI가 읽은 앞·뒤 각인 · 모양 · 주색상 · 제형을 아래 칸에 자동 입력하고 오프라인 25,551건 DB 검색을 즉시 실행
 //  · v7: 약품명 검색 예시 약물은 누를 수 없는 읽기 전용 표시 · v6: 2칸 세그먼트 순서 좌우 반전 — 각인 · 외형 검색(왼쪽 · 기본 선택) | 약품명 검색(오른쪽)
 //  · 약품명 즉시 검색 (입력하는 대로 내장 식약처 DB 25,551건 부분 일치)
@@ -19,6 +21,7 @@ import '../core/ai_vision_client.dart';
 import '../core/app_theme.dart';
 import '../core/guidelines_data.dart';
 import '../core/pill_engine.dart';
+import '../core/recent_pills_store.dart';
 import '../widgets/ai_scan_card.dart';
 import '../widgets/common.dart';
 import 'pill_detail_sheet.dart';
@@ -284,6 +287,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final recent = _buildRecentSection(context);
     return ListView(
       controller: _scrollCtrl,
       padding: EdgeInsets.zero,
@@ -301,13 +305,72 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
             children: [
               _buildModeToggle(),
               const SizedBox(height: 14),
-              if (_mode == 0) ..._buildNameMode(context) else ..._buildImprintMode(context),
+              if (_mode == 0) ...[
+                if (recent != null) ...[
+                  recent,
+                  const SizedBox(height: 14),
+                ],
+                ..._buildNameMode(context),
+              ] else ..._buildImprintMode(context),
               const SizedBox(height: 16),
               const DisclaimerBox(),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  /// v2.14 — 최근 본 약 가로 스크롤 칩 (없으면 null → 섹션 숨김)
+  Widget? _buildRecentSection(BuildContext context) {
+    final store = RecentPillsScope.maybeOf(context);
+    if (store == null || store.items.isEmpty) return null;
+    final p = AppPalette.of(context);
+    final items = store.items;
+    return Container(
+      key: const Key('recent-pills-section'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: appCardDecoration(p, radius: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.history_rounded, size: 16, color: p.navy),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '최근 본 약',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: p.ink, letterSpacing: -0.2),
+                ),
+              ),
+              Text(
+                '${items.length}건',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.ink3),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < items.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  _RecentPillChip(
+                    key: Key('recent-pill-$i'),
+                    item: items[i],
+                    onTap: () {
+                      final rules = matchRedflagsForItems([items[i]], limit: 1);
+                      showPillDetailSheet(context, items[i], rules: rules);
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -463,7 +526,6 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       decoration: BoxDecoration(
         color: p.track,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: p.line, width: 1),
       ),
       child: Row(
         children: [
@@ -597,9 +659,14 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
 
   List<Widget> _buildImprintMode(BuildContext context) {
     final p = AppPalette.of(context);
+    final recent = _buildRecentSection(context);
     final widgets = <Widget>[
       // v2.10: AI 사진 스캔 카드 — 각인 입력창 바로 위에서 카메라 · 사진첩 · AI 설정
       _buildAiScanCard(context),
+      if (recent != null) ...[
+        const SizedBox(height: 12),
+        recent,
+      ],
       const SizedBox(height: 12),
       HairlineCard(
         padding: const EdgeInsets.all(16),
@@ -814,6 +881,66 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
   }
 }
 
+/// v2.14 — '최근 본 약' 가로 스크롤 칩 1개 (탭하면 바로 상세 시트가 열린다)
+class _RecentPillChip extends StatelessWidget {
+  final PillItem item;
+  final VoidCallback onTap;
+
+  const _RecentPillChip({super.key, required this.item, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final hasImg = item.itemImage.trim().isNotEmpty;
+    return Material(
+      color: p.track,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: p.isDark ? Colors.white : p.surface,
+                  shape: BoxShape.circle,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: hasImg
+                    ? Image.network(
+                        item.itemImage.trim(),
+                        width: 26,
+                        height: 26,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) =>
+                            Icon(Icons.medication_rounded, size: 15, color: p.ink3),
+                      )
+                    : Icon(Icons.medication_rounded, size: 15, color: p.ink3),
+              ),
+              const SizedBox(width: 7),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 132),
+                child: Text(
+                  item.itemName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.ink),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SegmentButton extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -837,9 +964,8 @@ class _SegmentButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: active ? p.surface : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: active ? p.line : Colors.transparent),
         boxShadow: active
-            ? [BoxShadow(color: Colors.black.withValues(alpha: p.isDark ? 0.3 : 0.05), blurRadius: 6, offset: const Offset(0, 2))]
+            ? [BoxShadow(color: Colors.black.withValues(alpha: p.isDark ? 0.28 : 0.06), blurRadius: 8, offset: const Offset(0, 2))]
             : null,
       ),
       child: Material(
@@ -905,10 +1031,9 @@ class _FilterChipButton extends StatelessWidget {
       leading = null;
     }
     return Material(
-      color: active ? p.navySoft : p.surface,
+      color: active ? p.navySoft : p.track,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: active ? p.navy : p.lineStrong, width: 1.1),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -963,8 +1088,7 @@ class _ConfusableSuggestionBox extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       decoration: BoxDecoration(
         color: p.navySoft,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.navyBorder, width: 1),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -996,7 +1120,6 @@ class _ConfusableSuggestionBox extends StatelessWidget {
                   color: p.surface,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
-                    side: BorderSide(color: p.navy, width: 1.1),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
@@ -1044,8 +1167,7 @@ class _ResultCountBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: p.navySoft,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: p.navyBorder, width: 1),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1079,8 +1201,7 @@ class _HintNote extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
         color: p.amberSoft,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: p.amberBorder, width: 1),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1182,10 +1303,9 @@ class _OptionChip extends StatelessWidget {
     final p = AppPalette.of(context);
     final fg = selected ? Colors.white : p.ink;
     return Material(
-      color: selected ? p.primary : p.surface,
+      color: selected ? p.primary : p.track,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: selected ? p.primary : p.lineStrong, width: 1.1),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

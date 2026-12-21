@@ -67,7 +67,7 @@ IconData severityIcon(String severity) {
   }
 }
 
-/// 흰색(테마 카드) 배경 + 1px 헤어라인 카드
+/// v2.14 A안 — 무테두리(Borderless) 카드: 면 색감 + 둥근 모서리 + 라이트 모드 은은한 그림자
 class HairlineCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -81,35 +81,31 @@ class HairlineCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.onTap,
     this.color,
-    this.radius = 16,
+    this.radius = 18,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final bg = color ?? p.surface;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(color: p.line, width: 1),
-    );
+    final deco = appCardDecoration(p, radius: radius, color: bg);
     if (onTap == null) {
       return Container(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: p.line, width: 1),
-        ),
+        decoration: deco,
         padding: padding,
         child: child,
       );
     }
-    return Material(
-      color: bg,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(padding: padding, child: child),
+    return Container(
+      decoration: deco,
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
+        ),
       ),
     );
   }
@@ -223,7 +219,6 @@ class RiskBadge extends StatelessWidget {
     final p = AppPalette.of(context);
     final fg = severityFgColor(rule.severity, p);
     final bg = severitySoftColor(rule.severity, p);
-    final border = severityColor(rule.severity, p);
     return Tooltip(
       message: rule.title,
       child: Container(
@@ -232,7 +227,6 @@ class RiskBadge extends StatelessWidget {
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: border.withValues(alpha: 0.45), width: 1),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -251,18 +245,20 @@ class RiskBadge extends StatelessWidget {
 }
 
 /// 약 이미지 미리보기 썸네일 (오프라인·실패 시 알약 자리표시 아이콘)
+/// v2.14 — 무테두리 + [onTap]이 있으면 탭해서 고화질 확대 뷰어를 연다.
 class PillThumb extends StatelessWidget {
   final String imageUrl;
   final double size;
+  final VoidCallback? onTap;
 
-  const PillThumb({super.key, required this.imageUrl, this.size = 58});
+  const PillThumb({super.key, required this.imageUrl, this.size = 58, this.onTap});
 
   @override
   Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
     final url = imageUrl.trim();
-    const tileBg = Color(0xFFF8FAFC);
-    const tileBorder = Color(0xFFE2E8F0);
-    const placeholderColor = Color(0xFF94A3B8);
+    final tileBg = p.isDark ? Colors.white : const Color(0xFFF2F4F7);
+    final placeholderColor = p.ink3;
 
     Widget placeholder({bool loading = false}) {
       return Container(
@@ -272,10 +268,9 @@ class PillThumb extends StatelessWidget {
         decoration: BoxDecoration(
           color: tileBg,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: tileBorder, width: 1),
         ),
         child: loading
-            ? const SizedBox(
+            ? SizedBox(
                 width: 16,
                 height: 16,
                 child: CircularProgressIndicator(strokeWidth: 2, color: placeholderColor),
@@ -284,27 +279,41 @@ class PillThumb extends StatelessWidget {
       );
     }
 
-    if (url.isEmpty) return placeholder();
+    final Widget content = url.isEmpty
+        ? placeholder()
+        : Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: tileBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Image.network(
+              url,
+              width: size,
+              height: size,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) => placeholder(),
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return placeholder(loading: true);
+              },
+            ),
+          );
 
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: tileBg,
+    if (onTap == null) return content;
+    return Semantics(
+      button: true,
+      label: '약 사진 크게 보기',
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tileBorder, width: 1),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Image.network(
-        url,
-        width: size,
-        height: size,
-        fit: BoxFit.contain,
-        errorBuilder: (context, error, stackTrace) => placeholder(),
-        loadingBuilder: (context, child, progress) {
-          if (progress == null) return child;
-          return placeholder(loading: true);
-        },
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: content,
+        ),
       ),
     );
   }
@@ -321,25 +330,21 @@ class ConfidenceBadge extends StatelessWidget {
     final p = AppPalette.of(context);
     late final Color fg;
     late final Color bg;
-    late final Color border;
     late final IconData icon;
     switch (confidence.level) {
       case 'green':
         fg = p.greenFg;
         bg = p.greenSoft;
-        border = p.greenBorder;
         icon = Icons.check_circle_rounded;
         break;
       case 'amber':
         fg = p.amberFg;
         bg = p.amberSoft;
-        border = p.amberBorder;
         icon = Icons.search_rounded;
         break;
       default:
         fg = p.redDark;
         bg = p.redSoft;
-        border = p.redBorder;
         icon = Icons.error_rounded;
     }
     return Container(
@@ -347,8 +352,7 @@ class ConfidenceBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: border, width: 1.2),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -456,9 +460,8 @@ class DisclaimerBox extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: p.line, width: 1),
+        color: p.track,
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -854,11 +857,7 @@ class EmptyStateCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 26),
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.line, width: 1),
-      ),
+      decoration: appCardDecoration(p, radius: 20),
       child: Column(
         children: [
           Container(
@@ -902,7 +901,6 @@ class ExampleChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: p.track,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: p.line, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
