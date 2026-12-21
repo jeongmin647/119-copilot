@@ -47,6 +47,8 @@ android {
             // 로컬·CI 어느 곳에서 빌드해도 같은 서명으로 만들어져
             // 기존 설치본 위에 덮어쓰기 업데이트가 되게 한다.
             signingConfig = signingConfigs.getByName("fixedDebug")
+            // v2.24 — ML Kit OCR 플러그인의 선택 스크립트 누락 클래스 경고 억제
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 }
