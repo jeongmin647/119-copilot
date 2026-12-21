@@ -1,13 +1,16 @@
-// 119 약물스캔 — AI 판독 설정 저장소 (v2.11 · 2단계 하이브리드 AI · 기본 모델 gemini-3.5-flash-lite)
+// 119 약물스캔 — AI 판독 설정 저장소 (v2.18 · 2단계 하이브리드 AI · 기본 모델 gemini-3.5-flash-lite)
 // · 모드 1(기본): 외부망 · Gemini API 직접 호출 (generativelanguage.googleapis.com)
 // · 모드 2: 내부망 · OpenAI 호환 로컬 AI 서버 (사내 vLLM / FastAPI / Ollama 주소)
-// · 설정은 시스템 임시 폴더의 pillscan_ai_settings.json 파일에 try/catch로 안전하게 저장해
-//   앱을 다시 실행해도 유지되도록 한다. (파일이 없거나 깨져 있어도 기본 설정으로 시작)
+// · v2.18: Android 영구 저장 폴더(path_provider)의 pillscan_ai_settings.json 파일에 try/catch로 안전하게 저장해
+//   앱 업데이트(APK 덮어쓰기) 후에도 API 키·모델 설정이 유지되도록 한다. (파일이 없거나 깨져 있어도 기본 설정으로 시작)
+//   예전 systemTemp의 파일은 최초 비동기 로드 시 영구 폴더로 자동 이관된다.
 
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+
+import 'app_storage.dart';
 
 /// AI 판독 제공자 모드
 enum AiProvider {
@@ -122,33 +125,73 @@ class AiSettings {
 }
 
 /// AI 설정 저장소 — 앱 전역에서 하나를 공유(ChangeNotifier)하고,
-/// 시스템 임시 폴더의 pillscan_ai_settings.json 파일에 저장한다.
+/// v2.18부터는 Android 영구 저장 폴더(app_storage)의 pillscan_ai_settings.json 파일에 저장한다.
+/// · 예전 systemTemp의 파일은 최초 비동기 로드 시 영구 폴더로 자동 이관된다.
 class AiSettingsStore extends ChangeNotifier {
   static const String settingsFileName = 'pillscan_ai_settings.json';
 
-  /// 기본 저장 파일 경로: ${Directory.systemTemp.path}/pillscan_ai_settings.json
-  static File defaultFile() =>
+  /// v2.17까지의 기본 저장 파일 경로(systemTemp) — 이관 원본 위치 확인용
+  static File legacyFile() =>
       File('${Directory.systemTemp.path}${Platform.pathSeparator}$settingsFileName');
 
-  final File _file;
+  final File? _fixedFile;
+  File? _file;
+  Future<File?>? _resolving;
   AiSettings _settings = const AiSettings();
   bool _loaded = false;
+  bool _disposed = false;
+  Future<void>? _loadFuture;
 
-  AiSettingsStore({File? file}) : _file = file ?? defaultFile();
+  AiSettingsStore({File? file}) : _fixedFile = file;
 
-  File get file => _file;
+  /// 저장 파일 (명시 파일 · 또는 영구 폴더로 확정된 파일 · 로드 전 기본 저장소는 null)
+  File? get file => _file ?? _fixedFile;
 
   AiSettings get settings => _settings;
 
   bool get isLoaded => _loaded;
 
-  /// 저장된 설정을 읽는다. 파일이 없거나 깨져 있어도 기본 설정으로 안전하게 시작한다.
-  /// · 작은 JSON 파일 하나라 BookmarkStore와 같이 동기 IO를 try/catch로 감싸 쓴다
-  ///   (위젯 테스트·앱 시작 직후에도 예측 가능하게 바로 끝난다).
-  Future<void> load() async {
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  Future<File?> _ensureFile() async {
+    final fixed = _fixedFile;
+    if (fixed != null) {
+      _file = fixed;
+      return fixed;
+    }
+    final resolved = _file;
+    if (resolved != null) return resolved;
+    final pending = _resolving ??= _resolveDefaultFile();
+    return pending;
+  }
+
+  Future<File?> _resolveDefaultFile() async {
     try {
-      if (_file.existsSync()) {
-        final raw = _file.readAsStringSync();
+      final f = await resolveAppStorageFile(settingsFileName);
+      _file = f;
+      return f;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 저장된 설정을 첫 1회 비동기 로드한다. 파일이 없거나 깨져 있어도 기본 설정으로 안전하게 시작한다.
+  /// · 영구 폴더 파일을 읽은 뒤 notifyListeners()로 화면·판독 카드를 갱신한다.
+  Future<void> load() => _loadFuture ??= _loadImpl();
+
+  Future<void> _loadImpl() async {
+    final f = await _ensureFile();
+    try {
+      if (f != null && f.existsSync()) {
+        final raw = f.readAsStringSync();
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
           _settings = AiSettings.fromJson(decoded);
@@ -160,18 +203,21 @@ class AiSettingsStore extends ChangeNotifier {
       // 깨진 파일 · 읽기 오류 — 기본 설정 유지
     }
     _loaded = true;
-    notifyListeners();
+    _notify();
   }
 
   /// 설정을 메모리에 반영하고 파일에 저장한다. 저장에 실패해도 이번 실행 동안은 반영된 값을 쓴다.
   Future<void> save(AiSettings next) async {
     _settings = next;
     _loaded = true;
-    try {
-      _file.writeAsStringSync(jsonEncode(next.toJson()), flush: true);
-    } catch (_) {
-      // 저장 실패 — 이번 실행 동안은 메모리 설정으로 동작
+    final f = await _ensureFile();
+    if (f != null) {
+      try {
+        f.writeAsStringSync(jsonEncode(next.toJson()), flush: true);
+      } catch (_) {
+        // 저장 실패 — 이번 실행 동안은 메모리 설정으로 동작
+      }
     }
-    notifyListeners();
+    _notify();
   }
 }

@@ -704,8 +704,8 @@ void main() {
       expect(store.settings.localUrl, 'http://192.168.0.10:11434/v1/chat/completions');
       expect(store.settings.localModel, 'qwen2.5-vl');
       expect(store.settings.localApiKey, 'LOCAL_TOKEN');
-      expect(store.file.existsSync(), isTrue);
-      final savedJson = jsonDecode(store.file.readAsStringSync()) as Map<String, dynamic>;
+      expect(store.file!.existsSync(), isTrue);
+      final savedJson = jsonDecode(store.file!.readAsStringSync()) as Map<String, dynamic>;
       expect(savedJson['provider'], 'local');
       expect(savedJson['local_url'], 'http://192.168.0.10:11434/v1/chat/completions');
       expect(savedJson['local_model'], 'qwen2.5-vl');
@@ -744,7 +744,7 @@ void main() {
       final picker = _FakePicker();
       await _pumpShell(tester, client: client, picker: picker, size: const Size(320, 568), dark: true);
       expect(tester.takeException(), isNull);
-      expect(appVersion, 'v2.17');
+      expect(appVersion, 'v2.18');
       expect(find.byType(AppShell), findsOneWidget);
 
       // 낱알 1정 카드의 [AI 설정] 링크

@@ -215,7 +215,7 @@ void main() {
       expect(store.count, 1);
       expect(store.toggle(a2), isFalse, reason: '같은 약을 다시 누르면 해제');
       expect(store.count, 0);
-      expect(store.backupFile.existsSync(), isFalse);
+      expect(store.backupFile!.existsSync(), isFalse);
     });
 
     test('itemSeq가 있으면 itemSeq를 우선해 중복 판정한다', () {

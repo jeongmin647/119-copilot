@@ -1,7 +1,10 @@
-// 119 약물스캔 — Flutter 네이티브 앱 (v2.17 · C안 통합 카드 스플래시 2초 · Gmarket Sans · 전체 이력)
-// · v2.17: 부록 업데이트 이력을 초기 프로토타입(v1.0)부터 v1.4-T, 네이티브 전 버전까지 28개 버전으로 세분화
+// 119 약물스캔 — Flutter 네이티브 앱 (v2.18 · 영구 저장소 이전 · C안 스플래시 2초 · Gmarket Sans · 전체 이력)
+// · v2.18: 설정·API 키·테마·북마크·최근 본 약 저장소를 Android 영구 폴더(path_provider)로 이전해
+//   APK 덮어쓰기 업데이트 후에도 데이터가 유지된다. 예전 systemTemp 파일은 최초 로드 시 자동 이관.
+//   main()에서 테마·AI 설정·최근 본 약을 첫 프레임 전에 읽고 북마크 백업 경로도 미리 확정한다.
+// · v2.17: 부록 업데이트 이력을 초기 프로토타입(v1.0)부터 v1.4-T, 네이티브 전 버전까지 세분화
 // · v2.16: C안 스플래시 — 로고 + '119 약물스캔' 통합 무테두리 카드(radius 28) + 화면 맨 아래
-//   '오프라인 DB 25,551건 · v2.17'(appVersion 자동 반영) 분리 표기 · 2초(2000ms) 고정 · 350ms 페이드 전환(AnimatedSwitcher)
+//   '오프라인 DB 25,551건 · v2.18'(appVersion 자동 반영) 분리 표기 · 2초(2000ms) 고정 · 350ms 페이드 전환(AnimatedSwitcher)
 // · v2.16: Gmarket Sans(Medium 500 · Bold 700) 번들 폰트를 앱 전체 테마(fontFamily)에 적용
 // · v2.15: ThemeStore — 마지막 다크/라이트 모드(pillscan_theme_settings.json)를 저장하고 앱 시작 시
 //   스플래시부터 그 테마로 바로 시작 · 테마를 바꿀 때마다 즉시 저장
@@ -13,13 +16,14 @@
 // · v2.10~2.13: 2단계 하이브리드 AI(외부망 Gemini / 내부망 OpenAI 호환) · 사진 미리보기 · 중계 서버 502/503 재시도
 //
 // 구성
-//  · core/guidelines_data.dart : 5대 고위험 약물군 · 증상별 현장처치 · 정적 상수 (appVersion v2.17)
+//  · core/app_storage.dart    : 영구 저장 폴더(path_provider getApplicationSupportDirectory) 경로 헬퍼 · systemTemp 이관 · 테스트 fallback
+//  · core/guidelines_data.dart : 5대 고위험 약물군 · 증상별 현장처치 · 정적 상수 (appVersion v2.18)
 //  · core/pill_engine.dart     : 식약처 낱알 DB 검색 · 유사문자 보정 · v2.0 확신도 판정
 //  · core/pill_repository.dart : assets/pills_db.json.gz → Isolate에서 gzip/JSON 로드
-//  · core/bookmark_store.dart  : 출동 세션 약물 북마크(메모리 전용 · 재구동 시 초기화) + BookmarkScope
-//  · core/recent_pills_store.dart : 최근 본 약(로컬 JSON · 최대 6건) + RecentPillsScope
-//  · core/theme_store.dart     : 다크/라이트 모드 설정(로컬 JSON pillscan_theme_settings.json)
-//  · core/ai_settings_store.dart : AI 설정(모드 · Gemini 키/모델 · 로컬 서버 주소/모델/키) + 로컬 파일 저장
+//  · core/bookmark_store.dart  : 출동 세션 약물 북마크(메모리 전용 · 재구동 시 초기화) + 영구 폴더 백업 + BookmarkScope
+//  · core/recent_pills_store.dart : 최근 본 약(영구 폴더 JSON · 최대 6건) + RecentPillsScope
+//  · core/theme_store.dart     : 다크/라이트 모드 설정(영구 폴더 JSON pillscan_theme_settings.json)
+//  · core/ai_settings_store.dart : AI 설정(모드 · Gemini 키/모델 · 로컬 서버 주소/모델/키) + 영구 폴더 JSON 저장
 //  · core/ai_vision_client.dart : dart:io HttpClient 하이브리드 AI 클라이언트 · JSON 파싱 · 사진 선택기(image_picker) · AiScope
 //  · core/ai_db_match.dart     : AI가 읽은 각인·외형·약품명을 오프라인 DB와 대조
 //  · core/app_theme.dart       : A안 무테두리 라이트/다크 팔레트(AppPalette) · Gmarket Sans 적용 Material 3 테마
@@ -52,9 +56,24 @@ import 'widgets/bookmark_sheet.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // v2.15 — 첫 프레임 전에 마지막 테마를 읽어 스플래시부터 저장된 테마로 시작한다.
+  // v2.18 — Android 영구 저장 폴더(path_provider)에서 테마·AI 설정·최근 본 약을 읽고,
+  //   북마크 백업 파일 경로도 미리 확정(예전 systemTemp 파일 자동 이관)한다.
   final themeStore = ThemeStore();
-  await themeStore.load();
-  runApp(PillScanApp(themeStore: themeStore));
+  final aiSettingsStore = AiSettingsStore();
+  final recentStore = RecentPillsStore();
+  final bookmarkStore = BookmarkStore();
+  await Future.wait<void>([
+    themeStore.load(),
+    aiSettingsStore.load(),
+    recentStore.load(),
+    bookmarkStore.ensureStorageResolved(),
+  ]);
+  runApp(PillScanApp(
+    themeStore: themeStore,
+    aiSettingsStore: aiSettingsStore,
+    recentStore: recentStore,
+    bookmarkStore: bookmarkStore,
+  ));
 }
 
 class PillScanApp extends StatefulWidget {
@@ -67,11 +86,19 @@ class PillScanApp extends StatefulWidget {
   /// v2.15 — 다크/라이트 모드 설정 저장소 (지정하지 않으면 기본 로컬 JSON 파일 사용)
   final ThemeStore? themeStore;
 
+  /// v2.18 — AI 설정 저장소 (main()에서 영구 폴더 파일을 미리 로드해 전달 · 생략 시 기본 저장소 사용)
+  final AiSettingsStore? aiSettingsStore;
+
+  /// v2.18 — 출동 세션 북마크 저장소 (main()에서 백업 파일 경로를 미리 확정해 전달)
+  final BookmarkStore? bookmarkStore;
+
   const PillScanApp({
     super.key,
     this.splashDuration = const Duration(milliseconds: 2000),
     this.recentStore,
     this.themeStore,
+    this.aiSettingsStore,
+    this.bookmarkStore,
   });
 
   @override
@@ -81,8 +108,10 @@ class PillScanApp extends StatefulWidget {
 class _PillScanAppState extends State<PillScanApp> {
   bool _dark = false;
 
-  /// 출동 세션 약물 북마크 — 앱 상태(메모리)에만 존재하므로 새로 구동하면 자동 초기화된다.
-  final BookmarkStore _bookmarks = BookmarkStore();
+  /// 출동 세션 약물 북마크 — 활성 목록은 앱 상태(메모리)에만 존재하므로 새로 구동하면 자동 초기화된다.
+  /// v2.18 — 직전 세션 백업은 Android 영구 저장 폴더(pillscan_last_bookmarks.json)에 저장된다.
+  late final BookmarkStore _bookmarks;
+  late final bool _ownsBookmarks;
 
   /// v2.14 — 최근 본 약 (로컬 JSON 파일 · 최대 6건)
   late final RecentPillsStore _recent;
@@ -93,31 +122,50 @@ class _PillScanAppState extends State<PillScanApp> {
   late final bool _ownsTheme;
 
   /// 하이브리드 AI 판독 설정 · 클라이언트 · 사진 선택기 (v2.10 · 2단계)
-  /// 설정은 pillscan_ai_settings.json에서 다시 읽어 재실행 후에도 유지된다.
-  final AiSettingsStore _aiSettings = AiSettingsStore();
+  /// v2.18 — 설정은 영구 폴더의 pillscan_ai_settings.json에서 읽어 업데이트 후에도 유지된다.
+  late final AiSettingsStore _aiSettings;
+  late final bool _ownsAi;
   final AiVisionClient _aiClient = HttpAiVisionClient();
   final ScanImagePicker _aiPicker = ImagePickerAdapter();
 
   @override
   void initState() {
     super.initState();
+    _ownsBookmarks = widget.bookmarkStore == null;
+    _bookmarks = widget.bookmarkStore ?? BookmarkStore();
     _ownsRecent = widget.recentStore == null;
     _recent = widget.recentStore ?? RecentPillsStore();
-    _recent.load();
+    // v2.18 — 첫 비동기 로드(이미 main()에서 로드됐으면 그대로 유지)
+    unawaited(_recent.load());
     _ownsTheme = widget.themeStore == null;
     _theme = widget.themeStore ?? ThemeStore();
     // v2.15 — 첫 프레임(스플래시) 전에 저장된 다크/라이트 모드를 동기로 복원한다.
-    if (!_theme.isLoaded) _theme.loadSync();
+    // v2.18 — 기본 영구 저장소는 경로 확정이 비동기라 main()에서 미리 await 한 store를 받는다.
+    if (!_theme.isLoaded) {
+      _theme.loadSync();
+      if (!_theme.isLoaded) unawaited(_theme.load());
+    }
+    _theme.addListener(_syncThemeFromStore);
     _dark = _theme.darkMode;
-    _aiSettings.load();
+    _ownsAi = widget.aiSettingsStore == null;
+    _aiSettings = widget.aiSettingsStore ?? AiSettingsStore();
+    if (!_aiSettings.isLoaded) unawaited(_aiSettings.load());
+  }
+
+  void _syncThemeFromStore() {
+    if (!mounted) return;
+    if (_theme.darkMode != _dark) {
+      setState(() => _dark = _theme.darkMode);
+    }
   }
 
   @override
   void dispose() {
-    _bookmarks.dispose();
+    _theme.removeListener(_syncThemeFromStore);
+    if (_ownsBookmarks) _bookmarks.dispose();
     if (_ownsRecent) _recent.dispose();
     if (_ownsTheme) _theme.dispose();
-    _aiSettings.dispose();
+    if (_ownsAi) _aiSettings.dispose();
     super.dispose();
   }
 
@@ -255,7 +303,7 @@ class _DbBootstrapState extends State<DbBootstrap> {
 ///  · 카드: 무테두리 둥근 카드(radius 28 · 다크 #1E293B / 라이트 #FFFFFF + 은은한 그림자)
 ///  · 카드 내부 상단: 흰색 둥근 패드(radius 18) 안에 공식 풀 로고(gg_fire_logo_full.png)
 ///  · 카드 내부 하단: '119 약물스캔' (Bold 29px) — 카드 안에는 다른 문구 없이 로고와 제목만
-///  · 화면 맨 아래(카드 밖 · SafeArea bottom 24px): '오프라인 DB 25,551건 · v2.17' (12.5px · p.ink2)
+///  · 화면 맨 아래(카드 밖 · SafeArea bottom 24px): '오프라인 DB 25,551건 · v2.18' (12.5px · p.ink2)
 class _SplashScreen extends StatelessWidget {
   final bool showSpinner;
 
@@ -469,10 +517,12 @@ class _AppRootState extends State<AppRoot> {
     final store = BookmarkScope.maybeOf(context);
     if (store != null) {
       // DB 로드가 끝난 뒤 첫 프레임에서 직전 세션 백업 파일을 해석한다 (활성 북마크는 빈 상태 유지).
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      // v2.18 — 영구 저장 폴더 파일을 첫 비동기 로드로 읽은 뒤 복구 선택창을 띄운다.
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
-        store.loadRecovery(widget.db);
-        _maybeShowLaunchChoice(store);
+        await store.loadRecovery(widget.db);
+        if (!mounted) return;
+        await _maybeShowLaunchChoice(store);
       });
     }
   }
