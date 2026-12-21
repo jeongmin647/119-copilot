@@ -59,21 +59,25 @@ void main() {
     debugSetAppStorageDir(null);
   });
 
-  test('pubspec.yaml — version 2.20.0+220 · path_provider: ^2.1.5 의존성', () {
+  test('pubspec.yaml — version 2.21.0+221 · path_provider: ^2.1.5 의존성', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 2.20.0+220'));
+    expect(pubspec, contains('version: 2.21.0+221'));
     expect(pubspec, contains('path_provider: ^2.1.5'));
   });
 
-  test('appVersion v2.20 · appChangelog 31개 버전 최상단 v2.20 · v2.19·v2.18 항목 유지', () {
-    expect(appVersion, 'v2.20');
-    expect(appChangelog.length, 31);
-    expect(appChangelog.first.version, 'v2.20');
+  test('appVersion v2.21 · appChangelog 32개 버전 최상단 v2.21 · v2.20·v2.19·v2.18 항목 유지', () {
+    expect(appVersion, 'v2.21');
+    expect(appChangelog.length, 32);
+    expect(appChangelog.first.version, 'v2.21');
     expect(
       appChangelog.first.summary,
-      contains('다중 스캔 앞면·뒷면 2장 동시 AI 판독(약포지 좌우 대칭 앞·뒤 각인 매칭)'),
+      contains('AI 각인 오인식(H↔N·O↔0 등) DB 0건 시 자동 보정 매칭 및 유사 각인 1탭 칩 확장'),
     );
     final byVersion = {for (final e in appChangelog) e.version: e.summary};
+    expect(
+      byVersion['v2.20'],
+      contains('다중 스캔 앞면·뒷면 2장 동시 AI 판독(약포지 좌우 대칭 앞·뒤 각인 매칭)'),
+    );
     expect(
       byVersion['v2.19'],
       '상단 AI 설정 버튼 숨김(로고 10회 터치 시 열림) 및 영구 저장소 덮어쓰기 업데이트 검증',

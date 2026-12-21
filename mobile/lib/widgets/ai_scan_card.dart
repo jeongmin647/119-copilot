@@ -1,4 +1,6 @@
-// 119 약물스캔 — AI 사진 스캔 카드 공용 위젯 (v2.20: 낱알 1정 뒷면 사진 선택 첨부 · 다중 스캔 앞면/뒷면 2슬롯 카드)
+// 119 약물스캔 — AI 사진 스캔 카드 공용 위젯 (v2.21: AI 오인식 자동 보정 배지 · v2.20: 낱알 1정 뒷면 사진 선택 첨부 · 다중 스캔 앞면/뒷면 2슬롯 카드)
+// · v2.21: AiAutoCorrectionBanner — AI가 읽은 각인으로 DB 0건 → 혼동 문자 1글자 치환 자동 재검색으로 찾은 경우,
+//   결과 카드 상단에 '오인식 자동 보정: NVR → HVR' 배지 표시(이모지 대신 벡터 아이콘).
 // · 낱알 1정 · 다중 스캔 · 처방전 탭이 함께 쓰는 [카메라 찍기] · [사진첩] 카드.
 // · v2.20: 낱알 1정 카드는 기본 1장 그대로 + '+ 뒷면 사진 추가 (선택)' 버튼으로 원할 때만 뒷면 사진을 1장 더 첨부해
 //   2장(앞면+뒷면)으로 AI 판독할 수 있다. 두 장이 모두 있으면 '앞면 + 뒷면 2장으로 정확도 높여서 판독합니다' 안내 표시.
@@ -1379,6 +1381,54 @@ class AiResultLine extends StatelessWidget {
                     style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w600, color: fg, height: 1.4),
                   ),
                 ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// v2.21 — AI 각인 오인식 자동 보정 안내 배지 (결과 카드 상단)
+/// · 예: '오인식 자동 보정: NVR → HVR'
+/// · 앱 공통 규칙(v3: 이모지 제거 · 벡터 아이콘)에 맞춰 이모지 대신 벡터 아이콘으로 표시한다.
+class AiAutoCorrectionBanner extends StatelessWidget {
+  /// 보정 표기 (예: 'NVR → HVR')
+  final String label;
+
+  const AiAutoCorrectionBanner({super.key, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: p.amberSoft,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(Icons.manage_search_rounded, size: 16, color: p.amberFg),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '오인식 자동 보정: $label',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.amberFg, height: 1.35),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'AI가 읽은 각인으로 DB 일치 0건 → 혼동 문자 1글자를 바꿔 자동 재검색해 찾았습니다. 실제 각인을 확인하세요.',
+                  style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w600, color: p.amberFg, height: 1.35),
+                ),
               ],
             ),
           ),

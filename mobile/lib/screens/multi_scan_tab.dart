@@ -1,4 +1,6 @@
-// 119 약물스캔 — 다중 스캔 탭 (약포지 · 여러 알) — v2.20: 앞면 사진 · 뒷면 사진 2슬롯 동시 AI 판독
+// 119 약물스캔 — 다중 스캔 탭 (약포지 · 여러 알) — v2.21: AI 오인식 자동 보정 배지 · v2.20: 앞면 사진 · 뒷면 사진 2슬롯 동시 AI 판독
+//  · v2.21: AI가 읽은 각인으로 DB 0건이면 혼동 그룹(H↔N↔M 등) 1글자 치환 자동 보정으로 재검색하고,
+//     결과 카드에 '오인식 자동 보정: NVR → HVR' 배지[multi-ai-auto-correct-<i>] 표시.
 //  · v2.20: '앞면 사진' / '뒷면 사진' 2개 슬롯(카메라·사진첩 · 썸네일 · 개별 삭제/재촬영) — 1장만 올려도 [AI 스캔] 활성화,
 //     2장 모두 올리면 '앞면 + 뒷면 2장으로 정확도 높여서 판독합니다' 안내와 함께 한 번의 멀티모달 요청으로 전송
 //     (약포지 좌우 반전 대칭 위치·모양·색상 기준으로 앞·뒤 각인을 짝지어 오프라인 DB 대조 · 1장만 보내면 기존 동작 그대로)
@@ -608,11 +610,20 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
         const SizedBox(height: 8),
         if (best != null) ...[
           Text(
-            m.matchedByName
-                ? '오프라인 DB 약품명 일치 ${m.result.totalCount}건 · 1순위'
-                : '오프라인 DB 일치 ${m.result.totalCount}건 · 1순위${m.relaxed ? ' (외형 조건을 빼고 각인만으로 대조)' : ''}',
+            m.autoCorrected
+                ? '오프라인 DB 일치 ${m.result.totalCount}건 · 1순위 (오인식 자동 보정: ${m.autoCorrectionLabel})'
+                : (m.matchedByName
+                    ? '오프라인 DB 약품명 일치 ${m.result.totalCount}건 · 1순위'
+                    : '오프라인 DB 일치 ${m.result.totalCount}건 · 1순위${m.relaxed ? ' (외형 조건을 빼고 각인만으로 대조)' : ''}'),
             style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.greenFg),
           ),
+          if (m.autoCorrection != null) ...[
+            const SizedBox(height: 6),
+            AiAutoCorrectionBanner(
+              key: Key('multi-ai-auto-correct-$i'),
+              label: m.autoCorrection!.label,
+            ),
+          ],
           const SizedBox(height: 6),
           PillResultCard(
             key: Key('multi-ai-result-$i'),

@@ -1,5 +1,6 @@
 // 119 약물스캔 — 식약처 낱알 DB 검색 · 유사문자 보정 · 외형/분할선 매칭 · 확신도 판정.
 // tmp_119/pill_db.py (v2.0)의 순수 로직을 Flutter/Dart로 그대로 이식한 파일입니다.
+// v2.21: 혼동 문자 그룹 확장(H↔N↔M · E↔F · C↔G · U↔V · P↔R) · AI 오인식 1글자 치환 자동 보정 지원.
 // Flutter 위젯/플러그인 의존성 없음 → `dart test`로 단독 검증 가능.
 
 import 'dart:convert';
@@ -38,6 +39,11 @@ class PillItem {
   final String formAll;
   final String lineAll;
 
+  // v2.21 — 각인 원문에 '분할선' 문자가 들어 있는지 (예: 'H분할선3' → true, 'H3' → false)
+  // 분할선 유무에 따른 정렬 우선순위 판정에 쓴다.
+  final bool pfLineWord;
+  final bool pbLineWord;
+
   // 검색 결과마다 채워지는 대조 조건 메모 (예: '식약처 조건 일치 (분홍) · 분할선 일치')
   String matchedNote = '';
 
@@ -65,6 +71,8 @@ class PillItem {
     required this.colorAll,
     required this.formAll,
     required this.lineAll,
+    required this.pfLineWord,
+    required this.pbLineWord,
   });
 
   factory PillItem.fromJson(Map<String, dynamic> j) {
@@ -101,6 +109,8 @@ class PillItem {
       colorAll: '$c1 $c2 $chart',
       formAll: '$formCodeName $chart',
       lineAll: '$lineFront $lineBack',
+      pfLineWord: printFront.contains('분할선'),
+      pbLineWord: printBack.contains('분할선'),
     );
   }
 }
@@ -157,6 +167,28 @@ String toSimilarImprint(String? text) {
       case 'Z':
         buf.write('Z');
         break;
+      // v2.21 — H↔N↔M · E↔F · C↔G · U↔V · P↔R 혼동 그룹 추가
+      case 'N':
+      case 'M':
+      case 'H':
+        buf.write('H');
+        break;
+      case 'F':
+      case 'E':
+        buf.write('E');
+        break;
+      case 'G':
+      case 'C':
+        buf.write('C');
+        break;
+      case 'V':
+      case 'U':
+        buf.write('U');
+        break;
+      case 'R':
+      case 'P':
+        buf.write('P');
+        break;
       default:
         buf.write(ch);
     }
@@ -164,7 +196,7 @@ String toSimilarImprint(String? text) {
   return buf.toString();
 }
 
-/// 유사문자 혼동 그룹 (0↔O · 1↔I↔L · 8↔B · 5↔S · 2↔Z)
+/// 유사문자 혼동 그룹 (0↔O · 1↔I↔L · 8↔B · 5↔S · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R)
 const Map<String, List<String>> confusableCharGroups = {
   '0': ['O'],
   'O': ['0'],
@@ -177,7 +209,23 @@ const Map<String, List<String>> confusableCharGroups = {
   'S': ['5'],
   '2': ['Z'],
   'Z': ['2'],
+  // v2.21 — H↔N↔M · E↔F · C↔G · U↔V · P↔R
+  'H': ['N', 'M'],
+  'N': ['H', 'M'],
+  'M': ['H', 'N'],
+  'E': ['F'],
+  'F': ['E'],
+  'C': ['G'],
+  'G': ['C'],
+  'U': ['V'],
+  'V': ['U'],
+  'P': ['R'],
+  'R': ['P'],
 };
+
+/// 유사문자 혼동 그룹 표시용 범례 (v2.21 — H↔N↔M 등 새 그룹 포함)
+const String confusableLegend =
+    '0↔O/1↔I↔L/5↔S/8↔B/2↔Z/H↔N↔M/E↔F/C↔G/U↔V/P↔R';
 
 /// 1탭 유사 각인 보정 제안 한 건 (유사문자를 실제 DB 각인으로 바꾸어 본 유효 변형).
 class ImprintSuggestion {
@@ -198,6 +246,29 @@ class ImprintSuggestion {
     if (front.isNotEmpty && back.isNotEmpty) return '$front / $back';
     return front.isNotEmpty ? front : back;
   }
+}
+
+/// v2.21 — 한 글자만 혼동 그룹 문자로 바꾼 후보 각인 (원본 제외 · 위치·그룹 순서 유지)
+/// · AI가 잘못 읽은 각인을 1글자씩 치환해 자동 재검색할 때 쓴다 (예: NVR → HVR).
+List<String> singleCharConfusableVariants(String s, {int maxVariants = 24}) {
+  if (s.isEmpty) return const [];
+  final out = <String>[];
+  final seen = <String>{};
+  final chars = s.split('');
+  for (var i = 0; i < chars.length; i++) {
+    final orig = chars[i];
+    for (final alt in confusableCharGroups[orig] ?? const <String>[]) {
+      if (alt == orig) continue;
+      chars[i] = alt;
+      final v = chars.join();
+      if (v != s && seen.add(v)) {
+        out.add(v);
+        if (out.length >= maxVariants) return out;
+      }
+    }
+    chars[i] = orig;
+  }
+  return out;
 }
 
 /// 한쪽 각인에서 유사문자 위치를 바꾸어 만드는 변형 후보 (원본 제외 · 바뀐 글자 수가 적은 순)
@@ -249,7 +320,7 @@ int _charDiffCount(String a, String b) {
   return d;
 }
 
-/// 사용자가 입력한 앞·뒤 각인에서 유사문자(0↔O, 1↔I↔L, 8↔B, 5↔S, 2↔Z)를
+/// 사용자가 입력한 앞·뒤 각인에서 유사문자(0↔O, 1↔I↔L, 8↔B, 5↔S, 2↔Z, H↔N↔M, E↔F, C↔G, U↔V, P↔R)를
 /// 실제 DB 각인으로 바꾸어 본 유효한 변형을 최대 [limit]개 찾는다.
 ///
 /// · DB 각인에 '정확히' 들어맞는 변형만 제안한다 (유사문자 보정에만 의존하는 변형 제외).
@@ -632,18 +703,20 @@ class _Scored {
   final PillItem item;
   final int nameBoost;
   final int rank;
+  final int lineWordPenalty; // v2.21 — 분할선 유무에 따른 정렬 보정 (0 = 우선, 1 = 후순위)
   final int negHits;
   final int linePenalty;
   final int nameLen;
   final int order;
 
-  const _Scored(this.item, this.nameBoost, this.rank, this.negHits, this.linePenalty,
-      this.nameLen, this.order);
+  const _Scored(this.item, this.nameBoost, this.rank, this.lineWordPenalty, this.negHits,
+      this.linePenalty, this.nameLen, this.order);
 }
 
 int _cmpScored(_Scored a, _Scored b) {
   if (a.nameBoost != b.nameBoost) return a.nameBoost.compareTo(b.nameBoost);
   if (a.rank != b.rank) return a.rank.compareTo(b.rank);
+  if (a.lineWordPenalty != b.lineWordPenalty) return a.lineWordPenalty.compareTo(b.lineWordPenalty);
   if (a.negHits != b.negHits) return a.negHits.compareTo(b.negHits);
   if (a.linePenalty != b.linePenalty) return a.linePenalty.compareTo(b.linePenalty);
   if (a.nameLen != b.nameLen) return a.nameLen.compareTo(b.nameLen);
@@ -672,6 +745,10 @@ int _nameHintBoost(PillItem item, List<String> hintKeys) {
 }
 
 /// 식약처 낱알 DB 검색 (pill_db.py search_local_pill_db 이식)
+/// · v2.21: 각인 정규화 시 '분할선' 문자를 제거한 형태(예: H분할선3 → H3)로도 매칭하고,
+///   분할선 조건에 따라 정렬 우선순위를 조정한다.
+///   - 분할선 있음(-형/+형/기타) 선택: 실제 분할선이 있거나 DB 각인에 '분할선'이 포함된 약을 상위로
+///   - 분할선 없음/미선택: 순수 각인 일치(H3)를 상위로, '분할선' 제거 보정 일치(H분할선3)는 하위로
 PillSearchResult searchLocalPillDb(
   List<PillItem> db, {
   String frontTxt = '',
@@ -682,6 +759,7 @@ PillSearchResult searchLocalPillDb(
   String? line,
   String nameHint = '',
   String? color2,
+  bool allowSimilar = true,
 }) {
   if (db.isEmpty) {
     return const PillSearchResult(items: [], isStrictMatch: false, totalCount: 0);
@@ -710,10 +788,31 @@ PillSearchResult searchLocalPillDb(
 
   final selectedVisCount = [colorVal, color2Val, shapeVal, formVal].where((x) => x != null).length;
   final hintKeys = _hintKeysOf(nameHint);
+  // v2.21 — 분할선 '있음' 계열(-형/+형/기타/분할선있음)을 선택했는지
+  final prefersImprintLineWord =
+      lineNorm != null && lineNorm != lineUnknown && lineNorm != lineNone;
 
   final strictMatches = <_Scored>[];
   final fallbackMatches = <_Scored>[];
   var order = 0;
+
+  bool allMatch(List<String> ts, List<String> ss) => ts.every((t) => ss.any((s) => s.contains(t)));
+
+  /// 모든 target이 '분할선' 문자가 없는 원문 각인에서 직접 일치했는지
+  /// (true = 순수 각인 일치, false = '분할선' 제거 보정에 의존한 일치)
+  bool allPureMatch(List<String> ts, List<String> ss, List<bool> ssLineWord) {
+    for (final t in ts) {
+      var foundPure = false;
+      for (var i = 0; i < ss.length; i++) {
+        if (ss[i].contains(t) && !ssLineWord[i]) {
+          foundPure = true;
+          break;
+        }
+      }
+      if (!foundPure) return false;
+    }
+    return true;
+  }
 
   for (final item in db) {
     item.matchedNote = '';
@@ -724,17 +823,28 @@ PillSearchResult searchLocalPillDb(
       if (pf.isNotEmpty) pf,
       if (pb.isNotEmpty) pb,
     ];
+    final sideLineWords = <bool>[
+      if (pf.isNotEmpty) item.pfLineWord,
+      if (pb.isNotEmpty) item.pbLineWord,
+    ];
     final pfS = item.pfSim;
     final pbS = item.pbSim;
     final simSides = <String>[
       if (pfS.isNotEmpty) pfS,
       if (pbS.isNotEmpty) pbS,
     ];
+    final simSideLineWords = <bool>[
+      if (pfS.isNotEmpty) item.pfLineWord,
+      if (pbS.isNotEmpty) item.pbLineWord,
+    ];
 
     if (targets.isNotEmpty) {
-      final exactSub = targets.every((t) => sides.any((s) => s.contains(t)));
-      final simSub = !exactSub && simTargets.every((t) => simSides.any((s) => s.contains(t)));
+      final exactSub = allMatch(targets, sides);
+      final simSub = allowSimilar && !exactSub && allMatch(simTargets, simSides);
       if (!exactSub && !simSub) continue;
+      final pureMatch = exactSub
+          ? allPureMatch(targets, sides, sideLineWords)
+          : allPureMatch(simTargets, simSides, simSideLineWords);
 
       int rank;
       if (exactSub) {
@@ -757,9 +867,14 @@ PillSearchResult searchLocalPillDb(
       final lineHit = calcMfdsLineMatch(item, lineNorm);
       final linePenalty = lineHit == null ? 0 : (lineHit ? 0 : 1);
       final nameBoost = _nameHintBoost(item, hintKeys);
+      // v2.21 — 분할선 유무에 따른 정렬 우선순위
+      final imprintLineWord = item.pfLineWord || item.pbLineWord;
+      final lineWordPenalty = prefersImprintLineWord
+          ? ((lineHit == true || imprintLineWord) ? 0 : 1)
+          : (pureMatch ? 0 : 1);
 
       final notes = <String>[];
-      if (rank == 3) notes.add('유사문자 보정 일치(0↔O/1↔I↔L/5↔S/8↔B/2↔Z)');
+      if (rank == 3) notes.add('유사문자 보정 일치($confusableLegend)');
       if (hits.isNotEmpty) notes.add('식약처 조건 일치 (${hits.join(', ')})');
       if (lineHit == true) notes.add('분할선 일치');
       if (nameBoost == 0) notes.add('추정 약품명 일치');
@@ -769,6 +884,7 @@ PillSearchResult searchLocalPillDb(
         item,
         nameBoost,
         rank,
+        lineWordPenalty,
         -hits.length,
         linePenalty,
         item.itemName.length,
@@ -789,7 +905,7 @@ PillSearchResult searchLocalPillDb(
         if (lineHit == true) parts.add('분할선 일치');
         if (nameBoost == 0) parts.add('추정 약품명 일치');
         item.matchedNote = parts.join(' · ');
-        strictMatches.add(_Scored(item, nameBoost, 0, -hits.length, linePenalty, item.itemName.length, idx));
+        strictMatches.add(_Scored(item, nameBoost, 0, 0, -hits.length, linePenalty, item.itemName.length, idx));
       }
     }
   }
@@ -887,6 +1003,7 @@ PillConfidence calcPillConfidence(
   String? color2,
   bool? isStrictMatch,
   bool backMarkedNone = false,
+  bool autoCorrected = false,
 }) {
   final items = pillItems;
   final totalN = totalCount > items.length ? totalCount : items.length;
@@ -943,6 +1060,9 @@ PillConfidence calcPillConfidence(
         return const PillConfidence('green', '확정에 가까움 · 유사문자 보정 + 추정 약품명 일치');
       }
       return const PillConfidence('amber', '유사문자 보정 일치 1건 · 원본 각인·외형 확인 필요');
+    }
+    if (autoCorrected) {
+      return const PillConfidence('amber', '오인식 자동 보정 일치 1건 · 원본 각인·외형 확인 필요');
     }
     if (visualConflict) {
       return const PillConfidence('amber', '후보 1건 · 외형 조건 불일치 — 확인 필요');
@@ -1028,7 +1148,7 @@ String buildPillConditionSummary({
   String simTxt;
   if (items != null && items.isNotEmpty) {
     simTxt = notes.any((n) => n.contains('유사문자 보정'))
-        ? '적용 (0↔O/1↔I↔L/5↔S/8↔B/2↔Z)'
+        ? '적용 ($confusableLegend)'
         : '미적용';
   } else {
     simTxt = '해당 없음 (후보 0건)';

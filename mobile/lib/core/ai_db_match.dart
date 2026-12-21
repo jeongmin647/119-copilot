@@ -1,7 +1,10 @@
-// 119 약물스캔 — AI가 읽은 값(각인·외형·약품명)을 오프라인 식약처 DB(25,551건)와 대조하는 도우미 (v2.10)
+// 119 약물스캔 — AI가 읽은 값(각인·외형·약품명)을 오프라인 식약처 DB(25,551건)와 대조하는 도우미 (v2.21)
 // · AI는 "읽기"만 맡고, 최종 후보 매칭은 0.06초 오프라인 내장 DB가 처리한다.
 // · AI가 돌려준 모양·주색상·제형 문자열은 앱 필터 선택지(shapeOptions · colorOptions · formOptions)에
 //   맞춰 정규화한 뒤 대조한다. 선택지에 맞출 수 없으면 그 조건은 빼고 각인으로만 찾는다.
+// · v2.21: AI 각인 오인식 자동 보정 — 원래 AI 각인으로 정확/부분 매칭이 0건이고 각인이 2글자 이상이면
+//   혼동 그룹(H↔N↔M · O↔0 · I↔1↔L · B↔8 · 5↔S · 2↔Z · E↔F · C↔G · U↔V · P↔R)으로 1글자씩 치환한
+//   후보 각인으로 DB를 자동 재검색한다. 모양·색상 조건은 searchLocalPillDb가 엄격 일치 우선으로 가중치 반영.
 
 import 'ai_vision_client.dart';
 import 'guidelines_data.dart';
@@ -130,6 +133,9 @@ class AiDbMatch {
   /// 약품명으로 대체 대조했는지
   final bool matchedByName;
 
+  /// v2.21 — AI 각인 오인식 자동 보정 정보 (자동 보정으로 찾은 경우에만 non-null)
+  final ImprintAutoCorrection? autoCorrection;
+
   const AiDbMatch({
     required this.guess,
     required this.result,
@@ -138,16 +144,192 @@ class AiDbMatch {
     this.form,
     this.relaxed = false,
     this.matchedByName = false,
+    this.autoCorrection,
   });
 
   PillItem? get best => result.items.isEmpty ? null : result.items.first;
+
+  /// v2.21 — 오인식 자동 보정으로 찾았는지
+  bool get autoCorrected => autoCorrection != null;
+
+  /// v2.21 — 배지 표시용 보정 문구 (예: 'NVR → HVR', 없으면 null)
+  String? get autoCorrectionLabel => autoCorrection?.label;
+}
+
+/// v2.21 — AI가 읽은 각인을 혼동 문자(H↔N↔M · O↔0 · I↔1↔L · B↔8 · 5↔S · 2↔Z · E↔F · C↔G · U↔V · P↔R)로
+/// 1글자씩 치환해 자동 재검색한 결과
+class ImprintAutoCorrection {
+  /// 보정 전 각인 (정규화: 공백·기호 제거 · 대문자 · '분할선' 제거)
+  final String fromFront;
+  final String fromBack;
+
+  /// 보정 후 각인 (후보 각인)
+  final String toFront;
+  final String toBack;
+
+  /// 보정 후보로 다시 검색한 오프라인 DB 결과
+  final PillSearchResult result;
+
+  const ImprintAutoCorrection({
+    required this.fromFront,
+    required this.fromBack,
+    required this.toFront,
+    required this.toBack,
+    required this.result,
+  });
+
+  /// 화면 배지용 보정 표기 — 예: 'NVR → HVR' (양쪽이면 '앞 … → … · 뒤 … → …')
+  String get label {
+    final frontChanged = toFront != fromFront;
+    final backChanged = toBack != fromBack;
+    if (frontChanged && backChanged) {
+      return '앞 $fromFront → $toFront · 뒤 $fromBack → $toBack';
+    }
+    if (frontChanged) return '$fromFront → $toFront';
+    return '$fromBack → $toBack';
+  }
+}
+
+/// 결과 후보 중 양쪽(또는 한쪽) 각인이 후보 각인과 완전히 같은 항목이 있는지
+bool _hasExactFullImprintMatch(PillSearchResult res, String front, String back) {
+  for (final it in res.items) {
+    final pf = it.pfNorm;
+    final pb = it.pbNorm;
+    if (front.isNotEmpty && back.isNotEmpty) {
+      if ((pf == front && pb == back) || (pf == back && pb == front)) return true;
+    } else if (front.isNotEmpty) {
+      if (pf == front || pb == front) return true;
+    } else if (back.isNotEmpty) {
+      if (pf == back || pb == back) return true;
+    }
+  }
+  return false;
+}
+
+/// v2.21 — 원래 각인으로 DB 매칭이 0건이고 각인이 2글자 이상일 때,
+/// 혼동 그룹 문자로 1글자씩 치환한 후보 각인으로 오프라인 DB를 자동 재검색한다.
+/// · 후보는 앞면/뒷면 중 길이 2글자 이상인 쪽을 한 글자씩 바꾼 변형이다 (한쪽 변형 먼저, 남으면 양쪽 동시 변형).
+/// · 모양·색상·제형·분할선·보조색상 조건은 searchLocalPillDb가 엄격 일치 우선으로 가중치 반영한다.
+/// · 여러 후보가 걸리면 ① 양쪽 각인 완전 일치 ② 외형 조건 엄격 일치 ③ 결과 건수가 적은 후보 순으로 고른다.
+ImprintAutoCorrection? findAutoCorrectedImprintMatch(
+  List<PillItem> db, {
+  String frontTxt = '',
+  String backTxt = '',
+  String? shape,
+  String? color,
+  String? form,
+  String? line,
+  String? color2,
+  String nameHint = '',
+  int maxCandidates = 48,
+}) {
+  if (db.isEmpty) return null;
+  final fNorm = cleanImprintKey(frontTxt);
+  final bNorm = cleanImprintKey(backTxt);
+  if (fNorm.isEmpty && bNorm.isEmpty) return null;
+  if (fNorm.length < 2 && bNorm.length < 2) return null;
+
+  final fVars = fNorm.length >= 2 ? singleCharConfusableVariants(fNorm) : const <String>[];
+  final bVars = bNorm.length >= 2 ? singleCharConfusableVariants(bNorm) : const <String>[];
+
+  // 후보 (앞, 뒤) 목록 — 한쪽만 1글자 치환한 후보를 먼저, 남는 자리는 양쪽 동시 1글자 치환으로 채운다.
+  final candidates = <List<String>>[];
+  final seen = <String>{};
+  void add(String f, String b) {
+    if (candidates.length >= maxCandidates) return;
+    if (f == fNorm && b == bNorm) return;
+    if (seen.add('$f/$b')) candidates.add(<String>[f, b]);
+  }
+
+  for (final v in fVars) {
+    add(v, bNorm);
+  }
+  for (final v in bVars) {
+    add(fNorm, v);
+  }
+  for (final fv in fVars) {
+    for (final bv in bVars) {
+      add(fv, bv);
+    }
+  }
+  if (candidates.isEmpty) return null;
+
+  ImprintAutoCorrection? best;
+  var bestExactFull = false;
+  var bestStrict = false;
+  var bestCount = 0;
+
+  for (final c in candidates) {
+    final cf = c[0];
+    final cb = c[1];
+    final res = searchLocalPillDb(
+      db,
+      frontTxt: cf,
+      backTxt: cb,
+      shape: shape,
+      color: color,
+      form: form,
+      line: line,
+      color2: color2,
+      nameHint: nameHint,
+      allowSimilar: false,
+    );
+    if (res.totalCount == 0) continue;
+    final exactFull = _hasExactFullImprintMatch(res, cf, cb);
+    final strict = res.isStrictMatch;
+    final bool better;
+    if (best == null) {
+      better = true;
+    } else if (exactFull != bestExactFull) {
+      better = exactFull;
+    } else if (strict != bestStrict) {
+      better = strict;
+    } else {
+      better = res.totalCount < bestCount;
+    }
+    if (better) {
+      best = ImprintAutoCorrection(
+        fromFront: fNorm,
+        fromBack: bNorm,
+        toFront: cf,
+        toBack: cb,
+        result: res,
+      );
+      bestExactFull = exactFull;
+      bestStrict = strict;
+      bestCount = res.totalCount;
+    }
+  }
+  if (best == null) return null;
+
+  // 후보 탐색 중 공유 PillItem.matchedNote가 덮어써졌을 수 있으므로, 최종 후보로 한 번 더 검색해 메모를 복원한다.
+  final finalRes = searchLocalPillDb(
+    db,
+    frontTxt: best.toFront,
+    backTxt: best.toBack,
+    shape: shape,
+    color: color,
+    form: form,
+    line: line,
+    color2: color2,
+    nameHint: nameHint,
+    allowSimilar: false,
+  );
+  return ImprintAutoCorrection(
+    fromFront: best.fromFront,
+    fromBack: best.fromBack,
+    toFront: best.toFront,
+    toBack: best.toBack,
+    result: finalRes,
+  );
 }
 
 /// AI가 읽은 알약 1개를 오프라인 DB와 대조한다.
-/// 1) 앞·뒤 각인 + (맞춰진) 모양·주색상·제형으로 검색
+/// 1) 앞·뒤 각인 + (맞춰진) 모양·주색상·제형으로 정확/부분 매칭 (v2.21: 유사문자 자동 fallback 제외)
 /// 2) 0건이면 외형 조건을 빼고 각인만으로 재검색
 /// 3) 앞·뒤 둘 다 있어도 0건이면 앞 각인만으로 재검색
-/// 4) 각인을 못 읽었거나 그래도 0건이면 AI가 읽은 약품명으로 대조
+/// 4) v2.21: 그래도 0건이고 각인이 2글자 이상이면 혼동 그룹 1글자 치환 후보로 자동 재검색
+/// 5) 각인을 못 읽었거나 그래도 0건이면 AI가 읽은 약품명으로 대조
 AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
   final shape = matchAiOptionValue(guess.shape, shapeOptions);
   final color = matchAiOptionValue(guess.color, colorOptions);
@@ -159,6 +341,7 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
   var res = const PillSearchResult(items: [], isStrictMatch: false, totalCount: 0);
   var relaxed = false;
   var matchedByName = false;
+  ImprintAutoCorrection? autoCorrection;
 
   if (front.isNotEmpty || back.isNotEmpty) {
     res = searchLocalPillDb(
@@ -169,6 +352,7 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
       color: color,
       form: form,
       nameHint: name,
+      allowSimilar: false,
     );
     if (res.totalCount > 0 && (shape != null || color != null || form != null) && !res.isStrictMatch) {
       // 외형 조건을 모두 만족하는 결과가 없어 각인만으로 대조한 fallback 결과를 쓰는 중
@@ -176,11 +360,28 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
     }
     if (res.totalCount == 0 && (shape != null || color != null || form != null)) {
       relaxed = true;
-      res = searchLocalPillDb(db, frontTxt: front, backTxt: back, nameHint: name);
+      res = searchLocalPillDb(db, frontTxt: front, backTxt: back, nameHint: name, allowSimilar: false);
     }
     if (res.totalCount == 0 && front.isNotEmpty && back.isNotEmpty) {
       relaxed = true;
-      res = searchLocalPillDb(db, frontTxt: front, nameHint: name);
+      res = searchLocalPillDb(db, frontTxt: front, nameHint: name, allowSimilar: false);
+    }
+    if (res.totalCount == 0) {
+      // v2.21 — 오인식 자동 보정: 원래 각인으로 0건 + 각인 2글자 이상 → 혼동 그룹 1글자 치환 후보로 재검색
+      final corrected = findAutoCorrectedImprintMatch(
+        db,
+        frontTxt: front,
+        backTxt: back,
+        shape: shape,
+        color: color,
+        form: form,
+        nameHint: name,
+      );
+      if (corrected != null) {
+        res = corrected.result;
+        autoCorrection = corrected;
+        relaxed = false; // 자동 보정 결과는 '외형 조건을 빼고' 문구 대신 보정 배지로 안내한다
+      }
     }
   }
 
@@ -201,6 +402,7 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
     form: form,
     relaxed: relaxed,
     matchedByName: matchedByName,
+    autoCorrection: autoCorrection,
   );
 }
 

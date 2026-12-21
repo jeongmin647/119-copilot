@@ -1,4 +1,6 @@
-// 119 약물스캔 — 낱알 1정 탭 (v2.20: 뒷면 사진 선택 첨부로 앞·뒤 2장 AI 판독 · v2.14: A안 무테두리 + '최근 본 약' 가로 칩 · AI 카드 단계별 진행 표시 · 사진 확대)
+// 119 약물스캔 — 낱알 1정 탭 (v2.21: AI 오인식 자동 보정 배지 · v2.20: 뒷면 사진 선택 첨부로 앞·뒤 2장 AI 판독 · v2.14: A안 무테두리 + '최근 본 약' 가로 칩 · AI 카드 단계별 진행 표시 · 사진 확대)
+//  · v2.21: AI 판독으로 채운 각인으로 DB 0건이면 혼동 그룹(H↔N↔M 등)으로 1글자 치환 후보를 자동 재검색하고,
+//    결과 상단에 '오인식 자동 보정: NVR → HVR' 배지 표시 · 유사 각인 1탭 보정 칩에도 새 혼동 그룹 반영.
 //  · v2.20: 기본은 기존처럼 1장(앞면)만 — 카드 아래 '+ 뒷면 사진 추가 (선택)' 버튼으로 원할 때만 뒷면 사진 1장을 더 첨부해
 //    앞면+뒷면 2장을 한 번의 멀티모달 요청으로 판독한다. 2장이 모두 있으면 '앞면 + 뒷면 2장으로 정확도 높여서 판독합니다' 안내.
 //    뒷면 사진은 썸네일(탭 확대) · 재촬영 · 삭제 가능, 1장만 보낼 때는 기존 동작 그대로(하위 호환).
@@ -70,6 +72,9 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
   /// 1탭 유사 각인 보정 제안 (정확 일치가 없거나 유사문자 보정에만 의존한 결과일 때)
   List<ImprintSuggestion> _suggestions = const [];
 
+  /// v2.21 — AI 각인 오인식 자동 보정 결과 (자동 보정으로 찾은 경우에만 non-null → 결과 상단 배지)
+  ImprintAutoCorrection? _autoCorrection;
+
   /// v2.10 2단계 — AI 사진 스캔 상태
   bool _aiBusy = false;
   String? _aiError;
@@ -136,7 +141,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     }
   }
 
-  void _runImprintSearch({bool warnIfEmpty = true}) {
+  void _runImprintSearch({bool warnIfEmpty = true, bool fromAi = false}) {
     FocusManager.instance.primaryFocus?.unfocus();
     final inputs = normalizeImprintInputs(_frontCtrl.text, _backCtrl.text, _line);
     final lineNorm = normalizeLineValue(inputs.effectiveLine);
@@ -162,23 +167,60 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       return;
     }
 
-    final rawResult = searchLocalPillDb(
-      widget.db,
-      frontTxt: inputs.front,
-      backTxt: inputs.back,
-      color: _color,
-      shape: _shape,
-      form: _form,
-      line: inputs.effectiveLine,
-      color2: _color2,
-    );
+    final prevCorr = _autoCorrection;
+    final tryAutoCorrect = fromAi ||
+        (prevCorr != null &&
+            prevCorr.fromFront == inputs.front &&
+            prevCorr.fromBack == inputs.back);
+
+    PillSearchResult rawResult;
+    ImprintAutoCorrection? autoCorr;
+    if (tryAutoCorrect) {
+      // v2.21 — AI 판정: 먼저 원래 AI가 읽은 각인으로 정확/부분 매칭만 시도한다 (유사문자 자동 fallback 제외).
+      rawResult = searchLocalPillDb(
+        widget.db,
+        frontTxt: inputs.front,
+        backTxt: inputs.back,
+        color: _color,
+        shape: _shape,
+        form: _form,
+        line: inputs.effectiveLine,
+        color2: _color2,
+        allowSimilar: false,
+      );
+      if (rawResult.totalCount == 0) {
+        // v2.21 — 0건 + 각인 2글자 이상이면 혼동 그룹 1글자 치환 후보로 자동 재검색
+        autoCorr = findAutoCorrectedImprintMatch(
+          widget.db,
+          frontTxt: inputs.front,
+          backTxt: inputs.back,
+          color: _color,
+          shape: _shape,
+          form: _form,
+          line: inputs.effectiveLine,
+          color2: _color2,
+        );
+      }
+    } else {
+      rawResult = searchLocalPillDb(
+        widget.db,
+        frontTxt: inputs.front,
+        backTxt: inputs.back,
+        color: _color,
+        shape: _shape,
+        form: _form,
+        line: inputs.effectiveLine,
+        color2: _color2,
+      );
+    }
 
     // 정확 일치가 하나도 없거나(0건) 유사문자 보정에만 의존한 결과면,
-    // 유사문자(0↔O · 1↔I↔L · 8↔B · 5↔S · 2↔Z)를 실제 DB 각인으로 바꿔 본 1탭 제안을 만든다.
+    // 유사문자(0↔O · 1↔I↔L · 8↔B · 5↔S · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R)를
+    // 실제 DB 각인으로 바꿔 본 1탭 제안을 만든다. (자동 보정으로 찾은 경우 생략)
     final hasExactItem = rawResult.items.any((it) => !it.matchedNote.contains('유사문자 보정'));
     var suggestions = const <ImprintSuggestion>[];
-    var result = rawResult;
-    if (rawResult.totalCount == 0 || !hasExactItem) {
+    var result = autoCorr?.result ?? rawResult;
+    if (autoCorr == null && (rawResult.totalCount == 0 || !hasExactItem)) {
       suggestions = suggestConfusableImprints(
         widget.db,
         frontTxt: inputs.front,
@@ -206,11 +248,14 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     }
 
     final backNone = isBackMarkedNone(_backCtrl.text);
+    // v2.21 — 자동 보정으로 찾은 경우 확신도·대조 조건 요약은 보정된 각인 기준으로 계산한다.
+    final effFront = autoCorr?.toFront ?? inputs.front;
+    final effBack = autoCorr?.toBack ?? inputs.back;
     final confidence = calcPillConfidence(
       result.items,
       result.totalCount,
-      frontClean: inputs.front,
-      backClean: inputs.back,
+      frontClean: effFront,
+      backClean: effBack,
       color: _color,
       shape: _shape,
       form: _form,
@@ -218,10 +263,11 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       color2: _color2,
       isStrictMatch: result.isStrictMatch,
       backMarkedNone: backNone,
+      autoCorrected: autoCorr != null,
     );
     final summary = buildPillConditionSummary(
-      frontClean: inputs.front,
-      backClean: inputs.back,
+      frontClean: effFront,
+      backClean: effBack,
       color: _color,
       shape: _shape,
       form: _form,
@@ -237,6 +283,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _summary = summary;
       _inputs = inputs;
       _suggestions = suggestions;
+      _autoCorrection = autoCorr;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _resultKey.currentContext;
@@ -282,6 +329,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _summary = '';
       _inputs = null;
       _suggestions = const [];
+      _autoCorrection = null;
       // v2.11: 사진 미리보기·AI 판독 상태도 함께 초기화 (v2.20: 앞면·뒷면 2장 모두)
       _aiFrontBytes = null;
       _aiFrontMime = 'image/jpeg';
@@ -594,7 +642,8 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     });
     if (hasImprint) {
       // AI가 읽은 각인 · 외형을 입력칸에 채운 뒤 오프라인 DB 검색을 즉시 실행한다.
-      _runImprintSearch(warnIfEmpty: false);
+      // v2.21 — AI 판독 검색이므로 DB 0건 시 혼동 그룹 1글자 치환 자동 보정을 시도한다.
+      _runImprintSearch(warnIfEmpty: false, fromAi: true);
     }
   }
 
@@ -611,6 +660,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
 
   String? _aiDetailLine(AiSinglePillResult r) {
     final bits = <String>[];
+    if (_autoCorrection != null) bits.add('오인식 자동 보정: ${_autoCorrection!.label}');
     if (r.confidence != null) bits.add('판독 확신도 ${(r.confidence! * 100).round()}%');
     if (r.note.isNotEmpty) bits.add('메모: ${r.note}');
     return bits.isEmpty ? null : bits.join(' · ');
@@ -888,7 +938,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
               ),
               const SizedBox(height: 6),
               Text(
-                '· 앞면 각인만 입력해도 후보를 찾아줍니다.\n· 색상·모양·제형을 함께 고르면 더 정확해집니다.\n· 0↔O · 1↔I↔L · 5↔S · 8↔B · 2↔Z 유사문자는 자동 보정됩니다.',
+                '· 앞면 각인만 입력해도 후보를 찾아줍니다.\n· 색상·모양·제형을 함께 고르면 더 정확해집니다.\n· 0↔O · 1↔I↔L · 5↔S · 8↔B · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R 유사문자는 자동 보정됩니다.',
                 style: TextStyle(fontSize: 12.5, color: p.ink2, height: 1.6),
               ),
             ],
@@ -901,7 +951,25 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     final result = _result!;
     final conf = _confidence!;
     widgets.add(const SizedBox(height: 20));
-    widgets.add(KeyedSubtree(key: _resultKey, child: ConfidenceBadge(confidence: conf)));
+    widgets.add(
+      KeyedSubtree(
+        key: _resultKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_autoCorrection != null) ...[
+              // v2.21 — AI 오인식 자동 보정 결과 배지 (결과 카드 상단)
+              AiAutoCorrectionBanner(
+                key: const Key('search-ai-auto-correct'),
+                label: _autoCorrection!.label,
+              ),
+              const SizedBox(height: 8),
+            ],
+            ConfidenceBadge(confidence: conf),
+          ],
+        ),
+      ),
+    );
     widgets.add(const SizedBox(height: 8));
     widgets.add(ConditionSummaryBox(summary: _summary));
 
@@ -922,7 +990,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         const EmptyStateCard(
           icon: Icons.search_off_rounded,
           title: '일치하는 후보가 없습니다',
-          message: '각인 철자를 다시 확인하거나, 외형 조건을 줄여서 재검색해 보세요.\n유사문자(0↔O · 1↔I↔L · 5↔S · 8↔B · 2↔Z)는 자동 보정됩니다.',
+          message: '각인 철자를 다시 확인하거나, 외형 조건을 줄여서 재검색해 보세요.\n유사문자(0↔O · 1↔I↔L · 5↔S · 8↔B · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R)는 자동 보정됩니다.',
         ),
       );
       return widgets;
