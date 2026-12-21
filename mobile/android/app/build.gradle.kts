@@ -29,11 +29,24 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // 고정 테스트용 서명 키. 언제 다시 빌드해도 항상 같은 서명이 나오도록
+        // 공개 저장소에 커밋된 pillscan-debug.keystore를 사용한다.
+        // Android 표준 debug keystore와 같은 공개 비밀번호(android)를 쓰는
+        // 테스트/현장 배포용 키이며, 플레이스토어 실서명 키가 아니다.
+        create("fixedDebug") {
+            storeFile = file("pillscan-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // 로컬·CI 어느 곳에서 빌드해도 같은 서명으로 만들어져
+            // 기존 설치본 위에 덮어쓰기 업데이트가 되게 한다.
+            signingConfig = signingConfigs.getByName("fixedDebug")
         }
     }
 }

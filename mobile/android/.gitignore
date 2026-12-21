@@ -11,4 +11,6 @@ GeneratedPluginRegistrant.java
 # See https://flutter.dev/to/reference-keystore
 key.properties
 **/*.keystore
+# 공개 테스트용 고정 서명 키(비밀값 아님). CI가 매번 같은 서명으로 APK를 만들도록 커밋한다.
+!app/pillscan-debug.keystore
 **/*.jks
