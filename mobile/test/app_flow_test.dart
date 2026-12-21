@@ -286,7 +286,7 @@ void main() {
     await _settle(tester);
 
     // v2.11: 상단 가림 비율 슬라이더 · AI 카드 · 개인정보 안내는 항상 표시
-    expect(find.text('개인정보 상단 가림 비율'), findsOneWidget);
+    expect(find.text('상단 가림 비율'), findsOneWidget);
     expect(find.byKey(const Key('rx-mask-card')), findsOneWidget);
     expect(find.byKey(const Key('rx-ai-scan-card')), findsOneWidget,
         reason: 'v2.10: 처방전 탭에 AI 판독 카드([카메라 찍기] · [사진첩] · [AI 설정])가 있다');
@@ -300,22 +300,22 @@ void main() {
 
     await tester.drag(find.byType(Slider), const Offset(300, 0));
     await _settle(tester, 250);
-    expect(find.text('40%'), findsOneWidget);
+    expect(find.text('60%'), findsOneWidget, reason: 'v2.22: 슬라이더 범위 0~60%');
 
-    // v2.11: '이렇게 동작해요' + '개인정보 가림 미리보기' 는 기본 접힘 → (?) 토글로 펼침/접힘
+    // v2.11: '이렇게 동작해요' + '개인정보 가림 안내' 는 기본 접힘 → (?) 토글로 펼침/접힘
     final helpToggle = find.byKey(const Key('rx-help-toggle'));
     expect(helpToggle, findsOneWidget);
     expect(find.descendant(of: helpToggle, matching: find.byIcon(Icons.help_outline_rounded)), findsOneWidget);
-    expect(find.text('동작 방식 · 개인정보 가림 미리보기'), findsOneWidget);
+    expect(find.text('동작 방식 · 개인정보 가림 안내'), findsOneWidget);
     expect(find.text('이렇게 동작해요'), findsNothing, reason: 'v2.11: 도움말은 기본 접힘 상태');
-    expect(find.text('개인정보 가림 미리보기'), findsNothing, reason: 'v2.11: 도움말은 기본 접힘 상태');
+    expect(find.text('개인정보 가림 안내'), findsNothing, reason: 'v2.11: 도움말은 기본 접힘 상태');
 
     await tester.ensureVisible(helpToggle);
     await tester.pump(const Duration(milliseconds: 120));
     await tester.tap(helpToggle);
     await _settle(tester, 500);
     expect(find.text('이렇게 동작해요'), findsOneWidget, reason: 'v2.11: 토글을 누르면 도움말이 펼쳐진다');
-    expect(find.text('개인정보 가림 미리보기'), findsOneWidget);
+    expect(find.text('개인정보 가림 안내'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.ensureVisible(helpToggle);
@@ -323,7 +323,7 @@ void main() {
     await tester.tap(helpToggle);
     await _settle(tester, 500);
     expect(find.text('이렇게 동작해요'), findsNothing, reason: 'v2.11: 다시 누르면 도움말이 접힌다');
-    expect(find.text('개인정보 가림 미리보기'), findsNothing);
+    expect(find.text('개인정보 가림 안내'), findsNothing);
 
     // 부록 탭으로 전환
     await tester.tap(find.byKey(const Key('tab-appendix')));
@@ -383,7 +383,7 @@ void main() {
     expect(find.textContaining('고위험(danger) 2회 강진동'), findsOneWidget);
     expect(find.textContaining('주의(warning) 1회 짧은 진동'), findsOneWidget);
     expect(find.textContaining('출동 메모 북마크'), findsOneWidget);
-    expect(find.textContaining('자동 마스킹'), findsOneWidget);
+    expect(find.textContaining('처방전 상단 개인정보 실시간 가림'), findsOneWidget);
     // 카드 2 — 식별 불가 약물 & 약학정보원
     expect(find.textContaining('시럽 · 연고 · 점안액 · 흡입제 · 파스'), findsOneWidget);
     expect(find.textContaining('https://www.health.kr/searchIdentity/search.asp'), findsOneWidget);

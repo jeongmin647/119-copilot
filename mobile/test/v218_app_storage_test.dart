@@ -59,21 +59,25 @@ void main() {
     debugSetAppStorageDir(null);
   });
 
-  test('pubspec.yaml — version 2.21.0+221 · path_provider: ^2.1.5 의존성', () {
+  test('pubspec.yaml — version 2.22.0+222 · path_provider: ^2.1.5 의존성', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 2.21.0+221'));
+    expect(pubspec, contains('version: 2.22.0+222'));
     expect(pubspec, contains('path_provider: ^2.1.5'));
   });
 
-  test('appVersion v2.21 · appChangelog 32개 버전 최상단 v2.21 · v2.20·v2.19·v2.18 항목 유지', () {
-    expect(appVersion, 'v2.21');
-    expect(appChangelog.length, 32);
-    expect(appChangelog.first.version, 'v2.21');
+  test('appVersion v2.22 · appChangelog 33개 버전 최상단 v2.22 · v2.21·v2.20·v2.19·v2.18 항목 유지', () {
+    expect(appVersion, 'v2.22');
+    expect(appChangelog.length, 33);
+    expect(appChangelog.first.version, 'v2.22');
     expect(
       appChangelog.first.summary,
-      contains('AI 각인 오인식(H↔N·O↔0 등) DB 0건 시 자동 보정 매칭 및 유사 각인 1탭 칩 확장'),
+      contains('처방전 탭 사진 바로 아래 실시간 상단 가림 비율 슬라이더·주황 점선 가림막 적용'),
     );
     final byVersion = {for (final e in appChangelog) e.version: e.summary};
+    expect(
+      byVersion['v2.21'],
+      contains('AI 각인 오인식(H↔N·O↔0 등) DB 0건 시 자동 보정 매칭 및 유사 각인 1탭 칩 확장'),
+    );
     expect(
       byVersion['v2.20'],
       contains('다중 스캔 앞면·뒷면 2장 동시 AI 판독(약포지 좌우 대칭 앞·뒤 각인 매칭)'),

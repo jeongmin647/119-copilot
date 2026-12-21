@@ -1,4 +1,11 @@
-// 119 약물스캔 — 처방전 · 약봉투 탭 (v2.12: 상단 큰 파란 히어로 박스 제거 — ScreenHeader 바로 아래 AI 처방전 판독 카드부터 시작)
+// 119 약물스캔 — 처방전 · 약봉투 탭 (v2.22: A안 실시간 상단 가림막 + 슬라이더 — 사진 선택 → 미리보기 위 가림막/주황 점선 확인 → [가린 사진으로 AI 스캔] 전송)
+//  · v2.22: [카메라 찍기] · [사진첩]으로 사진을 고르면 바로 AI 호출하지 않고, 먼저 사진 미리보기 + 실시간 가림막 카드
+//    (rx-mask-card)를 표시한다. 사진 상단 _maskPct% 영역에 반투명 검정 가림막(rx-live-mask-overlay)과
+//    하단 주황색(#F59E0B) 점선 경계선(rx-live-mask-boundary), '개인정보 가림 영역 (AI 미전송)' 배지(rx-live-mask-badge ·
+//    Icons.lock_outline_rounded)를 그리고, 사진 바로 아래 같은 카드 안의 '상단 가림 비율' 슬라이더(0~60% · 5% 단위)를
+//    드래그하면 가림막 높이가 즉시 움직인다. [가린 사진으로 AI 스캔](rx-ai-run)을 누르면 현재 비율만큼 실제로
+//    상단을 검게 마스킹한 바이트를 AI로 전송한다(0%면 가림 없이 원본 그대로 전송).
+//  · v2.22: (?) 도움말에 있던 가림 미리보기 모형은 실시간 가림막과 중복되어 정리 — 도움말은 텍스트 설명만 남긴다.
 //  · v2.12: '처방전 · 약봉투 AI 판독' 파란 그라데이션 히어로 박스(_RxPreviewCard · AI 스캔 배지)를 완전히 제거해
 //    낱알 1정 · 다중 스캔처럼 ScreenHeader 바로 아래 AI 스캔 카드가 시작되도록 통일
 //  · v2.11: AI 처방전 판독 카드에 전송한 가림 이미지 미리보기 썸네일 추가 — 분석 중 + 완료 후, 새 사진 선택 시 갱신
@@ -60,6 +67,69 @@ Future<Uint8List> maskTopPortion(Uint8List imageBytes, double fraction) async {
   }
 }
 
+/// v2.22 — 처방전 실시간 상단 가림 슬라이더 범위 (0% ~ 60% · 5% 단위 · 기본 20%)
+const double rxMaskMinPct = 0;
+const double rxMaskMaxPct = 60;
+const int rxMaskDivisions = 12;
+const double rxMaskDefaultPct = 20;
+
+/// v2.22 — 가림막 하단 경계선 · 배지 강조색 (주황 #F59E0B)
+const Color rxMaskBoundaryColor = Color(0xFFF59E0B);
+
+/// v2.22 — 사진의 가로/세로 비율을 읽어 미리보기 상자의 비율을 사진과 똑같이 맞춘다.
+/// · 가림막 높이(미리보기 높이 × _maskPct%)가 사진 위쪽 비율과 정확히 일치하도록 한다.
+/// · 읽지 못한 사진(손상 등)은 null을 돌려주어 기본 비율(3:4)로 표시한다.
+Future<double?> readImageAspectRatio(Uint8List imageBytes) async {
+  ui.Codec? codec;
+  try {
+    codec = await ui.instantiateImageCodec(imageBytes);
+    final frame = await codec.getNextFrame();
+    final img = frame.image;
+    try {
+      if (img.width <= 0 || img.height <= 0) return null;
+      return img.width / img.height;
+    } finally {
+      img.dispose();
+    }
+  } catch (_) {
+    return null;
+  } finally {
+    codec?.dispose();
+  }
+}
+
+/// v2.22 — 가림막 하단 주황 점선 경계선 페인터 (추가 패키지 없음)
+class _DashedLinePainter extends CustomPainter {
+  final Color color;
+
+  const _DashedLinePainter({required this.color});
+
+  static const double strokeWidth = 2;
+  static const double dashWidth = 6;
+  static const double dashGap = 4;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    final y = size.height / 2;
+    var x = 0.0;
+    while (x < size.width) {
+      final end = (x + dashWidth).clamp(0.0, size.width).toDouble();
+      canvas.drawLine(Offset(x, y), Offset(end, y), paint);
+      x += dashWidth + dashGap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedLinePainter oldDelegate) {
+    return oldDelegate.color != color;
+  }
+}
+
 class PrescriptionTab extends StatefulWidget {
   /// 오프라인 식약처 낱알 DB 25,551건 — AI가 읽은 약품명을 대조한다.
   final List<PillItem> db;
@@ -74,7 +144,11 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
   @override
   bool get wantKeepAlive => true;
 
-  double _maskPct = 20;
+  double _maskPct = rxMaskDefaultPct;
+
+  /// v2.22 — 사진을 고르면 바로 AI로 보내지 않고 먼저 미리보기 + 실시간 가림막 카드에 표시한다.
+  ScanImage? _pickedImage;
+  double? _pickedAspect;
 
   /// v2.10 2단계 — AI 처방전 판독 상태
   bool _aiBusy = false;
@@ -89,10 +163,11 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
   Uint8List? _aiRxPreviewBytes;
   String? _aiRxPreviewLabel;
 
-  /// v2.11 — 하단 도움말('동작 방식 · 개인정보 가림 미리보기') 접이식 토글 · 기본 접힘
+  /// v2.22 — 하단 도움말('동작 방식 · 개인정보 가림 안내') 접이식 토글 · 기본 접힘
   bool _showHelp = false;
 
-  Future<void> _runAiRxScan({required bool fromCamera}) async {
+  /// v2.22 — [카메라 찍기] · [사진첩] : 사진만 골라 미리보기 + 실시간 가림막 카드에 띄운다 (AI 호출 안 함)
+  Future<void> _pickRxImage({required bool fromCamera}) async {
     if (_aiBusy) return;
     final services = aiServicesOf(context);
     final settings = services.store.settings;
@@ -103,6 +178,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
         _aiResult = null;
         _rxMatches = const [];
         _rxRules = const [];
+        _aiMaskedPct = 0;
         _aiRxPreviewBytes = null;
         _aiRxPreviewLabel = null;
       });
@@ -132,6 +208,43 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
     }
     if (image == null) return; // 사용자가 촬영 · 선택을 취소
 
+    FocusManager.instance.primaryFocus?.unfocus();
+    final aspect = await readImageAspectRatio(image.bytes);
+    if (!mounted) return;
+    setState(() {
+      _pickedImage = image;
+      _pickedAspect = aspect;
+      _aiError = null;
+      _aiNeedsSettings = false;
+      _aiResult = null;
+      _rxMatches = const [];
+      _rxRules = const [];
+      _aiMaskedPct = 0;
+      _aiRxPreviewBytes = null;
+      _aiRxPreviewLabel = null;
+    });
+  }
+
+  /// v2.22 — [가린 사진으로 AI 스캔] : 현재 슬라이더 비율(_maskPct)만큼 실제로 상단을 검게 가린 이미지 바이트를
+  /// AI 서버로 전송해 판독한다. 0%면 가림 없이 원본 형식 그대로 전송한다.
+  Future<void> _runAiRxScan() async {
+    if (_aiBusy) return;
+    final image = _pickedImage;
+    if (image == null) return;
+    final services = aiServicesOf(context);
+    final settings = services.store.settings;
+    if (!settings.isConfigured) {
+      setState(() {
+        _aiError = 'AI 설정을 먼저 완료해 주세요 — ${settings.missingHint}';
+        _aiNeedsSettings = true;
+        _aiResult = null;
+        _rxMatches = const [];
+        _rxRules = const [];
+        _aiRxPreviewBytes = null;
+        _aiRxPreviewLabel = null;
+      });
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     final maskPct = _maskPct;
     setState(() {
@@ -221,7 +334,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
     return AiScanCard(
       prefix: 'rx',
       title: 'AI 처방전 판독',
-      description: '처방전·약봉투를 촬영하거나 사진첩에서 고르면 AI가 약품명을 읽어 오프라인 DB와 일괄 대조합니다.',
+      description: '처방전·약봉투 사진을 고르면 상단 가림 미리보기가 열립니다. 가림 비율을 확인한 뒤 [가린 사진으로 AI 스캔]을 누르면 약품명을 읽어 오프라인 DB와 일괄 대조합니다.',
       icon: Icons.receipt_long_outlined,
       busy: _aiBusy,
       busyText: 'AI가 처방전 약품명을 읽는 중…',
@@ -230,8 +343,8 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
       statusLine: 'AI: ${settings.summaryLine}',
       previewBytes: _aiRxPreviewBytes,
       previewLabel: _aiRxPreviewLabel,
-      onCamera: () => _runAiRxScan(fromCamera: true),
-      onGallery: () => _runAiRxScan(fromCamera: false),
+      onCamera: () => _pickRxImage(fromCamera: true),
+      onGallery: () => _pickRxImage(fromCamera: false),
     );
   }
 
@@ -460,21 +573,27 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
   }
 
 
-  /// v2.11 — 개인정보 상단 가림 비율 슬라이더 (항상 보이는 기본 영역)
+  /// v2.22 — 실시간 상단 가림막 카드 (사진 선택 전: 가림 비율 슬라이더만 / 선택 후: 사진 미리보기 + 실시간 가림막 + 슬라이더 + [가린 사진으로 AI 스캔])
   Widget _buildMaskRatioCard(AppPalette p) {
+    final picked = _pickedImage;
     return HairlineCard(
       key: const Key('rx-mask-card'),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (picked != null) ...[
+            _buildLivePreview(picked, p),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: [
               Icon(Icons.shield_outlined, size: 17, color: p.navy),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '개인정보 상단 가림 비율',
+                  '상단 가림 비율',
+                  key: const Key('rx-mask-label'),
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.ink),
                 ),
               ),
@@ -486,21 +605,184 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
             ],
           ),
           Slider(
+            key: const Key('rx-mask-slider'),
             value: _maskPct,
-            min: 0,
-            max: 40,
-            divisions: 8,
+            min: rxMaskMinPct,
+            max: rxMaskMaxPct,
+            divisions: rxMaskDivisions,
             activeColor: p.primary,
             inactiveColor: p.line,
             // v3: 좌우 슬라이드(PageView) 안에서 값 말풍선 오버레이가 프레임
             // 이탈 시 NaN을 그리던 Flutter 이슈를 피하려고 말풍선을 뺐습니다.
-            onChanged: (v) => setState(() => _maskPct = v),
+            onChanged: _aiBusy ? null : (v) => setState(() => _maskPct = v),
           ),
           Text(
-            '※ [카메라 찍기] · [사진첩]으로 고른 처방전 사진의 위쪽을 이 비율만큼 검게 가린 뒤 AI로 보냅니다. 가림 처리에 실패하면 사진을 보내지 않습니다.',
+            picked == null
+                ? '※ 처방전 · 약봉투 사진을 고르면 위쪽을 가릴 실시간 미리보기와 [가린 사진으로 AI 스캔] 버튼이 나타납니다. 가림 비율은 0%~60%에서 조절합니다.'
+                : (_maskPct > 0
+                    ? '※ 위 사진의 위쪽 ${_maskPct.round()}%를 검게 가린 뒤 [가린 사진으로 AI 스캔]을 누르면 그 이미지만 AI로 전송합니다. 가림 처리에 실패하면 전송하지 않습니다.'
+                    : '※ 0% — 가리지 않은 사진 그대로 [가린 사진으로 AI 스캔] 시 전송됩니다.'),
+            key: const Key('rx-mask-hint'),
             style: TextStyle(fontSize: 11.5, color: p.ink3, height: 1.45, fontWeight: FontWeight.w500),
           ),
+          if (picked != null) ...[
+            const SizedBox(height: 10),
+            _RxRunButton(
+              key: const Key('rx-ai-run'),
+              label: _aiBusy ? 'AI 판독 중…' : '가린 사진으로 AI 스캔',
+              enabled: !_aiBusy,
+              busy: _aiBusy,
+              onTap: _aiBusy ? null : _runAiRxScan,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _maskPct > 0
+                  ? 'AI로 보낼 사진: 위쪽 ${_maskPct.round()}% 가림 · [카메라 찍기] · [사진첩]으로 다시 고를 수 있습니다'
+                  : 'AI로 보낼 사진: 가림 없음 · [카메라 찍기] · [사진첩]으로 다시 고를 수 있습니다',
+              key: const Key('rx-send-summary'),
+              style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w600, color: p.ink3, height: 1.35),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  /// v2.22 — A안 실시간 가림 미리보기: 사진 상단 _maskPct% 영역에 반투명 검정 가림막 + 하단 주황 점선 +
+  /// '개인정보 가림 영역 (AI 미전송)' 배지(Icons.lock_outline_rounded). 슬라이더를 움직이면 높이가 즉시 바뀐다.
+  Widget _buildLivePreview(ScanImage image, AppPalette p) {
+    final aspect = (_pickedAspect ?? 0.75).clamp(0.45, 2.4).toDouble();
+    final showMask = _maskPct > 0;
+    return Container(
+      key: const Key('rx-live-preview'),
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: p.track,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 260),
+          child: AspectRatio(
+            aspectRatio: aspect,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final maskH = constraints.maxHeight * (_maskPct / 100);
+                  final boundaryTop = maskH.clamp(0.0, (constraints.maxHeight - 3.0).clamp(0.0, double.infinity)).toDouble();
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.memory(
+                        image.bytes,
+                        key: const Key('rx-live-preview-image'),
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          color: p.isDark ? const Color(0xFF111827) : p.surface,
+                          alignment: Alignment.center,
+                          child: Icon(Icons.image_outlined, size: 28, color: p.ink3),
+                        ),
+                      ),
+                      if (showMask) ...[
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: maskH,
+                          child: const ColoredBox(
+                            key: Key('rx-live-mask-overlay'),
+                            color: Color(0x8C000000),
+                          ),
+                        ),
+                        Positioned(
+                          top: boundaryTop,
+                          left: 0,
+                          right: 0,
+                          height: 3,
+                          child: CustomPaint(
+                            key: const Key('rx-live-mask-boundary'),
+                            painter: const _DashedLinePainter(color: rxMaskBoundaryColor),
+                          ),
+                        ),
+                      ],
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        right: 8,
+                        child: Align(
+                          alignment: Alignment.topLeft,
+                          child: showMask
+                              ? Container(
+                                  key: const Key('rx-live-mask-badge'),
+                                  padding: const EdgeInsets.fromLTRB(7, 4, 8, 4),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xCC0F172A),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: rxMaskBoundaryColor.withValues(alpha: 0.9)),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.lock_outline_rounded, size: 13, color: rxMaskBoundaryColor),
+                                      SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          '개인정보 가림 영역 (AI 미전송)',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 10.3,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                            height: 1.25,
+                                            letterSpacing: -0.2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : Container(
+                                  key: const Key('rx-live-mask-none'),
+                                  padding: const EdgeInsets.fromLTRB(7, 4, 8, 4),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xCC0F172A),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: Colors.white54),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.lock_open_rounded, size: 13, color: Colors.white70),
+                                      SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          '가림 없음 · 사진 전체 전송',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 10.3,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                            height: 1.25,
+                                            letterSpacing: -0.2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -533,7 +815,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '동작 방식 · 개인정보 가림 미리보기',
+                    '동작 방식 · 개인정보 가림 안내',
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: p.ink),
                   ),
                 ),
@@ -550,7 +832,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
     );
   }
 
-  /// v2.11 — 접었다 펴는 도움말: '이렇게 동작해요' 단계 안내 + '개인정보 가림 미리보기' 모형
+  /// v2.22 — 접었다 펴는 도움말: '이렇게 동작해요' 단계 안내 (가림 미리보기 모형은 실시간 가림막 카드와 중복되어 텍스트 설명만 남긴다)
   Widget _buildHelpContent(AppPalette p) {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -571,12 +853,18 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
                 Divider(height: 1),
                 _StepRow(
                   number: '2',
-                  title: '개인정보 가림 확인',
-                  desc: '위쪽 가림 비율(기본 20%)만큼 검게 가린 사진만 AI로 전송',
+                  title: '상단 가림 비율 조절',
+                  desc: '사진을 고르면 위쪽 가림막과 주황 점선이 실시간으로 보입니다. 슬라이더(0~60% · 5% 단위)로 비율을 맞춥니다',
                 ),
                 Divider(height: 1),
                 _StepRow(
                   number: '3',
+                  title: '가린 사진으로 AI 스캔',
+                  desc: '[가린 사진으로 AI 스캔]을 눌러야 현재 비율만큼 실제로 검게 가린 사진만 AI로 전송합니다. 0%는 가림 없이 전송',
+                ),
+                Divider(height: 1),
+                _StepRow(
+                  number: '4',
                   title: 'AI 약품명 판독 + 내장 DB 대조',
                   desc: '처방전의 약품명을 읽어 식약처 25,551건 DB와 즉시 일괄 대조 · 고위험·주의 경고 확인',
                 ),
@@ -595,7 +883,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        '개인정보 가림 미리보기',
+                        '개인정보 가림 안내',
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink),
                       ),
                     ),
@@ -603,38 +891,8 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '처방전 · 약봉투 사진은 환자 정보가 있는 위쪽을 위 슬라이더 비율만큼 가린 뒤에만 AI로 보냅니다.',
+                  '처방전 · 약봉투 사진은 환자 정보가 있는 위쪽을 슬라이더 비율만큼 검게 가린 뒤에만 AI로 보냅니다. 사진을 고른 직후에는 AI로 전송되지 않으며, 가림 처리에 실패하면 사진을 보내지 않습니다.',
                   style: TextStyle(fontSize: 12.5, color: p.ink2, height: 1.5),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 150,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        return Stack(
-                          children: [
-                            Positioned.fill(child: _buildMockPrescription(p)),
-                            Positioned(
-                              top: 0,
-                              left: 0,
-                              right: 0,
-                              child: SizedBox(
-                                height: constraints.maxHeight * (_maskPct / 100),
-                                child: const ColoredBox(color: Color(0xFF0F172A)),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '위쪽 ${_maskPct.round()}%를 검게 가린 모습입니다. 실제 사진도 이 비율만큼 가린 뒤에만 AI로 전송합니다.',
-                  style: TextStyle(fontSize: 11.5, color: p.ink3, height: 1.45, fontWeight: FontWeight.w500),
                 ),
               ],
             ),
@@ -643,82 +901,77 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
       ),
     );
   }
-
-
-  Widget _buildMockPrescription(AppPalette p) {
-    return Container(
-      color: const Color(0xFFF8FAFC),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(color: Color(0xFFF1F5F9), shape: BoxShape.circle),
-                child: const Icon(Icons.person_outline_rounded, size: 20, color: Color(0xFF94A3B8)),
-              ),
-              const SizedBox(width: 9),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '환자 성명  홍○○',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      '생년월일  1990-○○-○○',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF475569)),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Text(
-                  '처방전',
-                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF1E3A8A)),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          const Divider(height: 1),
-          const SizedBox(height: 10),
-          const _MockLine(factor: 0.82),
-          const SizedBox(height: 7),
-          const _MockLine(factor: 0.64),
-          const SizedBox(height: 7),
-          const _MockLine(factor: 0.74),
-        ],
-      ),
-    );
-  }
 }
 
-class _MockLine extends StatelessWidget {
-  final double factor;
+/// v2.22 — 처방전 [가린 사진으로 AI 스캔] 메인 버튼 (사진을 고른 뒤 활성화 · 판독 중 스피너)
+class _RxRunButton extends StatelessWidget {
+  final String label;
+  final bool enabled;
+  final bool busy;
+  final VoidCallback? onTap;
 
-  const _MockLine({required this.factor});
+  const _RxRunButton({
+    super.key,
+    required this.label,
+    required this.enabled,
+    required this.busy,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return FractionallySizedBox(
-      widthFactor: factor,
-      child: Container(
-        height: 8,
-        decoration: BoxDecoration(
-          color: const Color(0xFFE2E8F0),
-          borderRadius: BorderRadius.circular(4),
+    final p = AppPalette.of(context);
+    final Color bg;
+    final Color fg;
+    if (busy) {
+      bg = p.lineStrong;
+      fg = Colors.white;
+    } else if (enabled) {
+      bg = p.primary;
+      fg = Colors.white;
+    } else {
+      bg = p.lineStrong;
+      fg = p.ink3;
+    }
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(13),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 48,
+            child: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (busy) ...[
+                    SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2.1, color: fg),
+                    ),
+                    const SizedBox(width: 7),
+                  ] else ...[
+                    Icon(Icons.document_scanner_outlined, size: 18, color: fg),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: fg),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

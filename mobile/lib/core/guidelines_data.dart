@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.21';
+const String appVersion = 'v2.22';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer =
     '본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요.';
@@ -260,7 +260,7 @@ const List<SymptomTreatment> symptomTreatments = [
   ),
 ];
 
-/// v2.21 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.21 전체 32개 버전)
+/// v2.22 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.22 전체 33개 버전)
 class AppChangelogEntry {
   final String version;
   final String summary;
@@ -269,6 +269,10 @@ class AppChangelogEntry {
 }
 
 const List<AppChangelogEntry> appChangelog = [
+  AppChangelogEntry(
+    version: 'v2.22',
+    summary: '처방전 탭 사진 바로 아래 실시간 상단 가림 비율 슬라이더·주황 점선 가림막 적용 · 가림 미리보기 확인 후 [가린 사진으로 AI 스캔] 전송',
+  ),
   AppChangelogEntry(
     version: 'v2.21',
     summary: 'AI 각인 오인식(H↔N·O↔0 등) DB 0건 시 자동 보정 매칭 및 유사 각인 1탭 칩 확장 · 분할선 문자를 뗀 각인 매칭과 분할선 유무 정렬 순위 반영',

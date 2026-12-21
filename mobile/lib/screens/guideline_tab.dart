@@ -1,4 +1,4 @@
-// 119 약물스캔 — 부록(표준지침) 탭 (v2.21: '사용법 · 안내' 맨 아래 업데이트 이력(v1.0 ~ v2.21) 카드)
+// 119 약물스캔 — 부록(표준지침) 탭 (v2.22: '사용법 · 안내' 맨 아래 업데이트 이력(v1.0 ~ v2.22) 카드)
 //  · 5대 고위험 약물군 주의·경고 + 증상별 현장처치
 //  · 키워드 검색 + 접이식 카드 열람 (2023년 개정 현장표준지침)
 //  · '사용법 · 안내': 현장 빠른 사용법 · 식별 불가 약물/약학정보원 안내 · 개인정보/오프라인 DB/면책 고지 · 업데이트 이력
@@ -65,8 +65,8 @@ class _GuidelineTabState extends State<GuidelineTab> with AutomaticKeepAliveClie
               Divider(height: 1),
               _GuideItem(
                 icon: Icons.shield_outlined,
-                title: '처방전 상단 개인정보 자동 마스킹',
-                desc: '처방전 촬영 시 상단 환자 개인정보를 자동으로 가린 뒤에만 AI로 전송합니다. 가림 비율은 슬라이더로 조절하세요.',
+                title: '처방전 상단 개인정보 실시간 가림',
+                desc: '처방전 사진을 고르면 상단 가림막과 슬라이더(0~60%)가 바로 나타납니다. 가린 미리보기를 확인한 뒤 [가린 사진으로 AI 스캔]을 눌러야 그 비율만큼 가린 사진만 전송됩니다.',
               ),
             ],
           ),
@@ -142,7 +142,7 @@ class _GuidelineTabState extends State<GuidelineTab> with AutomaticKeepAliveClie
           ),
         ),
         const SizedBox(height: 18),
-        const SectionLabel('업데이트 이력 (v1.0 ~ v2.21)', icon: Icons.history_rounded),
+        const SectionLabel('업데이트 이력 (v1.0 ~ v2.22)', icon: Icons.history_rounded),
         const SizedBox(height: 8),
         const _ChangelogCard(),
       ],
@@ -412,7 +412,7 @@ class _GuideItem extends StatelessWidget {
   }
 }
 
-/// v2.21 — 부록 '사용법 · 안내' 맨 아래 업데이트 이력(v1.0 ~ v2.21) 카드 (기본 접힘 · 탭하면 펼침)
+/// v2.22 — 부록 '사용법 · 안내' 맨 아래 업데이트 이력(v1.0 ~ v2.22) 카드 (기본 접힘 · 탭하면 펼침)
 class _ChangelogCard extends StatefulWidget {
   const _ChangelogCard();
 
@@ -459,7 +459,7 @@ class _ChangelogCardState extends State<_ChangelogCard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'v1.0 ~ v2.21 주요 변경사항',
+                            'v1.0 ~ v2.22 주요 변경사항',
                             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink, height: 1.35),
                           ),
                           const SizedBox(height: 2),

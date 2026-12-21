@@ -784,7 +784,7 @@ void main() {
       final picker = _FakePicker();
       await _pumpShell(tester, client: client, picker: picker, size: const Size(320, 568), dark: true);
       expect(tester.takeException(), isNull);
-      expect(appVersion, 'v2.21');
+      expect(appVersion, 'v2.22');
       expect(find.byType(AppShell), findsOneWidget);
 
       // v2.19: 낱알 1정 카드의 [AI 설정] 링크는 숨김
@@ -1134,9 +1134,19 @@ void main() {
       expect(find.text('20%'), findsOneWidget, reason: '기본 가림 비율 20%');
 
       await _tap(tester, find.byKey(const Key('rx-ai-camera')));
+      await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview-image')).evaluate().isNotEmpty);
+      await _settle(tester);
+      expect(picker.cameraCalls, 1);
+      expect(client.rxCalls, 0, reason: 'v2.22: 사진을 고른 직후에는 바로 AI를 호출하지 않는다');
+      expect(find.byKey(const Key('rx-live-preview-image')), findsOneWidget);
+      expect(find.byKey(const Key('rx-live-mask-overlay')), findsOneWidget);
+      expect(find.byKey(const Key('rx-live-mask-boundary')), findsOneWidget);
+      expect(find.text('개인정보 가림 영역 (AI 미전송)'), findsOneWidget);
+      expect(find.byKey(const Key('rx-ai-loading')), findsNothing);
+
+      await _tap(tester, find.byKey(const Key('rx-ai-run')));
       await _pumpUntil(tester, () => client.rxCalls == 1);
       await _settle(tester, 150);
-      expect(picker.cameraCalls, 1);
       expect(find.byKey(const Key('rx-ai-loading')), findsOneWidget);
       expect(find.text('AI가 처방전 약품명을 읽는 중…'), findsOneWidget);
       // 가림 처리된 PNG가 전송됐다 (원본과 다른 바이트 · mime image/png)
@@ -1185,13 +1195,17 @@ void main() {
       await _pumpShell(tester, client: client, picker: picker, tab: AppTab.prescription);
 
       // 슬라이더를 0%로 (가림 없음)
-      final slider = tester.widget<Slider>(find.byType(Slider));
+      final slider = tester.widget<Slider>(find.byKey(const Key('rx-mask-slider')));
       slider.onChanged!(0);
       await _settle(tester, 200);
       expect(find.text('0%'), findsOneWidget);
       expect(find.textContaining('가림 비율이 0%입니다'), findsOneWidget);
 
       await _tap(tester, find.byKey(const Key('rx-ai-gallery')));
+      await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview-image')).evaluate().isNotEmpty);
+      await _settle(tester);
+      expect(find.byKey(const Key('rx-live-mask-overlay')), findsNothing, reason: '0%면 가림막을 그리지 않는다');
+      await _tap(tester, find.byKey(const Key('rx-ai-run')));
       await _pumpUntil(tester, () => find.byKey(const Key('rx-ai-result-card')).evaluate().isNotEmpty);
       await _settle(tester);
       expect(client.lastMime, 'image/jpeg', reason: '0%면 가림 처리 없이 원본 형식 그대로');
@@ -1203,6 +1217,9 @@ void main() {
       final client2 = _FakeAiClient();
       await _pumpShell(tester, client: client2, picker: badPicker, tab: AppTab.prescription);
       await _tap(tester, find.byKey(const Key('rx-ai-camera')));
+      await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview-image')).evaluate().isNotEmpty);
+      await _settle(tester);
+      await _tap(tester, find.byKey(const Key('rx-ai-run')));
       await _pumpUntil(tester, () => find.byKey(const Key('rx-ai-error')).evaluate().isNotEmpty);
       await _settle(tester);
       expect(find.textContaining('처방전 위쪽 가림 처리에 실패해 사진을 전송하지 않았습니다'), findsOneWidget);
@@ -1216,6 +1233,9 @@ void main() {
 
       client.error = const AiVisionException('AI 서버 응답이 없습니다(시간 초과). 네트워크와 서버 상태를 확인해 주세요.');
       await _tap(tester, find.byKey(const Key('rx-ai-camera')));
+      await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview-image')).evaluate().isNotEmpty);
+      await _settle(tester);
+      await _tap(tester, find.byKey(const Key('rx-ai-run')));
       await _pumpUntil(tester, () => find.byKey(const Key('rx-ai-error')).evaluate().isNotEmpty);
       await _settle(tester);
       expect(find.textContaining('시간 초과'), findsOneWidget);
@@ -1364,6 +1384,12 @@ void main() {
       expect(find.byKey(const Key('ai-scan-preview-image')), findsNothing);
 
       await _tap(tester, find.byKey(const Key('rx-ai-camera')));
+      await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview-image')).evaluate().isNotEmpty);
+      await _settle(tester);
+      expect(client.rxCalls, 0, reason: 'v2.22: 사진 선택만으로는 AI를 호출하지 않는다');
+      expect(_imageBytesOf(tester, 'rx-live-preview-image'), original);
+      expect(find.byKey(const Key('rx-ai-run')), findsOneWidget);
+      await _tap(tester, find.byKey(const Key('rx-ai-run')));
       await _pumpUntil(tester, () => client.rxCalls == 1);
       await _settle(tester, 150);
       // 분석 중 — 미리보기는 원본이 아니라 가림 처리 후 실제 전송한 PNG 와 같은 바이트
@@ -1415,6 +1441,11 @@ void main() {
       client.gate = Completer<void>();
       picker.galleryImage = ScanImage(bytes: second!, mimeType: 'image/png', name: 'rx2.png');
       await _tap(tester, find.byKey(const Key('rx-ai-gallery')));
+      await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview-image')).evaluate().isNotEmpty);
+      await _settle(tester);
+      expect(find.byKey(const Key('rx-ai-result-card')), findsNothing, reason: '새 사진을 고르면 이전 결과는 감춘다');
+      expect(_imageBytesOf(tester, 'rx-live-preview-image'), second);
+      await _tap(tester, find.byKey(const Key('rx-ai-run')));
       await _pumpUntil(tester, () => client.rxCalls == 2);
       await _settle(tester, 150);
       expect(previewBytesOf(tester), client.lastBytes);
@@ -1425,6 +1456,7 @@ void main() {
       expect(previewBytesOf(tester), client.lastBytes);
 
       // 가림 0%로 새 사진 → 가리지 않은 원본이 그대로 미리보기로
+      await _scrollTo(tester, find.byKey(const Key('rx-mask-slider')));
       final slider = tester.widget<Slider>(find.byType(Slider));
       slider.onChanged!(0);
       await _settle(tester, 200);
@@ -1432,6 +1464,9 @@ void main() {
       client.gate = Completer<void>();
       picker.galleryImage = ScanImage(bytes: third!, mimeType: 'image/png', name: 'rx3.png');
       await _tap(tester, find.byKey(const Key('rx-ai-gallery')));
+      await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview-image')).evaluate().isNotEmpty);
+      await _settle(tester);
+      await _tap(tester, find.byKey(const Key('rx-ai-run')));
       await _pumpUntil(tester, () => client.rxCalls == 3);
       await _settle(tester, 150);
       expect(previewBytesOf(tester), client.lastBytes);
@@ -1454,26 +1489,29 @@ void main() {
 
       // 상단 가림 비율 슬라이더 · 개인정보 안내 · AI 카드는 항상 표시
       expect(find.byKey(const Key('rx-mask-card')), findsOneWidget);
-      expect(find.text('개인정보 상단 가림 비율'), findsOneWidget);
+      expect(find.text('상단 가림 비율'), findsOneWidget);
       expect(find.byKey(const Key('rx-mask-percent')), findsOneWidget);
       expect(find.byType(Slider), findsOneWidget);
       expect(find.byKey(const Key('rx-privacy-notice')), findsOneWidget);
       expect(find.byKey(const Key('rx-ai-scan-card')), findsOneWidget);
+      expect(find.byKey(const Key('rx-ai-run')), findsNothing, reason: 'v2.22: 사진을 고르기 전에는 전송 버튼이 없다');
 
       // 도움말 토글 — 기본 접힘 (_showHelp = false)
       final toggle = find.byKey(const Key('rx-help-toggle'));
       expect(toggle, findsOneWidget);
       expect(find.descendant(of: toggle, matching: find.byIcon(Icons.help_outline_rounded)), findsOneWidget);
-      expect(find.text('동작 방식 · 개인정보 가림 미리보기'), findsOneWidget);
+      expect(find.text('동작 방식 · 개인정보 가림 안내'), findsOneWidget);
       expect(find.text('이렇게 동작해요'), findsNothing, reason: '기본 접힘 — 펼치기 전에는 도움말 내용이 없다');
-      expect(find.text('개인정보 가림 미리보기'), findsNothing);
+      expect(find.text('개인정보 가림 안내'), findsNothing);
 
       // 탭 → 부드럽게 펼침
       await _tap(tester, toggle);
       await _settle(tester, 500);
       expect(find.text('이렇게 동작해요'), findsOneWidget);
-      expect(find.text('개인정보 가림 미리보기'), findsOneWidget);
+      expect(find.text('개인정보 가림 안내'), findsOneWidget);
       expect(find.textContaining('처방전 · 약봉투 촬영'), findsOneWidget);
+      expect(find.text('상단 가림 비율 조절'), findsOneWidget);
+      expect(find.textContaining('환자 성명  홍○○'), findsNothing, reason: 'v2.22: 도움말의 가림 미리보기 모형은 실시간 가림막과 중복되어 정리');
       expect(tester.takeException(), isNull);
 
       // 다시 탭 → 접힘
@@ -1482,7 +1520,7 @@ void main() {
       await tester.tap(toggle);
       await _settle(tester, 500);
       expect(find.text('이렇게 동작해요'), findsNothing);
-      expect(find.text('개인정보 가림 미리보기'), findsNothing);
+      expect(find.text('개인정보 가림 안내'), findsNothing);
       expect(find.byKey(const Key('rx-mask-card')), findsOneWidget, reason: '접어도 가림 슬라이더는 그대로');
       expect(tester.takeException(), isNull);
       _expectNoEmoji(tester, '처방전 도움말 토글');
@@ -1511,10 +1549,11 @@ void main() {
 
       await _tap(tester, find.byKey(const Key('tab-rx')));
       await _tap(tester, find.byKey(const Key('rx-ai-gallery')));
-      await _pumpUntil(tester, () => find.byKey(const Key('ai-scan-preview-image')).evaluate().isNotEmpty);
+      await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview-image')).evaluate().isNotEmpty);
       await _settle(tester);
-      expect(find.byKey(const Key('ai-scan-preview-image')), findsOneWidget);
-      expect(tester.takeException(), isNull, reason: '320×568 처방전 미리보기 오버플로 없음');
+      expect(find.byKey(const Key('rx-live-preview-image')), findsOneWidget);
+      expect(find.byKey(const Key('rx-ai-run')), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: '320×568 처방전 실시간 가림 미리보기 오버플로 없음');
       await _tap(tester, find.byKey(const Key('rx-help-toggle')));
       await _settle(tester, 500);
       expect(tester.takeException(), isNull, reason: '320×568 처방전 도움말 펼침 오버플로 없음');
