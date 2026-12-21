@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.18';
+const String appVersion = 'v2.19';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer =
     '본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요.';
@@ -260,7 +260,7 @@ const List<SymptomTreatment> symptomTreatments = [
   ),
 ];
 
-/// v2.18 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.18 전체 29개 버전)
+/// v2.19 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.19 전체 30개 버전)
 class AppChangelogEntry {
   final String version;
   final String summary;
@@ -269,6 +269,10 @@ class AppChangelogEntry {
 }
 
 const List<AppChangelogEntry> appChangelog = [
+  AppChangelogEntry(
+    version: 'v2.19',
+    summary: '상단 AI 설정 버튼 숨김(로고 10회 터치 시 열림) 및 영구 저장소 덮어쓰기 업데이트 검증',
+  ),
   AppChangelogEntry(
     version: 'v2.18',
     summary: '설정·API 키·테마·북마크 저장소를 Android 영구 폴더(path_provider)로 이전해 업데이트 시 데이터 유지',

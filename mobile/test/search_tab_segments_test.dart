@@ -102,7 +102,7 @@ void main() {
     expect(find.byKey(const Key('search-back-field')), findsOneWidget);
     expect(find.byKey(const Key('search-name-field')), findsNothing);
 
-    // v2.10: AI 사진 스캔 카드 — 각인 입력창 바로 위에 한 장, [카메라 찍기] · [사진첩] · [AI 설정]
+    // v2.10: AI 사진 스캔 카드 — 각인 입력창 바로 위에 한 장, [카메라 찍기] · [사진첩] (v2.19: [AI 설정] 링크 숨김)
     final aiCard = find.byKey(const Key('search-ai-scan-card'));
     expect(aiCard, findsOneWidget);
     expect(find.text('AI 사진 스캔'), findsOneWidget);
@@ -111,10 +111,10 @@ void main() {
         reason: '카드 제목 아이콘 + [카메라 찍기] 버튼 아이콘');
     expect(find.descendant(of: aiCard, matching: find.byKey(const Key('search-ai-camera'))), findsOneWidget);
     expect(find.descendant(of: aiCard, matching: find.byKey(const Key('search-ai-gallery'))), findsOneWidget);
-    expect(find.descendant(of: aiCard, matching: find.byKey(const Key('search-ai-settings'))), findsOneWidget);
+    expect(find.descendant(of: aiCard, matching: find.byKey(const Key('search-ai-settings'))), findsNothing);
     expect(find.text('카메라 찍기'), findsOneWidget);
     expect(find.text('사진첩'), findsOneWidget);
-    expect(find.text('AI 설정'), findsOneWidget);
+    expect(find.text('AI 설정'), findsNothing, reason: 'v2.19: 카드 우상단 AI 설정 링크 숨김(로고 10회 터치로 열림)');
     expect(find.textContaining('AI가 앞·뒤 각인과 모양·색상·제형을 읽어'), findsOneWidget);
     expect(find.byKey(const Key('search-ai-status')), findsOneWidget, reason: '현재 AI 설정 요약 1줄');
     expect(find.byKey(const Key('search-ai-error')), findsNothing);
@@ -211,7 +211,7 @@ Future<void> _verifySmall(WidgetTester tester, {required bool dark}) async {
   expect(find.text('AI 사진 스캔'), findsOneWidget);
   expect(find.byKey(const Key('search-ai-camera')), findsOneWidget);
   expect(find.byKey(const Key('search-ai-gallery')), findsOneWidget);
-  expect(find.byKey(const Key('search-ai-settings')), findsOneWidget);
+  expect(find.byKey(const Key('search-ai-settings')), findsNothing);
   expect(find.byKey(const Key('search-front-field')), findsOneWidget);
   expect(tester.takeException(), isNull, reason: '320×568 AI 사진 스캔 카드 오버플로 없음');
 

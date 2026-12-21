@@ -1,12 +1,13 @@
 // 119 약물스캔 — AI 사진 스캔 카드 공용 위젯 (v2.14 A안 무테두리 · 단계별 진행 표시 · 사진 확대)
-// · 낱알 1정 · 다중 스캔 · 처방전 탭이 함께 쓰는 [카메라 찍기] · [사진첩] · [AI 설정] 카드.
+// · 낱알 1정 · 다중 스캔 · 처방전 탭이 함께 쓰는 [카메라 찍기] · [사진첩] 카드.
+// · v2.19: 카드 우상단 [AI 설정] 링크를 숨겼다(로고 10회 터치로 열림). 미설정 안내 배너의 [설정 열기]는 유지.
 // · v2.14 A안: 중첩 테두리를 걷어내고 면 색감(p.surface + 은은한 그림자)으로 구분.
 //   [카메라 찍기] 1개만 선명한 메인 블루 버튼, [사진첩]은 가벼운 고스트 버튼.
 // · v2.14: 분석 중에는 단순 스피너 대신 시간 경과(0s / 1.5s / 3.5s)에 따라
 //   '사진 전송 중' → 'AI 각인·외형 분석 중' → '25,551건 DB 대조 중' 단계 인디케이터를 보여 준다.
 // · v2.14: 미리보기 썸네일을 탭하면 InteractiveViewer 핀치 줌 뷰어로 크게 본다.
 // · 사진 선택/촬영 직후(분석 중 + 완료 후) 카드 안에 둥근 썸네일 미리보기(Key('ai-scan-preview-image'))를 보여 준다.
-// · 키 규칙: '<prefix>-ai-scan-card' · '<prefix>-ai-camera' · '<prefix>-ai-gallery' · '<prefix>-ai-settings'
+// · 키 규칙: '<prefix>-ai-scan-card' · '<prefix>-ai-camera' · '<prefix>-ai-gallery'
 //             '<prefix>-ai-loading' · '<prefix>-ai-stage' · '<prefix>-ai-error' · '<prefix>-ai-error-settings'
 //             '<prefix>-ai-preview' · '<prefix>-ai-preview-zoom' · 'ai-scan-preview-image' · '<prefix>-ai-preview-label'
 
@@ -122,7 +123,6 @@ class AiScanCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        _settingsLink(context, p),
                       ],
                     ),
                     const SizedBox(height: 3),
@@ -172,32 +172,6 @@ class AiScanCard extends StatelessWidget {
           if (error != null) _errorBox(context, p),
           if (footer != null) Padding(padding: const EdgeInsets.only(top: 10), child: footer!),
         ],
-      ),
-    );
-  }
-
-  Widget _settingsLink(BuildContext context, AppPalette p) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(8),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: Key('$prefix-ai-settings'),
-        onTap: () => showAiSettingsSheet(context),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.settings_outlined, size: 13, color: p.ink3),
-              const SizedBox(width: 3),
-              Text(
-                'AI 설정',
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: p.ink3),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

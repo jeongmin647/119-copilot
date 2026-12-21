@@ -59,18 +59,23 @@ void main() {
     debugSetAppStorageDir(null);
   });
 
-  test('pubspec.yaml — version 2.18.0+218 · path_provider: ^2.1.5 의존성', () {
+  test('pubspec.yaml — version 2.19.0+219 · path_provider: ^2.1.5 의존성', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 2.18.0+218'));
+    expect(pubspec, contains('version: 2.19.0+219'));
     expect(pubspec, contains('path_provider: ^2.1.5'));
   });
 
-  test('appVersion v2.18 · appChangelog 29개 버전 최상단 v2.18', () {
-    expect(appVersion, 'v2.18');
-    expect(appChangelog.length, 29);
-    expect(appChangelog.first.version, 'v2.18');
+  test('appVersion v2.19 · appChangelog 30개 버전 최상단 v2.19 · v2.18 항목 유지', () {
+    expect(appVersion, 'v2.19');
+    expect(appChangelog.length, 30);
+    expect(appChangelog.first.version, 'v2.19');
     expect(
       appChangelog.first.summary,
+      '상단 AI 설정 버튼 숨김(로고 10회 터치 시 열림) 및 영구 저장소 덮어쓰기 업데이트 검증',
+    );
+    final byVersion = {for (final e in appChangelog) e.version: e.summary};
+    expect(
+      byVersion['v2.18'],
       '설정·API 키·테마·북마크 저장소를 Android 영구 폴더(path_provider)로 이전해 업데이트 시 데이터 유지',
     );
   });

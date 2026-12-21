@@ -11,7 +11,8 @@
 //      - 다중 스캔: 분석 중 isAnalyzing 회색 스피너 회전 → 완료 시 결과 카드 · 고위험/주의 경고 · 낱알 총 개수 반영
 //      - 처방전: 위쪽 가림(maskTopPortion) 후 전송 → 약품명 DB 일괄 대조 · 결과 카드 · 개인정보 안내
 //      - 오류/미설정: 친절한 안내 배너 + [설정 열기]
-//  · APP 상단 바 AI 설정 톱니바퀴(Key('ai-settings-button')) → 설정 시트: Gemini ↔ 로컬 모드 전환 · 저장 · 유지
+//  · v2.19: APP 상단 바 AI 설정 톱니바퀴·카드 [AI 설정] 링크 숨김 — 상단 ㄱㄱㄷ 로고(Key('header-logo-secret-tap')) 10회 연속 터치로 설정 시트 열기
+//  · 설정 시트: Gemini ↔ 로컬 모드 전환 · 저장 · 유지
 //  · v2.11 사진 미리보기 썸네일(Key('ai-scan-preview-image')): 분석 중 + 완료 후 표시 · 새 사진 선택 시 갱신 · [초기화] 시 제거
 //    · 처방전 탭은 위쪽 가림(maskTopPortion)이 적용된 실제 전송 이미지 그대로를 미리보기로 보여 준다
 
@@ -208,6 +209,17 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.pump(const Duration(milliseconds: 120));
   await tester.tap(finder);
+  await _settle(tester);
+}
+
+/// v2.19 — 숨겨진 AI 설정 시트 열기: 상단 ㄱㄱㄷ 로고를 10번 연속 터치(각 간격 2초 이내)
+Future<void> _tapLogoSecret(WidgetTester tester, {Finder? target}) async {
+  final logo = target ?? find.byKey(const Key('header-logo-secret-tap'));
+  expect(logo, findsOneWidget);
+  for (var i = 0; i < 10; i++) {
+    await tester.tap(logo);
+    await tester.pump(const Duration(milliseconds: 60));
+  }
   await _settle(tester);
 }
 
@@ -657,25 +669,24 @@ void main() {
 
   // ───────────────────────────── 설정 시트 · 상단 톱니바퀴 ─────────────────────────────
 
-  group('APP 상단 바 AI 설정 톱니바퀴 · 설정 시트', () {
-    testWidgets('다크모드 버튼 옆 톱니바퀴 → 설정 시트 → 로컬 모드 전환 · 입력 · 저장 → 파일 저장 · 재열기 시 유지', (tester) async {
+  group('v2.19 상단 AI 설정 숨김(로고 10회 터치) · 설정 시트', () {
+    testWidgets('v2.19 상단 톱니바퀴 숨김 · 로고 10회 터치 → 설정 시트 → 로컬 모드 전환 · 입력 · 저장 → 파일 저장 · 재열기 시 유지', (tester) async {
       final client = _FakeAiClient();
       final picker = _FakePicker();
       final store = await _pumpShell(tester, client: client, picker: picker);
 
-      // 상단 바 배치: 다크모드 토글 오른쪽 · 처음으로 버튼 왼쪽 · 같은 줄
-      final gear = find.byKey(const Key('ai-settings-button'));
-      expect(gear, findsOneWidget);
-      expect(find.descendant(of: gear, matching: find.byIcon(Icons.settings_outlined)), findsOneWidget);
+      // v2.19: 상단 톱니바퀴는 숨기고 다크모드 토글 오른쪽에 처음으로 버튼만 같은 줄에 남는다
+      expect(find.byKey(const Key('ai-settings-button')), findsNothing);
+      expect(find.byIcon(Icons.settings_outlined), findsNothing);
       final darkRect = tester.getRect(find.byKey(const Key('app-dark-toggle')));
-      final gearRect = tester.getRect(gear);
       final homeRect = tester.getRect(find.byKey(const Key('app-home-button')));
-      expect(gearRect.left, greaterThanOrEqualTo(darkRect.right), reason: '다크모드 버튼 옆(오른쪽)에 있다');
-      expect(gearRect.right, lessThanOrEqualTo(homeRect.left + 1), reason: '처음으로 버튼 왼쪽에 있다');
-      expect(gearRect.center.dy, closeTo(darkRect.center.dy, 2), reason: '다크모드 버튼과 같은 줄');
+      expect(homeRect.left, greaterThanOrEqualTo(darkRect.right), reason: '다크모드 버튼 오른쪽에 처음으로 버튼');
+      expect(homeRect.center.dy, closeTo(darkRect.center.dy, 2), reason: '다크모드 버튼과 같은 줄');
 
-      // 설정 시트 열기 — 기본은 모드 1(Gemini) · 기본 모델 gemini-3.5-flash-lite
-      await _tap(tester, gear);
+      // 상단 ㄱㄱㄷ 로고 10회 연속 터치로 숨겨진 설정 시트 열기 — 기본은 모드 1(Gemini) · 기본 모델 gemini-3.5-flash-lite
+      expect(find.byKey(const Key('header-logo-secret-tap')), findsOneWidget);
+      expect(find.byKey(const Key('ai-settings-sheet')), findsNothing);
+      await _tapLogoSecret(tester);
       expect(find.byKey(const Key('ai-settings-sheet')), findsOneWidget);
       expect(find.byKey(const Key('ai-mode-gemini')), findsOneWidget);
       expect(find.byKey(const Key('ai-mode-local')), findsOneWidget);
@@ -715,7 +726,7 @@ void main() {
       expect(find.textContaining('AI: 내부망 · 로컬 AI 서버 · qwen2.5-vl'), findsOneWidget);
 
       // 다시 열면 저장된 값이 그대로 채워져 있다
-      await _tap(tester, gear);
+      await _tapLogoSecret(tester);
       expect(tester.widget<TextField>(find.byKey(const Key('ai-local-url'))).controller!.text,
           'http://192.168.0.10:11434/v1/chat/completions');
       expect(tester.widget<TextField>(find.byKey(const Key('ai-local-model'))).controller!.text, 'qwen2.5-vl');
@@ -739,16 +750,20 @@ void main() {
       _expectNoEmoji(tester, '설정 저장 후 낱알 1정');
     });
 
-    testWidgets('320×568 다크 모드 — 설정 시트 오버플로 없음 · 각 탭 AI 카드의 [AI 설정] 링크로도 시트가 열린다', (tester) async {
+    testWidgets('v2.19 320×568 다크 모드 — 카드 [AI 설정] 링크 숨김 · 로고 10회 터치로 설정 시트 열림 · 오버플로 없음', (tester) async {
       final client = _FakeAiClient();
       final picker = _FakePicker();
       await _pumpShell(tester, client: client, picker: picker, size: const Size(320, 568), dark: true);
       expect(tester.takeException(), isNull);
-      expect(appVersion, 'v2.18');
+      expect(appVersion, 'v2.19');
       expect(find.byType(AppShell), findsOneWidget);
 
-      // 낱알 1정 카드의 [AI 설정] 링크
-      await _tap(tester, find.byKey(const Key('search-ai-settings')));
+      // v2.19: 낱알 1정 카드의 [AI 설정] 링크는 숨김
+      expect(find.byKey(const Key('search-ai-settings')), findsNothing);
+      expect(find.text('AI 설정'), findsNothing);
+
+      // 상단 ㄱㄱㄷ 로고 10회 연속 터치로 설정 시트 열기
+      await _tapLogoSecret(tester);
       expect(find.byKey(const Key('ai-settings-sheet')), findsOneWidget);
       expect(tester.takeException(), isNull, reason: '320×568 다크 설정 시트 오버플로 없음');
       _expectNoEmoji(tester, 'AI 설정 시트 320 다크');
@@ -762,17 +777,15 @@ void main() {
       expect(find.byKey(const Key('ai-settings-sheet')), findsNothing);
       expect(tester.takeException(), isNull);
 
-      // 다중 스캔 · 처방전 카드의 [AI 설정] 링크
+      // v2.19: 다중 스캔 · 처방전 카드의 [AI 설정] 링크도 숨김
       await _tap(tester, find.byKey(const Key('tab-multi')));
-      await _tap(tester, find.byKey(const Key('multi-ai-settings')));
-      expect(find.byKey(const Key('ai-settings-sheet')), findsOneWidget);
-      await _tap(tester, find.byKey(const Key('ai-settings-close-icon')));
-
+      expect(find.byKey(const Key('multi-ai-settings')), findsNothing);
+      expect(find.text('AI 설정'), findsNothing);
       await _tap(tester, find.byKey(const Key('tab-rx')));
-      await _tap(tester, find.byKey(const Key('rx-ai-settings')));
-      expect(find.byKey(const Key('ai-settings-sheet')), findsOneWidget);
+      expect(find.byKey(const Key('rx-ai-settings')), findsNothing);
+      expect(find.text('AI 설정'), findsNothing);
       expect(tester.takeException(), isNull);
-      _expectNoEmoji(tester, '처방전 탭 AI 설정 시트 320 다크');
+      _expectNoEmoji(tester, '처방전 탭 320 다크');
     });
 
     testWidgets('미설정 상태 — [카메라 찍기] → 친절한 안내 배너 + [설정 열기] → 설정 시트 · 사진/AI 호출 없음', (tester) async {
@@ -969,7 +982,7 @@ void main() {
       expect(find.text('AI 여러 알 스캔'), findsOneWidget);
       expect(find.byKey(const Key('multi-ai-camera')), findsOneWidget);
       expect(find.byKey(const Key('multi-ai-gallery')), findsOneWidget);
-      expect(find.byKey(const Key('multi-ai-settings')), findsOneWidget);
+      expect(find.byKey(const Key('multi-ai-settings')), findsNothing);
       expect(find.byKey(const Key('multi-ai-result-card')), findsNothing);
       expect(tester.widget<Text>(find.byKey(const Key('multi-pill-counter-text'))).data, '4정');
       expect(find.byKey(const Key('multi-pill-spinner')), findsNothing, reason: '분석 전에는 스피너 없음');
@@ -1063,7 +1076,7 @@ void main() {
       expect(find.text('AI 처방전 판독'), findsOneWidget);
       expect(find.byKey(const Key('rx-ai-camera')), findsOneWidget);
       expect(find.byKey(const Key('rx-ai-gallery')), findsOneWidget);
-      expect(find.byKey(const Key('rx-ai-settings')), findsOneWidget);
+      expect(find.byKey(const Key('rx-ai-settings')), findsNothing);
       expect(find.byKey(const Key('rx-privacy-notice')), findsOneWidget);
       expect(find.textContaining('환자 이름·주민번호·주소 등 개인정보는 저장하지 않으며 약품 목록 판독에만 사용합니다'), findsOneWidget);
       expect(find.text('20%'), findsOneWidget, reason: '기본 가림 비율 20%');
@@ -1791,7 +1804,7 @@ void main() {
       await _pumpShell(tester, client: client, picker: picker);
       expect(client.warmUpCalls, 1, reason: '앱 실행 시 1회 (기본 Gemini 설정)');
 
-      await _tap(tester, find.byKey(const Key('ai-settings-button')));
+      await _tapLogoSecret(tester);
       await _tap(tester, find.byKey(const Key('ai-mode-local')));
       await tester.enterText(find.byKey(const Key('ai-local-url')), 'https://xxxx.onrender.com/v1');
       await tester.enterText(find.byKey(const Key('ai-local-model')), 'test-model');

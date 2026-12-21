@@ -1,6 +1,8 @@
 // 119 약물스캔 — APP 화면 셸 (모드 선택 후 진입)
 // v2.14 A안(토스 스타일):
-//  · 상단 헤더 슬림화 — ㄱㄱㄷ 심볼 배지 + 119 약물스캔 + 우측 라이트/다크 · AI 설정 · 홈 버튼만 남긴다.
+//  · 상단 헤더 슬림화 — ㄱㄱㄷ 심볼 배지 + 119 약물스캔 + 우측 라이트/다크 · 홈 버튼만 남긴다.
+//  · v2.19: 상단 AI 설정 톱니바퀴 숨김 — ㄱㄱㄷ 로고(Key('header-logo-secret-tap'))를
+//    10번 연속 터치(간격 2초 이내)하면 AI 설정 시트가 열린다.
 //  · 기존 상단 4탭 바를 제거하고 하단 4탭 네비게이션 바(낱알 1정 · 다중 스캔 · 처방전 · 부록)로 이동.
 //  · PageView 좌우 스와이프와 양방향 동기화 · 우하단 북마크 FAB는 하단 바 위에 자동 배치된다.
 // v3: 이모지 제거 → Material 벡터 아이콘.
@@ -20,6 +22,7 @@ import '../core/guidelines_data.dart';
 import '../core/pill_engine.dart';
 import '../widgets/ai_settings_sheet.dart';
 import '../widgets/bookmark_sheet.dart';
+import '../widgets/secret_logo_tap.dart';
 import 'guideline_tab.dart';
 import 'multi_scan_tab.dart';
 import 'scan_tab.dart';
@@ -156,23 +159,28 @@ class _AppShellState extends State<AppShell> {
       child: Row(
         children: [
           // 좌측 상단: 경기도소방재난본부 ㄱㄱㄷ 심볼 (흰 둥근 배지 → 다크모드에서도 선명)
-          Container(
-            key: const Key('app-logo-symbol'),
-            width: 34,
-            height: 34,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: p.isDark ? 0.28 : 0.08),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+          // v2.19 — 로고 10회 연속 터치(2초 간격 이내)로 숨겨진 AI 설정 시트 열기
+          SecretLogoTap(
+            key: const Key('header-logo-secret-tap'),
+            onSecretOpen: () => showAiSettingsSheet(context),
+            child: Container(
+              key: const Key('app-logo-symbol'),
+              width: 34,
+              height: 34,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: p.isDark ? 0.28 : 0.08),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Image.asset('assets/gg_fire_symbol.png', fit: BoxFit.contain),
             ),
-            child: Image.asset('assets/gg_fire_symbol.png', fit: BoxFit.contain),
           ),
           const SizedBox(width: 9),
           Expanded(
@@ -195,13 +203,6 @@ class _AppShellState extends State<AppShell> {
             semanticsLabel: '다크모드',
             semanticsToggled: widget.isDark,
             onTap: () => widget.onToggleDark(!widget.isDark),
-          ),
-          _TopIconButton(
-            key: const Key('ai-settings-button'),
-            icon: Icons.settings_outlined,
-            tooltip: 'AI 설정',
-            semanticsLabel: 'AI 설정',
-            onTap: () => showAiSettingsSheet(context),
           ),
           _TopIconButton(
             key: const Key('app-home-button'),

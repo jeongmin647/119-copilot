@@ -3,6 +3,7 @@
 // 상단: 경기도소방재난본부 풀 로고(흰 카드) · 119 약물스캔 · 다크모드 스위치
 // v2.13: 제일 마지막 화면(HOME)에서 시스템 뒤로가기(PopScope canPop: false)를 누르면
 //   '앱을 종료할까요?' 확인 다이얼로그(취소 / 종료) — 종료는 SystemNavigator.pop(). 중복 다이얼로그 방지 플래그 포함.
+// v2.19: 상단 ㄱㄱㄷ 로고(Key('home-logo-secret-tap'))를 10번 연속 터치(2초 간격 이내)하면 AI 설정 시트가 열린다.
 
 import 'dart:async';
 
@@ -13,8 +14,10 @@ import '../core/app_nav.dart';
 import '../core/app_theme.dart';
 import '../core/guidelines_data.dart';
 import '../core/pill_engine.dart';
+import '../widgets/ai_settings_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/dark_mode_switch.dart';
+import '../widgets/secret_logo_tap.dart';
 
 class HomeScreen extends StatefulWidget {
   final List<PillItem> db;
@@ -97,26 +100,31 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // ── 기관 로고 (흰 카드 → 다크모드에서도 남색 글자가 또렷) ──
+                  // v2.19 — 로고 10회 연속 터치(2초 간격 이내)로 숨겨진 AI 설정 시트 열기
                   Center(
-                    child: Container(
-                      key: const Key('home-logo-card'),
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: p.isDark ? 0.35 : 0.06),
-                            blurRadius: 14,
-                            offset: const Offset(0, 5),
-                          ),
-                        ],
-                      ),
-                      child: Image.asset(
-                        'assets/gg_fire_logo_full.png',
-                        key: const Key('home-logo-full'),
-                        height: 88,
-                        fit: BoxFit.contain,
+                    child: SecretLogoTap(
+                      key: const Key('home-logo-secret-tap'),
+                      onSecretOpen: () => showAiSettingsSheet(context),
+                      child: Container(
+                        key: const Key('home-logo-card'),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: p.isDark ? 0.35 : 0.06),
+                              blurRadius: 14,
+                              offset: const Offset(0, 5),
+                            ),
+                          ],
+                        ),
+                        child: Image.asset(
+                          'assets/gg_fire_logo_full.png',
+                          key: const Key('home-logo-full'),
+                          height: 88,
+                          fit: BoxFit.contain,
+                        ),
                       ),
                     ),
                   ),
