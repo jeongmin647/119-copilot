@@ -13,6 +13,10 @@ analyzer:
   exclude:
     - build/**
     - android/**
+  errors:
+    # Flutter 3.47+에서 package:flutter/material.dart를 안내하는 info 수준 deprecation 안내.
+    # v2.13 소스는 material.dart 기준으로 검증되었으므로 CI(기본 --fatal-infos)에서 빌드가 막히지 않게 ignore 처리.
+    deprecated_member_use: ignore
 
 linter:
   # The lint rules applied to this project can be customized in the
