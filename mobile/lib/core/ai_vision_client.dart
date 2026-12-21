@@ -34,7 +34,6 @@ import 'package:image_picker/image_picker.dart';
 
 import 'ai_settings_store.dart';
 import 'guidelines_data.dart';
-import 'imprint_ocr.dart';
 
 /// AI 판독 실패(설정 미비 · 네트워크 · 응답 해석 실패)를 화면에 그대로 보여 줄 수 있는 예외
 class AiVisionException implements Exception {
@@ -1505,15 +1504,7 @@ class AiServices {
   final AiVisionClient client;
   final ScanImagePicker picker;
 
-  /// v2.24 — 온디바이스 각인 OCR 교차검증 리더 (null이면 OCR 교차검증 생략 — 테스트 기본값)
-  final ImprintOcrReader? ocrReader;
-
-  const AiServices({
-    required this.store,
-    required this.client,
-    required this.picker,
-    this.ocrReader,
-  });
+  const AiServices({required this.store, required this.client, required this.picker});
 }
 
 /// 앱을 감싸 모든 탭·상단 바가 같은 AI 설정 저장소와 클라이언트를 공유하게 한다.
@@ -1522,15 +1513,11 @@ class AiScope extends InheritedNotifier<AiSettingsStore> {
   final AiVisionClient client;
   final ScanImagePicker picker;
 
-  /// v2.24 — 온디바이스 각인 OCR 교차검증 리더 (테스트에서는 가짜 리더 주입)
-  final ImprintOcrReader? ocrReader;
-
   const AiScope({
     super.key,
     required AiSettingsStore store,
     required this.client,
     required this.picker,
-    this.ocrReader,
     required super.child,
   }) : super(notifier: store);
 
@@ -1544,12 +1531,7 @@ class AiScope extends InheritedNotifier<AiSettingsStore> {
   static AiServices? servicesOf(BuildContext context) {
     final scope = context.getInheritedWidgetOfExactType<AiScope>();
     if (scope == null) return null;
-    return AiServices(
-      store: scope.store,
-      client: scope.client,
-      picker: scope.picker,
-      ocrReader: scope.ocrReader,
-    );
+    return AiServices(store: scope.store, client: scope.client, picker: scope.picker);
   }
 }
 

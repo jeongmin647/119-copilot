@@ -608,38 +608,6 @@ class _DashedGuidePainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.circle != circle;
 }
 
-/// v2.24 — 온디바이스 OCR 교차검증 불일치 amber 경고
-/// · 예: '기기 판독: NVR / AI 판독: HVR' (경고 표시 전용 · 검색 조건에는 쓰지 않음)
-class AiOcrWarningBanner extends StatelessWidget {
-  final String warning;
-
-  const AiOcrWarningBanner({super.key, required this.warning});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
-      decoration: BoxDecoration(
-        color: p.amberSoft,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.compare_arrows_rounded, size: 15, color: p.amberFg),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              warning,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.amberFg, height: 1.3),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// v2.20 — 두 장(앞면 + 뒷면)이 모두 첨부되었을 때 표시하는 안내 문구
 class _TwoPhotoHint extends StatelessWidget {
   final String prefix;

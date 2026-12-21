@@ -26,7 +26,6 @@ import '../core/ai_vision_client.dart';
 import '../core/app_theme.dart';
 import '../core/confirmed_pill_store.dart';
 import '../core/guidelines_data.dart';
-import '../core/imprint_ocr.dart';
 import '../core/pill_engine.dart';
 import '../core/recent_pills_store.dart';
 import '../widgets/ai_scan_card.dart';
@@ -89,9 +88,8 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
   int _aiReadCount = 1;
   String _aiModelLabel = '';
 
-  /// v2.24 — AI가 각인을 못 읽음(인식 실패) · 온디바이스 OCR 교차검증 불일치 경고 1줄
+  /// v2.24 — AI가 각인을 못 읽음(인식 실패)
   bool _aiReadFailed = false;
-  String? _aiOcrWarning;
 
   /// v2.20 — 낱알 1정 앞면 사진 (기존 v2.11 미리보기 바이트 그대로 · AI로 전송하는 바이트)
   Uint8List? _aiFrontBytes;
@@ -359,7 +357,6 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _aiReadCount = 1;
       _aiModelLabel = '';
       _aiReadFailed = false;
-      _aiOcrWarning = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
@@ -479,13 +476,6 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
             AiRereadBanner(
               key: const Key('search-ai-reread'),
               readCount: _aiReadCount,
-            ),
-          ],
-          if (_aiOcrWarning != null) ...[
-            const SizedBox(height: 6),
-            AiOcrWarningBanner(
-              key: const Key('search-ai-ocr-warning'),
-              warning: _aiOcrWarning!,
             ),
           ],
         ],
@@ -627,7 +617,6 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _aiLastResult = null;
       _aiBackOptionsExpanded = false;
       _aiReadFailed = false;
-      _aiOcrWarning = null;
     });
     try {
       Future<AiSinglePillResult> callAi() async {
@@ -666,32 +655,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         }
       }
       final res = readings.length >= 2 ? mergeSingleReadings(readings) : first;
-      // v2.24 — 온디바이스 OCR 교차검증 (경고 표시 전용 · 후보 좁히기에는 쓰지 않음)
-      String? ocrWarning;
-      try {
-        final ocrBytes = front ?? back;
-        final ocrReader = services.ocrReader;
-        if (ocrReader != null && ocrBytes != null && res.hasImprint) {
-          final ocrRes = await ocrReader
-              .readImprint(ocrBytes)
-              .timeout(const Duration(seconds: 4), onTimeout: () => null);
-          final check = crossCheckImprintOcr(
-            ocrText: ocrRes?.text ?? '',
-            aiFrontImprint: res.frontImprint,
-            aiBackImprint: res.backImprint,
-          );
-          if (check != null && check.mismatch) ocrWarning = check.warning;
-        }
-      } catch (_) {
-        // OCR 실패는 조용히 무시 (경고만 못 띄운다)
-      }
-      if (!mounted) return;
-      _applyAiSingleResult(
-        res,
-        readCount: readings.length,
-        lowConfidenceReread: lowConfidence,
-        ocrWarning: ocrWarning,
-      );
+      _applyAiSingleResult(res, readCount: readings.length, lowConfidenceReread: lowConfidence);
     } on AiVisionException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -713,7 +677,6 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     AiSinglePillResult res, {
     int readCount = 1,
     bool lowConfidenceReread = false,
-    String? ocrWarning,
   }) {
     final front = res.frontImprint.trim();
     final back = res.backImprint.trim();
@@ -742,7 +705,6 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _aiReadCount = readCount;
       _aiModelLabel = settings.modelLabel;
       _aiReadFailed = !hasImprint;
-      _aiOcrWarning = ocrWarning;
       _aiError = hasImprint
           ? null
           : '사진에서 각인을 읽지 못했습니다.${res.note.isNotEmpty ? ' (${res.note})' : ''} 밝은 곳에서 알약에 가깝게 다시 촬영해 주세요.';

@@ -502,7 +502,7 @@ void main() {
     expect(byVersion['v2.24'], contains('후보 2열 그리드·상태 라벨 3종'));
     expect(byVersion['v2.24'], contains('처방전 약봉투 4중 대조'));
     expect(byVersion['v2.24'], contains('부분점수 소프트 매칭'));
-    expect(byVersion['v2.24'], contains('온디바이스 OCR 교차검증'));
+    expect(byVersion['v2.24'], contains('화면 문구 다이어트'));
     // v2.23
     expect(byVersion['v2.23'], contains('AI 판독 프롬프트 안전 규칙(분할선·두 줄·곡선·회전 자동 판독)'));
     expect(byVersion['v2.23'], contains('사진 화질 보강(1600px·품질 85·대비·선명도·EXIF 회전)'));

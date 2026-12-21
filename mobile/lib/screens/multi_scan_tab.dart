@@ -25,7 +25,6 @@ import '../core/ai_vision_client.dart';
 import '../core/app_theme.dart';
 import '../core/confirmed_pill_store.dart';
 import '../core/guidelines_data.dart';
-import '../core/imprint_ocr.dart';
 import '../core/pill_engine.dart';
 import '../widgets/ai_scan_card.dart';
 import '../widgets/common.dart';
@@ -87,9 +86,6 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
   bool _aiLowConfidenceReread = false;
   int _aiReadCount = 1;
   String _aiModelLabel = '';
-
-  /// v2.24 — 온디바이스 OCR 교차검증 불일치 경고 1줄 (경고 표시 전용)
-  String? _aiOcrWarning;
 
   /// v2.20 — 다중 스캔 앞면·뒷면 2슬롯 사진 (AI로 전송하는 바이트 그대로)
   Uint8List? _aiFrontBytes;
@@ -407,7 +403,6 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       _aiLowConfidenceReread = false;
       _aiReadCount = 1;
       _aiModelLabel = '';
-      _aiOcrWarning = null;
     });
     try {
       Future<AiMultiPillResult> callAi() async {
@@ -447,36 +442,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
         }
       }
       final res = readings.length >= 2 ? mergeMultiReadings(readings) : first;
-      // v2.24 — 온디바이스 OCR 교차검증 (경고 표시 전용 · 후보 좁히기에는 쓰지 않음)
-      String? ocrWarning;
-      try {
-        final ocrBytes = front ?? back;
-        final ocrReader = services.ocrReader;
-        if (ocrReader != null && ocrBytes != null && res.pills.isNotEmpty) {
-          final ocrRes = await ocrReader
-              .readImprint(ocrBytes)
-              .timeout(const Duration(seconds: 4), onTimeout: () => null);
-          final ocrText = ocrRes?.text ?? '';
-          for (final g in res.pills) {
-            final check = crossCheckImprintOcr(
-              ocrText: ocrText,
-              aiFrontImprint: g.frontImprint,
-              aiBackImprint: g.backImprint,
-            );
-            if (check != null && check.mismatch) {
-              ocrWarning = check.warning;
-              break;
-            }
-          }
-        }
-      } catch (_) {}
-      if (!mounted) return;
-      _applyAiMultiResult(
-        res,
-        readCount: readings.length,
-        lowConfidenceReread: lowConfidence,
-        ocrWarning: ocrWarning,
-      );
+      _applyAiMultiResult(res, readCount: readings.length, lowConfidenceReread: lowConfidence);
     } on AiVisionException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -498,7 +464,6 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
     AiMultiPillResult res, {
     int readCount = 1,
     bool lowConfidenceReread = false,
-    String? ocrWarning,
   }) {
     final matches = [for (final g in res.pills) matchAiPillGuess(widget.db, g)];
     final matchedItems = <PillItem>[];
@@ -517,7 +482,6 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       _aiLowConfidenceReread = lowConfidenceReread;
       _aiReadCount = readCount;
       _aiModelLabel = settings.modelLabel;
-      _aiOcrWarning = ocrWarning;
       if (res.pills.isNotEmpty) {
         // AI 인식 개수를 약포지의 낱알 총 개수에 반영 (1 ~ 20정 범위)
         _pillTotal = res.pills.length.clamp(pillTotalMin, pillTotalMax).toInt();
@@ -578,13 +542,6 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
             AiRereadBanner(
               key: const Key('multi-ai-reread'),
               readCount: _aiReadCount,
-            ),
-          ],
-          if (_aiOcrWarning != null) ...[
-            const SizedBox(height: 8),
-            AiOcrWarningBanner(
-              key: const Key('multi-ai-ocr-warning'),
-              warning: _aiOcrWarning!,
             ),
           ],
           if (dangerWarning.isNotEmpty) ...[
