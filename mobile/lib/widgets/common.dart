@@ -449,32 +449,85 @@ class MetaChip extends StatelessWidget {
   }
 }
 
-/// 하단 고정 고지문
+/// v2.24 — 결과 화면 상태 라벨 1줄 (후보 선택 전 N건 / 확인 완료 / 인식 실패 · 다시 촬영)
+class ResultStatusLabel extends StatelessWidget {
+  final PillResultStatus status;
+  final int candidateCount;
+
+  const ResultStatusLabel({
+    super.key,
+    required this.status,
+    this.candidateCount = 0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    late final Color fg;
+    late final Color bg;
+    late final IconData icon;
+    switch (status) {
+      case PillResultStatus.confirmed:
+        fg = p.greenFg;
+        bg = p.greenSoft;
+        icon = Icons.verified_rounded;
+        break;
+      case PillResultStatus.readFailed:
+        fg = p.redDark;
+        bg = p.redSoft;
+        icon = Icons.refresh_rounded;
+        break;
+      case PillResultStatus.beforeSelect:
+        fg = p.navy;
+        bg = p.navySoft;
+        icon = Icons.fact_check_outlined;
+        break;
+    }
+    final label = pillResultStatusLabel(status, candidateCount: candidateCount);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: fg),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: fg, height: 1.25),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 하단 고정 고지문 — v2.24 문구 다이어트: 작은 회색 글씨 1줄
 class DisclaimerBox extends StatelessWidget {
   const DisclaimerBox({super.key});
 
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: p.track,
-        borderRadius: BorderRadius.circular(12),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(Icons.info_outline_rounded, size: 15, color: p.ink3),
+            padding: const EdgeInsets.only(top: 1.5),
+            child: Icon(Icons.info_outline_rounded, size: 13, color: p.ink3),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 5),
           Expanded(
             child: Text(
               resultDisclaimer,
-              style: TextStyle(fontSize: 11.5, color: p.ink3, height: 1.45, fontWeight: FontWeight.w500),
+              style: TextStyle(fontSize: 12, color: p.ink3, height: 1.35, fontWeight: FontWeight.w500),
             ),
           ),
         ],

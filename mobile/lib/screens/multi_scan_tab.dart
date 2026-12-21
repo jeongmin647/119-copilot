@@ -23,7 +23,9 @@ import 'package:flutter/material.dart';
 import '../core/ai_db_match.dart';
 import '../core/ai_vision_client.dart';
 import '../core/app_theme.dart';
+import '../core/confirmed_pill_store.dart';
 import '../core/guidelines_data.dart';
+import '../core/imprint_ocr.dart';
 import '../core/pill_engine.dart';
 import '../widgets/ai_scan_card.dart';
 import '../widgets/common.dart';
@@ -86,6 +88,9 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
   int _aiReadCount = 1;
   String _aiModelLabel = '';
 
+  /// v2.24 — 온디바이스 OCR 교차검증 불일치 경고 1줄 (경고 표시 전용)
+  String? _aiOcrWarning;
+
   /// v2.20 — 다중 스캔 앞면·뒷면 2슬롯 사진 (AI로 전송하는 바이트 그대로)
   Uint8List? _aiFrontBytes;
   String _aiFrontMime = 'image/jpeg';
@@ -130,7 +135,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
         const ScreenHeader(
           icon: Icons.view_module_outlined,
           title: '다중 스캔',
-          subtitle: '약포지 · 여러 알 동시 스캔(보조)',
+          subtitle: '보조 · 오프라인 DB 25,551건',
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
@@ -168,10 +173,10 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
                             '비권장 기능 (보조용)',
                             style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.amberFg),
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 2),
                           Text(
-                            '약포지 비닐의 빛 반사 · 알약 겹침 · 뒤집힘 때문에 사진 인식률이 낮습니다. 가능하면 낱알 1정을 먼저 사용하세요.',
-                            style: TextStyle(fontSize: 12.3, fontWeight: FontWeight.w600, color: p.amberFg, height: 1.5),
+                            '반사·겹침 있으면 낱알 1정으로',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.amberFg, height: 1.35),
                           ),
                         ],
                       ),
@@ -218,11 +223,6 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
                       Text(
                         '약봉투·약포지의 약품명으로 바로 찾으세요',
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        '여러 약이 섞여 있어도 약봉투에 적힌 약품명을 하나씩 입력하면 오프라인 DB에서 즉시 찾아 고위험 경고를 함께 확인할 수 있어요.',
-                        style: TextStyle(fontSize: 12.5, color: p.ink2, height: 1.5),
                       ),
                     ],
                   ),
@@ -277,21 +277,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
     return [
       ResultCountLine(text: countText),
       const SizedBox(height: 8),
-      for (var i = 0; i < res.items.length; i++) ...[
-        Builder(
-          builder: (context) {
-            final item = res.items[i];
-            final itemRules = matchRedflagsForItems([item], limit: 1);
-            return PillResultCard(
-              key: Key('multi-result-$i'),
-              item: item,
-              riskRule: itemRules.isEmpty ? null : itemRules.first,
-              onTap: () => showPillDetailSheet(context, item, rules: itemRules),
-            );
-          },
-        ),
-        const SizedBox(height: 10),
-      ],
+      PillResultGrid(keyPrefix: 'multi-result', items: res.items),
     ];
   }
 
@@ -303,7 +289,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
     return AiMultiSlotScanCard(
       prefix: 'multi',
       title: 'AI 여러 알 스캔',
-      description: '약포지·여러 알이 보이도록 촬영하면 AI가 알약별 각인·외형을 읽어 오프라인 DB(25,551건)와 대조합니다. 앞면·뒷면 2장을 올리면 좌우 대칭으로 짝지어 더 정확합니다.',
+      description: '약포지 사진으로 각인·외형 판독 → 오프라인 DB 대조',
       icon: Icons.grid_view_rounded,
       hero: true,
       busy: _aiBusy,
@@ -421,6 +407,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       _aiLowConfidenceReread = false;
       _aiReadCount = 1;
       _aiModelLabel = '';
+      _aiOcrWarning = null;
     });
     try {
       Future<AiMultiPillResult> callAi() async {
@@ -460,7 +447,36 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
         }
       }
       final res = readings.length >= 2 ? mergeMultiReadings(readings) : first;
-      _applyAiMultiResult(res, readCount: readings.length, lowConfidenceReread: lowConfidence);
+      // v2.24 — 온디바이스 OCR 교차검증 (경고 표시 전용 · 후보 좁히기에는 쓰지 않음)
+      String? ocrWarning;
+      try {
+        final ocrBytes = front ?? back;
+        final ocrReader = services.ocrReader;
+        if (ocrReader != null && ocrBytes != null && res.pills.isNotEmpty) {
+          final ocrRes = await ocrReader
+              .readImprint(ocrBytes)
+              .timeout(const Duration(seconds: 4), onTimeout: () => null);
+          final ocrText = ocrRes?.text ?? '';
+          for (final g in res.pills) {
+            final check = crossCheckImprintOcr(
+              ocrText: ocrText,
+              aiFrontImprint: g.frontImprint,
+              aiBackImprint: g.backImprint,
+            );
+            if (check != null && check.mismatch) {
+              ocrWarning = check.warning;
+              break;
+            }
+          }
+        }
+      } catch (_) {}
+      if (!mounted) return;
+      _applyAiMultiResult(
+        res,
+        readCount: readings.length,
+        lowConfidenceReread: lowConfidence,
+        ocrWarning: ocrWarning,
+      );
     } on AiVisionException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -482,6 +498,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
     AiMultiPillResult res, {
     int readCount = 1,
     bool lowConfidenceReread = false,
+    String? ocrWarning,
   }) {
     final matches = [for (final g in res.pills) matchAiPillGuess(widget.db, g)];
     final matchedItems = <PillItem>[];
@@ -500,6 +517,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       _aiLowConfidenceReread = lowConfidenceReread;
       _aiReadCount = readCount;
       _aiModelLabel = settings.modelLabel;
+      _aiOcrWarning = ocrWarning;
       if (res.pills.isNotEmpty) {
         // AI 인식 개수를 약포지의 낱알 총 개수에 반영 (1 ~ 20정 범위)
         _pillTotal = res.pills.length.clamp(pillTotalMin, pillTotalMax).toInt();
@@ -515,6 +533,13 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
     final matches = _aiMatches;
     final dangerWarning = _aiRiskRules.where((r) => r.severity != 'info').toList();
     final infoRules = _aiRiskRules.where((r) => r.severity == 'info').toList();
+    final store = ConfirmedPillsScope.maybeOf(context);
+    final matchedPills = [for (final m in matches) if (m.best != null) m];
+    final confirmedAll =
+        matchedPills.isNotEmpty && store != null && matchedPills.every((m) => store.isConfirmed(m.best!));
+    final status = matchedPills.isEmpty
+        ? PillResultStatus.readFailed
+        : (confirmedAll ? PillResultStatus.confirmed : PillResultStatus.beforeSelect);
     return Container(
       key: const Key('multi-ai-result-card'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
@@ -522,6 +547,12 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          ResultStatusLabel(
+            key: const Key('multi-result-status-label'),
+            status: status,
+            candidateCount: matchedPills.length,
+          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               Icon(Icons.fact_check_outlined, size: 17, color: p.navy),
@@ -535,16 +566,11 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'AI가 읽은 각인·외형을 식약처 오프라인 DB 25,551건과 대조했습니다. AI 인식 ${res.pills.length}정을 약포지의 낱알 총 개수(총 $_pillTotal정)에 반영했습니다.',
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: p.ink2, height: 1.45),
-          ),
           if (res.note.isNotEmpty) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             Text(
               'AI 메모: ${res.note}',
-              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w600, color: p.ink3, height: 1.4),
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.ink3, height: 1.35),
             ),
           ],
           if (_aiLowConfidenceReread) ...[
@@ -552,6 +578,13 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
             AiRereadBanner(
               key: const Key('multi-ai-reread'),
               readCount: _aiReadCount,
+            ),
+          ],
+          if (_aiOcrWarning != null) ...[
+            const SizedBox(height: 8),
+            AiOcrWarningBanner(
+              key: const Key('multi-ai-ocr-warning'),
+              warning: _aiOcrWarning!,
             ),
           ],
           if (dangerWarning.isNotEmpty) ...[
@@ -566,7 +599,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
             Text(
               '참고: ${infoRules.map((r) => r.title).join(' / ')}',
               key: const Key('multi-ai-risk-info'),
-              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w600, color: p.navy, height: 1.4),
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.navy, height: 1.35),
             ),
             const SizedBox(height: 8),
           ],
@@ -574,11 +607,6 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
             if (i > 0) const SizedBox(height: 12),
             _buildAiMatchBlock(context, i, matches[i], p),
           ],
-          const SizedBox(height: 6),
-          Text(
-            '※ AI 판독은 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요.',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: p.ink3, height: 1.4),
-          ),
         ],
       ),
     );
@@ -587,7 +615,6 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
   Widget _buildAiMatchBlock(BuildContext context, int i, AiDbMatch m, AppPalette p) {
     final g = m.guess;
     final best = m.best;
-    final bestRules = best == null ? const <RedflagRule>[] : matchRedflagsForItems([best], limit: 1);
     final guessLine = <String>[
       '앞 ${g.frontImprint.trim().isEmpty ? '-' : g.frontImprint.trim()}',
       '뒤 ${g.backImprint.trim().isEmpty ? '-' : g.backImprint.trim()}',
@@ -603,7 +630,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       children: [
         Container(
           key: Key('multi-ai-guess-$i'),
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+          padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
           decoration: BoxDecoration(
             color: p.track,
             borderRadius: BorderRadius.circular(10),
@@ -612,6 +639,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -627,27 +655,26 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'AI가 읽은 값',
-                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.navy),
+                      guessLine,
+                      style: TextStyle(fontSize: 12.3, fontWeight: FontWeight.w700, color: p.ink, height: 1.35),
                     ),
                   ),
-                  if (g.confidence != null)
+                  if (g.confidence != null) ...[
+                    const SizedBox(width: 4),
                     Text(
-                      '확신도 ${(g.confidence! * 100).round()}%',
+                      '${(g.confidence! * 100).round()}%',
                       style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w700, color: p.ink3),
                     ),
+                  ],
                 ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                guessLine,
-                style: TextStyle(fontSize: 12.3, fontWeight: FontWeight.w700, color: p.ink, height: 1.4),
               ),
               if (g.note.trim().isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(
                   '메모: ${g.note.trim()}',
-                  style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w500, color: p.ink3, height: 1.4),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: p.ink3, height: 1.3),
                 ),
               ],
             ],
@@ -657,11 +684,11 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
         if (best != null) ...[
           Text(
             m.autoCorrected
-                ? '오프라인 DB 일치 ${m.result.totalCount}건 · 1순위 (오인식 자동 보정: ${m.autoCorrectionLabel})'
+                ? 'DB 일치 ${m.result.totalCount}건 · 자동 보정 ${m.autoCorrectionLabel}'
                 : (m.matchedByName
-                    ? '오프라인 DB 약품명 일치 ${m.result.totalCount}건 · 1순위'
-                    : '오프라인 DB 일치 ${m.result.totalCount}건 · 1순위${m.relaxed ? ' (외형 조건을 빼고 각인만으로 대조)' : ''}'),
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.greenFg),
+                    ? 'DB 약품명 일치 ${m.result.totalCount}건'
+                    : 'DB 일치 ${m.result.totalCount}건 · 1순위${m.relaxed ? ' (외형 제외)' : ''}'),
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.greenFg, height: 1.3),
           ),
           if (m.autoCorrection != null) ...[
             const SizedBox(height: 6),
@@ -671,13 +698,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
             ),
           ],
           const SizedBox(height: 6),
-          PillResultCard(
-            key: Key('multi-ai-result-$i'),
-            item: best,
-            showMatchedNote: true,
-            riskRule: bestRules.isEmpty ? null : bestRules.first,
-            onTap: () => showPillDetailSheet(context, best, rules: bestRules),
-          ),
+          PillResultGrid(keyPrefix: 'multi-ai-result', startIndex: i, items: [best]),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
@@ -696,17 +717,10 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 minimumSize: const Size(0, 30),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: const TextStyle(fontSize: 11.8, fontWeight: FontWeight.w700),
+                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               ),
             ),
           ),
-          if (m.result.totalCount > 1) ...[
-            const SizedBox(height: 4),
-            Text(
-              '※ 후보 ${m.result.totalCount}건 중 1순위만 표시합니다. 낱알 1정 탭에서 각인으로 검색하면 더 많은 후보를 볼 수 있습니다.',
-              style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w500, color: p.ink3, height: 1.4),
-            ),
-          ],
         ] else ...[
           Container(
             key: Key('multi-ai-nomatch-$i'),
@@ -716,8 +730,8 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              '오프라인 DB에서 일치하는 약을 찾지 못했습니다. AI 판독값을 참고해 아래 약품명 즉시 검색으로 이름을 직접 확인해 보세요.',
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.amberFg, height: 1.4),
+              'DB 일치 없음 · 약품명 검색으로 확인',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.amberFg, height: 1.35),
             ),
           ),
         ],

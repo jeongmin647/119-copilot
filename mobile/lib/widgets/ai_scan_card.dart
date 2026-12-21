@@ -44,8 +44,8 @@ const List<String> aiScanStages = [
 /// 각 단계가 시작되는 경과 시간(ms)
 const List<int> aiScanStageStartMs = [0, 1500, 3500];
 
-/// v2.23 — AI 스캔 카드 촬영 안내 1줄 (사진 화질 보강)
-const String aiPhotoTipLine = '알약이 화면 가로 절반 이상 차게, 그림자 없이, 각인에 초점';
+/// v2.24 — 촬영 안내 1줄 (문구 다이어트: 알약을 화면 가로 절반 이상 + 각인에 초점)
+const String aiPhotoTipLine = '알약을 가로 절반 이상 차게 · 각인에 초점';
 
 class AiScanCard extends StatelessWidget {
   /// 'search' | 'multi' | 'rx' — 위젯 키 접두어
@@ -173,28 +173,7 @@ class AiScanCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 5),
-                    Row(
-                      key: Key('$prefix-ai-photo-tip'),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 1),
-                          child: Icon(Icons.center_focus_strong_outlined, size: 13, color: p.navy),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            aiPhotoTipLine,
-                            style: TextStyle(
-                              fontSize: 11.2,
-                              fontWeight: FontWeight.w700,
-                              color: p.navy,
-                              height: 1.35,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                    _CaptureGuideOverlay(prefix: prefix, compact: previewBytes != null),
                   ],
                 ),
               ),
@@ -493,6 +472,170 @@ class AiScanCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: _AiStageIndicator(prefix: prefix, busyText: busyText),
+    );
+  }
+}
+
+/// v2.24 — 촬영 가이드 오버레이 (사진 선택/촬영 전): 점선 가이드 원+사각 프레임 + `각인에 초점` 1줄
+/// · 기기 기본 카메라를 쓰므로 앱 안 미리보기 대신 안내 영역에 점선 가이드를 그린다 (camera 패키지 미도입).
+class _CaptureGuideOverlay extends StatelessWidget {
+  final String prefix;
+  final bool compact;
+
+  const _CaptureGuideOverlay({required this.prefix, required this.compact});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    if (compact) {
+      return Row(
+        key: Key('$prefix-ai-photo-tip'),
+        children: [
+          Icon(Icons.center_focus_strong_outlined, size: 13, color: p.navy),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              aiPhotoTipLine,
+              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: p.navy, height: 1.35),
+            ),
+          ),
+        ],
+      );
+    }
+    final lineColor = p.navy.withValues(alpha: p.isDark ? 0.75 : 0.55);
+    return Container(
+      key: Key('$prefix-ai-guide'),
+      height: 78,
+      decoration: BoxDecoration(
+        color: p.navySoft,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              key: Key('$prefix-ai-guide-frame'),
+              painter: _DashedGuidePainter(color: lineColor, circle: false),
+            ),
+          ),
+          SizedBox(
+            width: 46,
+            height: 46,
+            child: CustomPaint(
+              key: Key('$prefix-ai-guide-circle'),
+              painter: _DashedGuidePainter(color: p.navy, circle: true),
+              child: Center(child: Icon(Icons.medication_rounded, size: 19, color: p.navy)),
+            ),
+          ),
+          Positioned(
+            left: 8,
+            right: 8,
+            bottom: 5,
+            child: Row(
+              key: Key('$prefix-ai-photo-tip'),
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.center_focus_strong_outlined, size: 12, color: p.navy),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    aiPhotoTipLine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: p.navy, height: 1.2),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DashedGuidePainter extends CustomPainter {
+  final Color color;
+  final bool circle;
+
+  const _DashedGuidePainter({required this.color, required this.circle});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    if (circle) {
+      final r = (size.shortestSide / 2) - 2;
+      final c = Offset(size.width / 2, size.height / 2);
+      const dash = 4.5;
+      const gap = 3.5;
+      final circumference = 2 * 3.141592653589793 * r;
+      final count = (circumference / (dash + gap)).floor();
+      if (count > 0) {
+        final step = circumference / count;
+        final rect = Rect.fromCircle(center: c, radius: r);
+        for (var i = 0; i < count; i++) {
+          final start = i * step;
+          canvas.drawArc(rect, start / r, dash / r, false, paint);
+        }
+      }
+      return;
+    }
+    final rr = RRect.fromRectAndRadius(
+      Rect.fromLTWH(8, 6, size.width - 16, size.height - 12),
+      const Radius.circular(10),
+    );
+    final path = Path()..addRRect(rr);
+    const dash = 5.0;
+    const gap = 3.5;
+    for (final metric in path.computeMetrics()) {
+      var d = 0.0;
+      while (d < metric.length) {
+        final end = (d + dash).clamp(0.0, metric.length).toDouble();
+        canvas.drawPath(metric.extractPath(d, end), paint);
+        d += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedGuidePainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.circle != circle;
+}
+
+/// v2.24 — 온디바이스 OCR 교차검증 불일치 amber 경고
+/// · 예: '기기 판독: NVR / AI 판독: HVR' (경고 표시 전용 · 검색 조건에는 쓰지 않음)
+class AiOcrWarningBanner extends StatelessWidget {
+  final String warning;
+
+  const AiOcrWarningBanner({super.key, required this.warning});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+      decoration: BoxDecoration(
+        color: p.amberSoft,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.compare_arrows_rounded, size: 15, color: p.amberFg),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              warning,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.amberFg, height: 1.3),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -833,13 +976,13 @@ class AiMultiSlotScanCard extends StatelessWidget {
     final canRun = !busy && (hasFront || hasBack) && onRunScan != null;
     final String runHint;
     if (both) {
-      runHint = '앞면 + 뒷면 2장을 한 번에 판독합니다';
+      runHint = '앞+뒤 2장 판독';
     } else if (hasFront) {
-      runHint = '앞면 1장으로 판독합니다 · 뒷면을 추가하면 정확도가 올라갑니다';
+      runHint = '앞면 1장 · 뒷면 추가 권장';
     } else if (hasBack) {
-      runHint = '뒷면 1장으로 판독합니다 · 앞면을 추가하면 정확도가 올라갑니다';
+      runHint = '뒷면 1장 · 앞면 추가 권장';
     } else {
-      runHint = '앞면 사진을 촬영하거나 사진첩에서 선택하면 AI 스캔이 활성화됩니다';
+      runHint = '사진을 올리면 AI 스캔 활성화';
     }
     return Container(
       key: Key('$prefix-ai-scan-card'),
@@ -888,28 +1031,7 @@ class AiMultiSlotScanCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 5),
-                    Row(
-                      key: Key('$prefix-ai-photo-tip'),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 1),
-                          child: Icon(Icons.center_focus_strong_outlined, size: 13, color: p.navy),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            aiPhotoTipLine,
-                            style: TextStyle(
-                              fontSize: 11.2,
-                              fontWeight: FontWeight.w700,
-                              color: p.navy,
-                              height: 1.35,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                    _CaptureGuideOverlay(prefix: prefix, compact: hasFront || hasBack),
                   ],
                 ),
               ),

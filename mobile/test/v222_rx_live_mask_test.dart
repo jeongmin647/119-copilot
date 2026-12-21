@@ -324,7 +324,7 @@ void main() {
       expect(find.byKey(const Key('rx-ai-run')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('rx-mask-card')), matching: find.byKey(const Key('rx-mask-slider'))), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('rx-mask-card')), matching: find.byKey(const Key('rx-ai-run'))), findsOneWidget);
-      expect(find.text('가린 사진으로 AI 스캔'), findsOneWidget);
+      expect(find.text('AI로 스캔'), findsOneWidget);
       _expectNoEmoji(tester, 'v2.22 실시간 가림막 카드');
     });
 
@@ -346,7 +346,7 @@ void main() {
       expect(tester.getSize(find.byKey(const Key('rx-live-mask-overlay'))).height, closeTo(h * 0.45, 1.0));
       final previewTop = tester.getTopLeft(find.byKey(const Key('rx-live-preview-image'))).dy;
       expect(tester.getTopLeft(find.byKey(const Key('rx-live-mask-boundary'))).dy - previewTop, closeTo(h * 0.45, 2.0));
-      expect(find.textContaining('위쪽 45% 가림'), findsOneWidget);
+      expect(find.textContaining('전송 시 위쪽 45% 가림'), findsOneWidget);
 
       // 0% — 가림막·경계선·잠금 배지가 사라지고 '가림 없음' 안내
       slider = tester.widget<Slider>(find.byKey(const Key('rx-mask-slider')));
@@ -358,8 +358,8 @@ void main() {
       expect(find.byKey(const Key('rx-live-mask-badge')), findsNothing);
       expect(find.byKey(const Key('rx-live-mask-none')), findsOneWidget);
       expect(find.text('가림 없음 · 사진 전체 전송'), findsOneWidget);
-      expect(find.textContaining('AI로 보낼 사진: 가림 없음'), findsOneWidget);
-      expect(find.textContaining('가림 비율이 0%입니다'), findsOneWidget);
+      expect(find.textContaining('가림 없음 — 원본 전송'), findsOneWidget);
+      expect(find.textContaining('가림 0% · 원본 전송'), findsOneWidget);
 
       // 60% — 최대치까지 다시 가림막 표시
       slider = tester.widget<Slider>(find.byKey(const Key('rx-mask-slider')));
@@ -411,11 +411,11 @@ void main() {
       }
 
       // 카드 미리보기·결과 카드·개인정보 안내 모두 30% 기준
-      expect(find.text('AI로 전송한 사진 · 위쪽 30% 가림'), findsOneWidget);
-      expect(find.textContaining('처방전 판독 결과 · 약품 2개 · DB 일치 2개'), findsOneWidget);
-      expect(find.textContaining('(처방전 위쪽 30% 가림 후 전송)'), findsOneWidget);
+      expect(find.text('전송 사진 · 위쪽 30% 가림'), findsOneWidget);
+      expect(find.textContaining('약봉투 판독 · 2줄 · 일치 2'), findsOneWidget);
+      expect(find.textContaining('위쪽 30% 가림'), findsWidgets);
       await _scrollTo(tester, find.byKey(const Key('rx-privacy-notice')));
-      expect(find.textContaining('이번 판독은 처방전 위쪽 30%를 가린 사진을 전송했습니다'), findsOneWidget);
+      expect(find.textContaining('위쪽 30% 가림 전송'), findsOneWidget);
       _expectNoEmoji(tester, 'v2.22 30% 가림 전송 결과');
     });
 
@@ -440,8 +440,8 @@ void main() {
       expect(client.rxCalls, 1);
       expect(client.lastMime, 'image/jpeg', reason: '0%면 가림 처리 없이 원본 형식 그대로');
       expect(client.lastBytes, equals(rawJpeg));
-      expect(find.text('AI로 전송한 사진 · 가림 없음'), findsOneWidget);
-      expect(find.textContaining('처방전 판독 결과 · 약품 1개 · DB 일치 1개'), findsOneWidget);
+      expect(find.text('전송 사진 · 가림 없음'), findsOneWidget);
+      expect(find.textContaining('약봉투 판독 · 1줄 · 일치 1'), findsOneWidget);
     });
 
     testWidgets('가림 처리 실패(손상 사진) → 전송하지 않고 안내 배너 · 다시 사진을 고르면 오류가 지워진다', (tester) async {
@@ -515,7 +515,7 @@ void main() {
       for (var y = 9; y < 16; y++) {
         expect(rows[y], 0xFFFFFF, reason: '가림 아래쪽($y행)은 원본 유지');
       }
-      expect(find.textContaining('(처방전 위쪽 50% 가림 후 전송)'), findsOneWidget);
+      expect(find.textContaining('위쪽 50% 가림'), findsWidgets);
     });
 
     testWidgets('판독 중에는 슬라이더·전송 버튼 비활성 + 로딩 단계 표시 · 완료 후 다시 활성', (tester) async {
@@ -544,8 +544,8 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const Key('rx-ai-loading')), findsNothing);
       expect(tester.widget<Slider>(find.byKey(const Key('rx-mask-slider'))).onChanged, isNotNull);
-      expect(find.text('가린 사진으로 AI 스캔'), findsOneWidget);
-      expect(find.textContaining('(처방전 위쪽 20% 가림 후 전송)'), findsOneWidget);
+      expect(find.text('AI로 스캔'), findsOneWidget);
+      expect(find.textContaining('위쪽 20% 가림'), findsWidgets);
     });
 
     testWidgets('도움말 — 가림 미리보기 모형 중복 제거 · 텍스트 단계 안내만 (실시간 가림막 카드와 분리)', (tester) async {
@@ -561,7 +561,7 @@ void main() {
       await _settle(tester, 500);
       expect(find.text('이렇게 동작해요'), findsOneWidget);
       expect(find.text('상단 가림 비율 조절'), findsOneWidget);
-      expect(find.text('가린 사진으로 AI 스캔'), findsWidgets);
+      expect(find.text('AI로 스캔'), findsWidgets);
       expect(find.text('개인정보 가림 안내'), findsOneWidget);
       expect(find.textContaining('환자 성명  홍○○'), findsNothing, reason: 'v2.22: 도움말의 가림 미리보기 모형 삭제');
       expect(find.byType(Slider), findsOneWidget, reason: '도움말에 중복 슬라이더 없음');
@@ -626,7 +626,7 @@ void main() {
       await _tap(tester, find.byKey(const Key('rx-ai-run')));
       await _pumpUntil(tester, () => find.byKey(const Key('rx-ai-result-card')).evaluate().isNotEmpty);
       await _settle(tester);
-      expect(find.textContaining('(처방전 위쪽 25% 가림 후 전송)'), findsOneWidget);
+      expect(find.textContaining('위쪽 25% 가림'), findsWidgets);
       expect(tester.takeException(), isNull, reason: '320×568 라이트 결과 카드 오버플로 없음');
 
       await _tap(tester, find.byKey(const Key('rx-help-toggle')));
@@ -648,7 +648,7 @@ void main() {
       final masked0 = await maskTopPortion(_whitePng16(), 0);
       final rows = await _rgbRowsOf(masked0);
       expect(rows.every((rgb) => rgb == 0xFFFFFF), isTrue, reason: '0%면 가림 없음');
-      expect(appVersion, 'v2.23');
+      expect(appVersion, 'v2.24');
     });
   });
 }

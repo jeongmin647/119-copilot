@@ -26,6 +26,7 @@ import 'package:flutter/material.dart';
 import '../core/ai_db_match.dart';
 import '../core/ai_vision_client.dart';
 import '../core/app_theme.dart';
+import '../core/confirmed_pill_store.dart';
 import '../core/guidelines_data.dart';
 import '../core/pill_engine.dart';
 import '../widgets/ai_scan_card.dart';
@@ -292,8 +293,8 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
       setState(() {
         _aiRxPreviewBytes = bytes;
         _aiRxPreviewLabel = sentMask > 0
-            ? 'AI로 전송한 사진 · 위쪽 ${sentMask.round()}% 가림'
-            : 'AI로 전송한 사진 · 가림 없음';
+            ? '전송 사진 · 위쪽 ${sentMask.round()}% 가림'
+            : '전송 사진 · 가림 없음';
       });
       final res = await services.client.analyzePrescription(settings, bytes, mimeType: mime);
       if (!mounted) return;
@@ -316,13 +317,15 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
   }
 
   void _applyAiRxResult(AiRxResult res, double sentMask) {
-    final matches = matchRxDrugNames(widget.db, res.drugNames);
+    // v2.24 — 약봉투·조제내역서 줄 단위 4중 대조 (모름 행 유지 · 이름/성분 경로 합침)
+    final matches = matchRxRows(widget.db, res);
     final matchedItems = <PillItem>[];
     for (final m in matches) {
       final b = m.best;
       if (b != null) matchedItems.add(b);
     }
     final rules = collectRiskRules(matchedItems);
+    final rows = res.effectiveRows;
     setState(() {
       _aiBusy = false;
       _aiNeedsSettings = false;
@@ -330,7 +333,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
       _rxMatches = matches;
       _rxRules = rules;
       _aiMaskedPct = sentMask;
-      _aiError = res.drugNames.isEmpty
+      _aiError = rows.isEmpty
           ? '처방전에서 약품명을 읽지 못했습니다.${res.note.isNotEmpty ? ' (${res.note})' : ''} 약품 목록이 선명하게 보이도록 다시 촬영해 주세요.'
           : null;
     });
@@ -342,7 +345,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
     return AiScanCard(
       prefix: 'rx',
       title: 'AI 처방전 판독',
-      description: '처방전·약봉투 사진을 고르면 상단 가림 미리보기가 열립니다. 가림 비율을 확인한 뒤 [가린 사진으로 AI 스캔]을 누르면 약품명을 읽어 오프라인 DB와 일괄 대조합니다.',
+      description: '약봉투·조제내역서 사진 → 가림 후 AI 판독',
       icon: Icons.receipt_long_outlined,
       busy: _aiBusy,
       busyText: 'AI가 처방전 약품명을 읽는 중…',
@@ -358,13 +361,13 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
 
   Widget _buildPrivacyNotice(AppPalette p) {
     final maskText = _aiMaskedPct > 0
-        ? '이번 판독은 처방전 위쪽 ${_aiMaskedPct.round()}%를 가린 사진을 전송했습니다.'
+        ? '위쪽 ${_aiMaskedPct.round()}% 가림 전송'
         : (_maskPct > 0
-            ? '판독을 시작하면 처방전 위쪽 ${_maskPct.round()}%를 가린 사진만 전송합니다.'
-            : '가림 비율이 0%입니다 — 지금은 가리지 않고 전송합니다.');
+            ? '전송 시 위쪽 ${_maskPct.round()}% 가림'
+            : '가림 0% · 원본 전송');
     return Container(
       key: const Key('rx-privacy-notice'),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
       decoration: BoxDecoration(
         color: p.navySoft,
         borderRadius: BorderRadius.circular(14),
@@ -374,13 +377,13 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 1),
-            child: Icon(Icons.shield_outlined, size: 17, color: p.navy),
+            child: Icon(Icons.shield_outlined, size: 16, color: p.navy),
           ),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
-              '환자 이름·주민번호·주소 등 개인정보는 저장하지 않으며 약품 목록 판독에만 사용합니다. 촬영한 사진도 앱에 저장하지 않습니다. $maskText',
-              style: TextStyle(fontSize: 11.8, fontWeight: FontWeight.w600, color: p.navy, height: 1.5),
+              '개인정보·사진은 저장하지 않아요 · $maskText',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.navy, height: 1.35),
             ),
           ),
         ],
@@ -391,9 +394,25 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
   Widget _buildAiRxResultCard(BuildContext context, AppPalette p) {
     final res = _aiResult!;
     final matches = _rxMatches;
+    final rows = res.effectiveRows;
     final matchedCount = matches.where((m) => m.best != null).length;
+    final matchedBest = [for (final m in matches) if (m.best != null) m.best!];
+    final store = ConfirmedPillsScope.maybeOf(context);
+    final confirmedAll =
+        matchedBest.isNotEmpty && store != null && matchedBest.every(store.isConfirmed);
+    final status = matchedCount == 0
+        ? PillResultStatus.readFailed
+        : (confirmedAll ? PillResultStatus.confirmed : PillResultStatus.beforeSelect);
+    final unknownCount = matches.where((m) => m.isUnknownRow).length;
     final dangerWarning = _rxRules.where((r) => r.severity != 'info').toList();
     final infoRules = _rxRules.where((r) => r.severity == 'info').toList();
+    final titleParts = <String>[
+      '약봉투 판독',
+      '${rows.length}줄',
+      '일치 $matchedCount',
+      if (unknownCount > 0) '모름 $unknownCount',
+      if (_aiMaskedPct > 0) '위쪽 ${_aiMaskedPct.round()}% 가림',
+    ];
     return Container(
       key: const Key('rx-ai-result-card'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
@@ -403,38 +422,48 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
         children: [
           Row(
             children: [
-              Icon(Icons.fact_check_outlined, size: 17, color: p.navy),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '처방전 판독 결과 · 약품 ${matches.length}개 · DB 일치 $matchedCount개',
-                  key: const Key('rx-ai-result-title'),
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink),
-                ),
+              ResultStatusLabel(
+                key: const Key('rx-result-status-label'),
+                status: status,
+                candidateCount: matchedCount,
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'AI가 읽은 약품명 ${res.drugNames.length}개를 식약처 오프라인 DB 25,551건과 일괄 대조했습니다.'
-            '${_aiMaskedPct > 0 ? ' (처방전 위쪽 ${_aiMaskedPct.round()}% 가림 후 전송)' : ''}',
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: p.ink2, height: 1.45),
-          ),
           const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-            decoration: BoxDecoration(color: p.track, borderRadius: BorderRadius.circular(10)),
-            child: Text(
-              'AI 판독 약품명: ${res.drugNames.join(', ')}',
-              key: const Key('rx-ai-drug-names'),
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.ink, height: 1.45),
-            ),
+          Text(
+            titleParts.join(' · '),
+            key: const Key('rx-ai-result-title'),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink),
           ),
-          if (res.note.isNotEmpty) ...[
+          if (res.drugNames.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
+              'AI 판독: ${res.drugNames.join(', ')}',
+              key: const Key('rx-ai-drug-names'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.ink2, height: 1.35),
+            ),
+          ],
+          if (res.barcode.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Container(
+              key: const Key('rx-barcode-chip'),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(color: p.track, borderRadius: BorderRadius.circular(8)),
+              child: Text(
+                '읽힌 코드: ${res.barcode.trim()} (미대조)',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.ink2),
+              ),
+            ),
+          ],
+          if (res.note.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
               'AI 메모: ${res.note}',
-              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w600, color: p.ink3, height: 1.4),
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.ink3, height: 1.35),
             ),
           ],
           if (dangerWarning.isNotEmpty) ...[
@@ -445,10 +474,11 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
             ],
           ],
           if (infoRules.isNotEmpty) ...[
+            const SizedBox(height: 2),
             Text(
               '참고: ${infoRules.map((r) => r.title).join(' / ')}',
               key: const Key('rx-risk-info'),
-              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w600, color: p.navy, height: 1.4),
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.navy, height: 1.35),
             ),
             const SizedBox(height: 8),
           ],
@@ -456,10 +486,39 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
             if (i > 0) const SizedBox(height: 12),
             _buildRxDrugBlock(context, i, matches[i], p),
           ],
-          const SizedBox(height: 6),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRxUnknownBlock(int i, RxDrugMatch m, AppPalette p) {
+    return Container(
+      key: Key('rx-drug-$i'),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(color: p.amberSoft, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(color: p.navy, borderRadius: BorderRadius.circular(6)),
+            child: Text(
+              '#${i + 1}',
+              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white),
+            ),
+          ),
+          const SizedBox(width: 6),
           Text(
-            '※ AI 판독은 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요.',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: p.ink3, height: 1.4),
+            '모름',
+            key: Key('rx-unknown-row-$i'),
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.amberFg),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '못 읽은 줄 · 직접 확인',
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.amberFg),
+            ),
           ),
         ],
       ),
@@ -467,8 +526,14 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
   }
 
   Widget _buildRxDrugBlock(BuildContext context, int i, RxDrugMatch m, AppPalette p) {
-    final best = m.best;
-    final bestRules = best == null ? const <RedflagRule>[] : matchRedflagsForItems([best], limit: 1);
+    if (m.isUnknownRow) return _buildRxUnknownBlock(i, m, p);
+    final cands = m.candidates;
+    final row = m.row;
+    final meta = <String>[
+      if (row.ediCode.isNotEmpty) '코드 ${row.ediCode} (미대조)',
+      if (row.ingredient.trim().isNotEmpty)
+        '성분 ${row.ingredient.trim()}${row.strength.trim().isEmpty ? '' : ' ${row.strength.trim()}'}',
+    ];
     return Column(
       key: Key('rx-drug-$i'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -488,34 +553,44 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
             Expanded(
               child: Text(
                 '처방전 약품명: ${m.aiName}',
-                style: TextStyle(fontSize: 12.3, fontWeight: FontWeight.w800, color: p.ink, height: 1.35),
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.ink, height: 1.3),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        if (best != null) ...[
+        if (meta.isNotEmpty) ...[
+          const SizedBox(height: 3),
           Text(
-            '오프라인 DB 일치 ${m.result.totalCount}건 · 1순위${m.aiName.trim() != best.itemName ? ' (${best.itemName})' : ''}',
-            key: Key('rx-match-status-$i'),
-            style: TextStyle(fontSize: 11.3, fontWeight: FontWeight.w800, color: p.greenFg, height: 1.4),
+            meta.join(' · '),
+            key: Key('rx-row-meta-$i'),
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.ink3, height: 1.3),
           ),
+        ],
+        if (m.needsConfirmation) ...[
           const SizedBox(height: 6),
-          PillResultCard(
-            key: Key('rx-result-$i'),
-            item: best,
-            showMatchedNote: true,
-            riskRule: bestRules.isEmpty ? null : bestRules.first,
-            onTap: () => showPillDetailSheet(context, best, rules: bestRules),
+          Row(
+            key: Key('rx-needs-confirm-$i'),
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(color: p.amberSoft, borderRadius: BorderRadius.circular(6)),
+                child: Text(
+                  '확인 필요',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: p.amberFg),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '경로별 후보가 달라요 · 직접 선택',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.amberFg),
+                ),
+              ),
+            ],
           ),
-          if (m.result.totalCount > 1) ...[
-            const SizedBox(height: 4),
-            Text(
-              '※ 후보 ${m.result.totalCount}건 중 1순위만 표시합니다. 낱알 1정 탭의 약품명 검색에서 더 많은 후보를 볼 수 있습니다.',
-              style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w500, color: p.ink3, height: 1.4),
-            ),
-          ],
-        ] else ...[
+        ],
+        const SizedBox(height: 6),
+        if (cands.isEmpty) ...[
           Container(
             key: Key('rx-nomatch-$i'),
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -524,9 +599,41 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              '오프라인 DB에서 이 약품명을 찾지 못했습니다. 약품명 철자를 확인하거나 낱알 1정 탭에서 각인으로 검색해 보세요.',
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.amberFg, height: 1.4),
+              'DB 일치 없음 · 낱알 1정 탭에서 각인으로 검색',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.amberFg, height: 1.35),
             ),
+          ),
+        ] else ...[
+          Text(
+            'DB 일치 ${m.result.totalCount}건 · ${cands.first.paths.join(' + ')}',
+            key: Key('rx-match-status-$i'),
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.greenFg, height: 1.3),
+          ),
+          const SizedBox(height: 6),
+          GridView.builder(
+            key: Key('rx-grid-$i'),
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            itemCount: cands.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              mainAxisExtent: 196,
+            ),
+            itemBuilder: (context, j) {
+              final c = cands[j];
+              final rules = matchRedflagsForItems([c.item], limit: 1);
+              return PillResultCard(
+                key: Key(j == 0 ? 'rx-result-$i' : 'rx-cand-$i-$j'),
+                item: c.item,
+                grid: true,
+                pathLabels: c.paths,
+                riskRule: rules.isEmpty ? null : rules.first,
+                onTap: () => showPillDetailSheet(context, c.item, rules: rules),
+              );
+            },
           ),
         ],
       ],
@@ -545,7 +652,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
         const ScreenHeader(
           icon: Icons.description_outlined,
           title: '처방전 · 약봉투',
-          subtitle: '개인정보 가림 전송 · AI 약품명 판독 · 오프라인 DB 대조',
+          subtitle: '가림 후 AI 판독 · 오프라인 DB 대조',
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
@@ -626,29 +733,21 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
           ),
           Text(
             picked == null
-                ? '※ 처방전 · 약봉투 사진을 고르면 위쪽을 가릴 실시간 미리보기와 [가린 사진으로 AI 스캔] 버튼이 나타납니다. 가림 비율은 0%~60%에서 조절합니다.'
+                ? '사진을 고르면 가림 미리보기가 열립니다'
                 : (_maskPct > 0
-                    ? '※ 위 사진의 위쪽 ${_maskPct.round()}%를 검게 가린 뒤 [가린 사진으로 AI 스캔]을 누르면 그 이미지만 AI로 전송합니다. 가림 처리에 실패하면 전송하지 않습니다.'
-                    : '※ 0% — 가리지 않은 사진 그대로 [가린 사진으로 AI 스캔] 시 전송됩니다.'),
+                    ? '${_maskPct.round()}% 가림 후 전송'
+                    : '가림 없음 — 원본 전송'),
             key: const Key('rx-mask-hint'),
-            style: TextStyle(fontSize: 11.5, color: p.ink3, height: 1.45, fontWeight: FontWeight.w500),
+            style: TextStyle(fontSize: 12, color: p.ink3, height: 1.3, fontWeight: FontWeight.w500),
           ),
           if (picked != null) ...[
             const SizedBox(height: 10),
             _RxRunButton(
               key: const Key('rx-ai-run'),
-              label: _aiBusy ? 'AI 판독 중…' : '가린 사진으로 AI 스캔',
+              label: _aiBusy ? 'AI 판독 중…' : 'AI로 스캔',
               enabled: !_aiBusy,
               busy: _aiBusy,
               onTap: _aiBusy ? null : _runAiRxScan,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _maskPct > 0
-                  ? 'AI로 보낼 사진: 위쪽 ${_maskPct.round()}% 가림 · [카메라 찍기] · [사진첩]으로 다시 고를 수 있습니다'
-                  : 'AI로 보낼 사진: 가림 없음 · [카메라 찍기] · [사진첩]으로 다시 고를 수 있습니다',
-              key: const Key('rx-send-summary'),
-              style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w600, color: p.ink3, height: 1.35),
             ),
           ],
         ],
@@ -867,14 +966,14 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
                 Divider(height: 1),
                 _StepRow(
                   number: '3',
-                  title: '가린 사진으로 AI 스캔',
-                  desc: '[가린 사진으로 AI 스캔]을 눌러야 현재 비율만큼 실제로 검게 가린 사진만 AI로 전송합니다. 0%는 가림 없이 전송',
+                  title: 'AI로 스캔',
+                  desc: '[AI로 스캔]을 누르면 받은 가림 비율만큼 실제로 검게 가린 사진만 AI로 전송합니다. 0%는 가림 없이 전송',
                 ),
                 Divider(height: 1),
                 _StepRow(
                   number: '4',
-                  title: 'AI 약품명 판독 + 내장 DB 대조',
-                  desc: '처방전의 약품명을 읽어 식약처 25,551건 DB와 즉시 일괄 대조 · 고위험·주의 경고 확인',
+                  title: '4중 대조',
+                  desc: '약봉투 바코드/QR 표시 · EDI 코드 인식 · 약품명 대조 · 성분명+함량 대조 — 25,551건 DB와 즉시 대조하고 고위험 경고 확인',
                 ),
               ],
             ),

@@ -766,27 +766,44 @@ class PillSearchResult {
   });
 }
 
+/// v2.24 — 부분점수(소프트 매칭) 점수 계산.
+/// 엄격 일치(색·보조색·모양·제형이 모두 일치) 후보가 하나도 없을 때,
+/// 맞은 외형 항목(색·보조색·모양·제형)마다 1점씩 주고 AI 확신도(0~1)를 가산한다.
+/// · 확신도 0.85 이상 +2점 · 0.60 이상 +1점 (최대 2점)
+/// · AI 확신도는 판독 1건 전체에 대한 값이라 후보 간 순위를 바꾸지는 않지만,
+///   부분 일치가 얼마나 믿을 만한지('소프트 점수')를 한 숫자로 모아 정렬·보고에 쓴다.
+int calcSoftMatchScore({
+  required int visualHits,
+  double? aiConfidence,
+}) {
+  final conf = aiConfidence == null ? 0.0 : aiConfidence.clamp(0.0, 1.0).toDouble();
+  final bonus = conf >= 0.85 ? 2 : (conf >= 0.60 ? 1 : 0);
+  return visualHits + bonus;
+}
+
 class _Scored {
   final PillItem item;
   final int nameBoost;
   final int rank;
   final int lineWordPenalty; // v2.21 — 분할선 유무에 따른 정렬 보정 (0 = 우선, 1 = 후순위)
-  final int negHits;
+  final int softScore; // v2.24 — 부분점수 (외형 일치 항목 수 + AI 확신도 가산)
   final int linePenalty;
-  final int nameLen;
   final int order;
 
-  const _Scored(this.item, this.nameBoost, this.rank, this.lineWordPenalty, this.negHits,
-      this.linePenalty, this.nameLen, this.order);
+  const _Scored(this.item, this.nameBoost, this.rank, this.lineWordPenalty, this.softScore,
+      this.linePenalty, this.order);
 }
 
+/// v2.24 — 동점 정렬 보정.
+///  · 각인 일치 rank(완전 일치 > 접두 > 포함 > 유사문자)를 이름 유사도(nameBoost)보다 위로 올린다.
+///  · 엄격 일치가 깨진 결과에서는 부분점수(softScore)가 높은 후보를 위로 올린다.
+///  · v2.23까지 동점 시 앞에 두던 nameLen(짧은 이름 우선)은 임상 근거가 없어 제거하고 DB 순서로 돌린다.
 int _cmpScored(_Scored a, _Scored b) {
-  if (a.nameBoost != b.nameBoost) return a.nameBoost.compareTo(b.nameBoost);
   if (a.rank != b.rank) return a.rank.compareTo(b.rank);
+  if (a.softScore != b.softScore) return b.softScore.compareTo(a.softScore);
   if (a.lineWordPenalty != b.lineWordPenalty) return a.lineWordPenalty.compareTo(b.lineWordPenalty);
-  if (a.negHits != b.negHits) return a.negHits.compareTo(b.negHits);
+  if (a.nameBoost != b.nameBoost) return a.nameBoost.compareTo(b.nameBoost);
   if (a.linePenalty != b.linePenalty) return a.linePenalty.compareTo(b.linePenalty);
-  if (a.nameLen != b.nameLen) return a.nameLen.compareTo(b.nameLen);
   return a.order.compareTo(b.order);
 }
 
@@ -827,6 +844,7 @@ PillSearchResult searchLocalPillDb(
   String nameHint = '',
   String? color2,
   bool allowSimilar = true,
+  double? aiConfidence, // v2.24 — 부분점수(소프트 매칭)의 AI 확신도 가산용 (0~1)
 }) {
   if (db.isEmpty) {
     return const PillSearchResult(items: [], isStrictMatch: false, totalCount: 0);
@@ -952,9 +970,8 @@ PillSearchResult searchLocalPillDb(
         nameBoost,
         rank,
         lineWordPenalty,
-        -hits.length,
+        calcSoftMatchScore(visualHits: hits.length, aiConfidence: aiConfidence),
         linePenalty,
-        item.itemName.length,
         idx,
       );
       if (selectedVisCount > 0 && hits.length == selectedVisCount) {
@@ -972,7 +989,15 @@ PillSearchResult searchLocalPillDb(
         if (lineHit == true) parts.add('분할선 일치');
         if (nameBoost == 0) parts.add('추정 약품명 일치');
         item.matchedNote = parts.join(' · ');
-        strictMatches.add(_Scored(item, nameBoost, 0, 0, -hits.length, linePenalty, item.itemName.length, idx));
+        strictMatches.add(_Scored(
+          item,
+          nameBoost,
+          0,
+          0,
+          calcSoftMatchScore(visualHits: hits.length, aiConfidence: aiConfidence),
+          linePenalty,
+          idx,
+        ));
       }
     }
   }
@@ -1049,11 +1074,28 @@ List<String> _pillNotes(List<PillItem>? items, {int limit = 50}) {
   return items.take(limit).map((it) => it.matchedNote).toList();
 }
 
+/// v2.24 — 결과 화면 상태 라벨 3종
+enum PillResultStatus { beforeSelect, confirmed, readFailed }
+
+String pillResultStatusLabel(PillResultStatus status, {int candidateCount = 0}) {
+  switch (status) {
+    case PillResultStatus.beforeSelect:
+      return '후보 선택 전 $candidateCount건';
+    case PillResultStatus.confirmed:
+      return '확인 완료';
+    case PillResultStatus.readFailed:
+      return '인식 실패 · 다시 촬영';
+  }
+}
+
 class PillConfidence {
   final String level; // green | amber | red
   final String text;
 
-  const PillConfidence(this.level, this.text);
+  /// v2.24 — 각인을 못 읽어 모양·색만으로 추정한 결과인지 (green 금지 · amber 배지)
+  final bool estimateOnly;
+
+  const PillConfidence(this.level, this.text, {this.estimateOnly = false});
 }
 
 /// 식약처 낱알 DB 매칭 결과를 실제 대조 조건과 함께 3단계 확신도로 판정한다.
@@ -1093,13 +1135,19 @@ PillConfidence calcPillConfidence(
     return const PillConfidence('red', '불확실 · 일치 후보 없음 — 각인·외형을 다시 확인하세요');
   }
   if (!hasImprint) {
-    if (totalN == 1) {
-      return const PillConfidence('amber', '조건 일치 1건 · 각인 미입력 확인 필요');
-    }
+    // v2.24 — 각인을 못 읽었으면 초록(정확)으로 칠하지 않고 '모양·색만 추정' amber + '실물 대조 필수'.
     if (totalN <= 5) {
-      return PillConfidence('amber', '후보 $totalN건 · 확인 필요');
+      return PillConfidence(
+        'amber',
+        '모양·색만 추정 $totalN건 · 실물 대조 필수',
+        estimateOnly: true,
+      );
     }
-    return PillConfidence('red', '불확실 · 후보 $totalN건 — 각인을 추가하세요');
+    return PillConfidence(
+      'amber',
+      '모양·색만 추정 $totalN건 · 실물 대조 필수 — 각인을 추가하세요',
+      estimateOnly: true,
+    );
   }
 
   final notes = _pillNotes(items);

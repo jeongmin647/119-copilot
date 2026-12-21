@@ -678,7 +678,7 @@ void main() {
       final banner = find.byKey(const Key('multi-ai-auto-correct-0'));
       expect(banner, findsOneWidget);
       expect(find.text('오인식 자동 보정: NVR → HVR'), findsOneWidget);
-      expect(find.textContaining('(오인식 자동 보정: NVR → HVR)'), findsOneWidget);
+      expect(find.textContaining('자동 보정 NVR → HVR'), findsOneWidget);
       final card = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-0')));
       expect(card.item.itemName, '테스트에이치정');
       expect(card.item.printFront, 'HVR');
@@ -747,8 +747,10 @@ void main() {
       await _tap(tester, find.byKey(const Key('search-submit')));
       await _settle(tester, 600);
 
-      expect(find.textContaining('앞 각인 H3'), findsOneWidget);
-      expect(find.textContaining('분할선 -형'), findsWidgets);
+      // v2.24 — 대조 조건 요약은 (?) 툴팁으로 이동했다.
+      final summaryTip = tester.widget<Tooltip>(find.byKey(const Key('result-condition-info')));
+      expect(summaryTip.message, contains('앞 각인 H3'));
+      expect(summaryTip.message, contains('분할선 -형'));
       // 결과 첫 카드가 딜라트렌정 12.5mg
       await tester.ensureVisible(find.byKey(const Key('imprint-result-0')));
       final firstCard = tester.widget<PillResultCard>(find.byKey(const Key('imprint-result-0')));
@@ -778,9 +780,19 @@ void main() {
       await _tap(tester, find.byKey(const Key('search-submit')));
       await _settle(tester, 600);
 
+      // v2.24 — nameLen(짧은 이름 우선) 제거로 순수 H3 중 DB 순서(세비듀오에이치씨티정, 뒤면 H3)가 맨 앞에 온다.
+      // 의도: '분할선 제거 보정 일치(H분할선3)'보다 순수 H3 일치가 항상 위에 온다.
       final firstCard = tester.widget<PillResultCard>(find.byKey(const Key('imprint-result-0')));
-      expect(firstCard.item.printFront, 'H3', reason: '분할선 미선택에서는 순수 각인 일치가 먼저');
-      expect(firstCard.item.itemName, contains('듀카엘비정60/5'));
+      expect(
+        firstCard.item.printFront == 'H3' || firstCard.item.printBack == 'H3',
+        isTrue,
+        reason: '분할선 미선택에서는 순수 H3 일치가 먼저',
+      );
+      final cards = tester.widgetList<PillResultCard>(find.byType(PillResultCard)).toList();
+      final pureIdx = cards.indexWhere((c) => c.item.itemName.contains('듀카엘비정60/5'));
+      final dilatedIdx = cards.indexWhere((c) => c.item.itemName.contains('딜라트렌정12.5'));
+      expect(pureIdx, greaterThanOrEqualTo(0));
+      expect(dilatedIdx, greaterThan(pureIdx), reason: '순수 H3(듀카엘비)이 H분할선3(딜라트렌)보다 위');
       expect(tester.takeException(), isNull);
     });
   });

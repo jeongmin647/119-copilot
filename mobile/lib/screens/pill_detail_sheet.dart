@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:vibration/vibration.dart';
 
 import '../core/app_theme.dart';
+import '../core/confirmed_pill_store.dart';
 import '../core/guidelines_data.dart';
 import '../core/pill_engine.dart';
 import '../core/recent_pills_store.dart';
@@ -20,7 +21,7 @@ import '../widgets/bookmark_button.dart';
 import '../widgets/common.dart';
 import '../widgets/image_zoom_viewer.dart';
 
-/// 검색 결과 목록 카드
+/// 검색 결과 목록 카드 (v2.24: grid=true면 2열 그리드용 컴팩트 카드 — 사진 + 이름 + 짧은 칩 2~3개)
 class PillResultCard extends StatelessWidget {
   final PillItem item;
   final bool showMatchedNote;
@@ -32,6 +33,12 @@ class PillResultCard extends StatelessWidget {
   /// 별(북마크) 버튼 접근성 라벨 접두어
   final String? semanticsPrefix;
 
+  /// v2.24 — 2열 그리드용 컴팩트 카드
+  final bool grid;
+
+  /// v2.24 — 처방전 4중 대조 경로 칩 (예: '이름 일치' · '성분 일치')
+  final List<String> pathLabels;
+
   const PillResultCard({
     super.key,
     required this.item,
@@ -39,10 +46,13 @@ class PillResultCard extends StatelessWidget {
     this.riskRule,
     this.onTap,
     this.semanticsPrefix,
+    this.grid = false,
+    this.pathLabels = const [],
   });
 
   @override
   Widget build(BuildContext context) {
+    if (grid) return _buildGrid(context);
     final p = AppPalette.of(context);
     final colorText = item.colorClass2.isEmpty
         ? item.colorClass1
@@ -154,6 +164,177 @@ class PillResultCard extends StatelessWidget {
       ),
     );
   }
+
+  /// v2.24 — 2열 그리드 카드: (사진/아이콘 + 이름 + 짧은 칩 2~3개). 반복 라벨·부연설명은 상세 화면으로.
+  Widget _buildGrid(BuildContext context) {
+    final p = AppPalette.of(context);
+    final imprint = [item.printFront.trim(), item.printBack.trim()]
+        .where((s) => s.isNotEmpty)
+        .join(' / ');
+    final colorText = item.colorClass2.isEmpty
+        ? item.colorClass1.trim()
+        : '${item.colorClass1.trim()}+${item.colorClass2.trim()}';
+    final formText = item.formCodeName.trim().replaceAll('캡슐', '');
+    final chips = <String>[
+      if (imprint.isNotEmpty) imprint,
+      if (colorText.isNotEmpty) colorText,
+      if (formText.isNotEmpty) formText,
+    ].take(3).toList();
+    return HairlineCard(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(9, 9, 9, 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PillThumb(
+                imageUrl: item.itemImage,
+                size: 54,
+                onTap: item.itemImage.trim().isEmpty
+                    ? null
+                    : () => showPillImageZoomDialog(
+                          context,
+                          title: item.itemName,
+                          imageUrl: item.itemImage,
+                          subtitle: '식약처 낱알 사진',
+                        ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.itemName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: p.ink,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (pathLabels.isNotEmpty) ...[
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                for (final path in pathLabels)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: p.navySoft,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      path,
+                      maxLines: 1,
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: p.navy),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+          ],
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (final c in chips)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: p.track,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    c,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: p.ink2),
+                  ),
+                ),
+            ],
+          ),
+          const Spacer(),
+          Row(
+            children: [
+              if (riskRule != null)
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: RiskBadge(rule: riskRule!),
+                  ),
+                ),
+              const Spacer(),
+              BookmarkButton(
+                item: item,
+                size: 26,
+                semanticsPrefix: semanticsPrefix ?? '카드 북마크',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// v2.24 — 후보 2열 그리드 (검색 결과 · AI 후보 공용)
+class PillResultGrid extends StatelessWidget {
+  final List<PillItem> items;
+
+  /// 카드 키 접두어 (예: 'imprint-result' → 'imprint-result-0', 'imprint-result-1' …)
+  final String keyPrefix;
+  final int startIndex;
+  final String? semanticsPrefix;
+
+  const PillResultGrid({
+    super.key,
+    required this.items,
+    required this.keyPrefix,
+    this.startIndex = 0,
+    this.semanticsPrefix,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      key: Key('$keyPrefix-grid'),
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      itemCount: items.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        mainAxisExtent: 172,
+      ),
+      itemBuilder: (context, i) {
+        final item = items[i];
+        final rules = matchRedflagsForItems([item], limit: 1);
+        return PillResultCard(
+          key: Key('$keyPrefix-${startIndex + i}'),
+          item: item,
+          grid: true,
+          riskRule: rules.isEmpty ? null : rules.first,
+          semanticsPrefix: semanticsPrefix,
+          onTap: () => showPillDetailSheet(context, item, rules: rules),
+        );
+      },
+    );
+  }
 }
 
 Future<void> showPillDetailSheet(
@@ -238,6 +419,8 @@ class _PillDetailSheetState extends State<PillDetailSheet> {
     final colorText = item.colorClass2.isEmpty
         ? (item.colorClass1.isEmpty ? '-' : item.colorClass1)
         : '${item.colorClass1} + 보조 ${item.colorClass2}';
+    final confirmedStore = ConfirmedPillsScope.maybeOf(context);
+    final confirmed = confirmedStore?.isConfirmed(item) ?? false;
     return Align(
       alignment: Alignment.bottomCenter,
       child: ConstrainedBox(
@@ -405,7 +588,29 @@ class _PillDetailSheetState extends State<PillDetailSheet> {
                   decoration: BoxDecoration(
                     color: p.sheet,
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (confirmedStore != null) ...[
+                        FilledButton.icon(
+                          key: const Key('detail-confirm-button'),
+                          onPressed: confirmed
+                              ? null
+                              : () => confirmedStore.confirm(item, source: 'detail'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(46),
+                            backgroundColor: p.primary,
+                            foregroundColor: Colors.white,
+                            disabledBackgroundColor: p.greenSoft,
+                            disabledForegroundColor: p.greenFg,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          icon: Icon(confirmed ? Icons.verified_rounded : Icons.check_rounded, size: 18),
+                          label: Text(confirmed ? '확인 완료' : '이 약이 맞아요'),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      Row(
                     children: [
                       Expanded(
                         child: OutlinedButton(
@@ -429,6 +634,8 @@ class _PillDetailSheetState extends State<PillDetailSheet> {
                           label: Text(_copied ? '복사됨' : '약품 정보 복사'),
                         ),
                       ),
+                    ],
+                  ),
                     ],
                   ),
                 ),

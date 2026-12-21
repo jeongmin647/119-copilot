@@ -115,7 +115,7 @@ void main() {
     expect(find.text('카메라 찍기'), findsOneWidget);
     expect(find.text('사진첩'), findsOneWidget);
     expect(find.text('AI 설정'), findsNothing, reason: 'v2.19: 카드 우상단 AI 설정 링크 숨김(로고 10회 터치로 열림)');
-    expect(find.textContaining('AI가 앞·뒤 각인과 모양·색상·제형을 읽어'), findsOneWidget);
+    expect(find.textContaining('사진으로 각인·외형 판독'), findsOneWidget);
     expect(find.byKey(const Key('search-ai-status')), findsOneWidget, reason: '현재 AI 설정 요약 1줄');
     expect(find.byKey(const Key('search-ai-error')), findsNothing);
 

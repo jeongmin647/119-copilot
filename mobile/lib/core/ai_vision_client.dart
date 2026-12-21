@@ -34,6 +34,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'ai_settings_store.dart';
 import 'guidelines_data.dart';
+import 'imprint_ocr.dart';
 
 /// AI 판독 실패(설정 미비 · 네트워크 · 응답 해석 실패)를 화면에 그대로 보여 줄 수 있는 예외
 class AiVisionException implements Exception {
@@ -122,12 +123,57 @@ class AiMultiPillResult {
   const AiMultiPillResult({required this.pills, this.note = ''});
 }
 
-/// 처방전 · 약봉투 판독 결과 (rx · 약품명 배열)
+/// v2.24 — 약봉투·조제내역서 한 줄 (약품명 · EDI 코드 · 성분명 · 함량)
+class RxRow {
+  final String name;
+  final String ingredient;
+  final String strength;
+  final String ediCode;
+  final bool isUnknown;
+
+  const RxRow({
+    this.name = '',
+    this.ingredient = '',
+    this.strength = '',
+    this.ediCode = '',
+    this.isUnknown = false,
+  });
+}
+
+const Set<String> _rxUnknownLabels = {
+  '', '모름', '알 수 없음', '알수없음', '확인 불가', '확인불가', '?', '-', 'unknown', 'null', 'none', '읽지 못함', '판독 불가',
+};
+
+bool isRxUnknownName(String name) => _rxUnknownLabels.contains(name.trim().toLowerCase());
+
+/// 약품명 문자열 1개를 RxRow로 (v2.23 이하 응답 호환)
+RxRow rxRowFromName(String name) {
+  final n = name.trim();
+  if (isRxUnknownName(n)) return const RxRow(name: '모름', isUnknown: true);
+  return RxRow(name: n);
+}
+
+/// 처방전 · 약봉투 판독 결과 (rx · 약품명 배열 + v2.24 구조화 rows)
 class AiRxResult {
   final List<String> drugNames;
   final String note;
 
-  const AiRxResult({required this.drugNames, this.note = ''});
+  /// v2.24 — 줄 단위 구조화 결과 (약품명·EDI 코드·성분명·함량 · 못 읽은 줄은 모름 행으로 유지)
+  final List<RxRow> rows;
+
+  /// v2.24 — 약봉투에 보이면 읽은 바코드/QR 값 (대조표 없음 · 표시용)
+  final String barcode;
+
+  const AiRxResult({
+    required this.drugNames,
+    this.note = '',
+    this.rows = const [],
+    this.barcode = '',
+  });
+
+  /// rows가 있으면 그대로, 없으면(이전 형식) drugNames로 만든다.
+  List<RxRow> get effectiveRows =>
+      rows.isNotEmpty ? rows : [for (final n in drugNames) rxRowFromName(n)];
 }
 
 // ────────────────────────────── 프롬프트 ──────────────────────────────
@@ -349,26 +395,36 @@ $_multiImprintSafetyRules
 ''';
 }
 
-/// 처방전 · 약봉투 판독 프롬프트 — drug_names 배열 JSON, 개인정보는 출력 금지
+/// 처방전 · 약봉투 판독 프롬프트 — v2.24: 줄 단위 rows(약품명·EDI 코드·성분명·함량) + barcode, 개인정보는 출력 금지
 String buildAiRxPrompt() {
   return '''
-당신은 119 구급대원의 처방전·약봉투 판독 보조입니다.
-첨부한 처방전·약봉투 사진에서 약품명 목록만 읽어 JSON 객체 하나만 출력하세요.
+당신은 119 구급대원의 처방전·약봉투·조제내역서 판독 보조입니다.
+첨부한 사진에서 약품 목록을 줄 단위로 읽어 JSON 객체 하나만 출력하세요.
 $_jsonOnlyRule
 
 출력 형식:
 {
   "drug_names": ["약품명1", "약품명2"],
+  "rows": [
+    {
+      "name": "약품명(제품명) 그대로 · 못 읽으면 '모름'",
+      "edi_code": "9자리 EDI 코드(보이면 숫자만) · 없으면 빈 문자열",
+      "ingredient": "성분명이 적혀 있으면 그대로 · 없으면 빈 문자열",
+      "strength": "함량이 적혀 있으면 그대로 (예: 500mg) · 없으면 빈 문자열"
+    }
+  ],
+  "barcode": "약봉투에 바코드·QR이 보이면 그 값 전체 · 없으면 빈 문자열",
   "note": "짧은 메모 (없으면 빈 문자열)"
 }
 
 규칙:
 - 환자 이름, 주민등록번호, 주소, 전화번호, 보험번호 등 개인정보는 절대 출력하지 않습니다.
-- 처방전에 적힌 약품명(제품명)을 적힌 순서대로 그대로 적습니다.
-- 과자를 줄인 짧은 이름이 아니라 처방전에 적힌 제품명 그대로 적습니다.
-- 사진이 90°·180°·270° 회전되어 있어도 글자 방향을 스스로 찾아 처방전에 적힌 모든 약품을 빠짐없이 읽습니다.
-- 읽을 수 없는 약품명은 지어내지 말고 생략한 뒤 note에 개수를 적습니다.
-- 사진이 처방전·약봉투가 아니면 drug_names를 빈 배열로 두고 note에 이유를 적습니다.
+- 처방전·조제내역서에 적힌 약품명(제품명)을 적힌 순서대로 그대로 적습니다. drug_names와 rows는 같은 순서·같은 줄입니다.
+- 과자를 줄인 짧은 이름이 아니라 적힌 제품명 그대로 적습니다.
+- 성분명·함량은 사진에 실제로 적혀 있을 때만 적습니다. 추측해서 채우지 마세요.
+- 읽을 수 없는 줄은 지어내거나 비슷한 이름으로 채우지 말고 name을 '모름'으로 두어 줄 수를 유지합니다.
+- 사진이 90°·180°·270° 회전되어 있어도 글자 방향을 스스로 찾아 적힌 모든 약품을 빠짐없이 읽습니다.
+- 사진이 처방전·약봉투가 아니면 drug_names·rows를 빈 배열로 두고 note에 이유를 적습니다.
 ''';
 }
 
@@ -564,36 +620,84 @@ AiMultiPillResult parseMultiPillAiResponse(String raw) {
   return AiMultiPillResult(pills: pills, note: note);
 }
 
-/// rx JSON 응답 파싱 (drug_names 배열, 중복 제거 · 순서 유지)
+/// 9자리 EDI 코드만 인정 (공백·하이픈 제거 후 숫자 9자리)
+String normalizeEdiCode(String raw) {
+  final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+  return digits.length == 9 ? digits : '';
+}
+
+/// rx JSON 응답 파싱 — v2.24: rows(구조화) 우선 · 이전 drug_names 배열 호환 · 중복 제거 · 순서 유지
 AiRxResult parseRxAiResponse(String raw) {
   final decoded = decodeAiJsonPayload(raw);
-  List<dynamic>? list;
+  List<dynamic>? legacyList;
+  List<dynamic>? rowsRaw;
   String note = '';
+  String barcode = '';
   if (decoded is List) {
-    list = decoded;
+    legacyList = decoded;
   } else if (decoded is Map) {
     final m = _asMap(decoded);
     note = _firstStr(m, ['note', 'memo', 'message']);
+    barcode = _firstStr(m, ['barcode', 'barcode_value', 'qr', 'qr_value', 'code']);
+    final r = m['rows'] ?? m['lines'] ?? m['drug_rows'] ?? m['items'];
+    if (r is List) rowsRaw = r;
     final d = m['drug_names'] ?? m['drugNames'] ?? m['drugs'] ?? m['medications'] ?? m['medicines'];
     if (d is List) {
-      list = d;
+      legacyList = d;
     } else if (d is String) {
-      list = d.split(RegExp(r'[,\n;/]'));
+      legacyList = d.split(RegExp(r'[,\n;/]'));
     }
   }
-  if (list == null) {
-    throw const AiVisionException('AI 응답 형식이 올바르지 않습니다 (drug_names 배열이 필요합니다).');
+  if (rowsRaw == null && legacyList == null) {
+    throw const AiVisionException('AI 응답 형식이 올바르지 않습니다 (rows 또는 drug_names 배열이 필요합니다).');
+  }
+  final rows = <RxRow>[];
+  if (rowsRaw != null) {
+    for (final e in rowsRaw) {
+      if (rows.length >= 40) break;
+      if (e is Map) {
+        final rm = _asMap(e);
+        final rawName = _firstStr(rm, ['name', 'drug_name', 'drugName', '약품명', '품목명', 'item_name']);
+        final ingredient = _firstStr(rm, ['ingredient', 'ingredient_name', 'ingredientName', '성분명', '성분']);
+        final strength = _firstStr(rm, ['strength', 'dose', '함량', '용량']);
+        final edi = normalizeEdiCode(_firstStr(rm, ['edi_code', 'ediCode', 'edi', 'EDI', '코드']));
+        if (isRxUnknownName(rawName)) {
+          rows.add(RxRow(
+            name: '모름',
+            ingredient: ingredient,
+            strength: strength,
+            ediCode: edi,
+            isUnknown: true,
+          ));
+        } else {
+          rows.add(RxRow(name: rawName, ingredient: ingredient, strength: strength, ediCode: edi));
+        }
+      } else {
+        rows.add(rxRowFromName(_aiStr(e)));
+      }
+    }
+  } else {
+    final seen = <String>{};
+    for (final e in legacyList!) {
+      if (rows.length >= 40) break;
+      final s = _aiStr(e);
+      if (s.isEmpty) continue;
+      final row = rxRowFromName(s);
+      if (!row.isUnknown) {
+        final key = row.name.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+        if (!seen.add(key)) continue;
+      }
+      rows.add(row);
+    }
   }
   final names = <String>[];
-  final seen = <String>{};
-  for (final e in list) {
-    final s = _aiStr(e);
-    if (s.isEmpty) continue;
-    final key = s.replaceAll(RegExp(r'\s+'), '').toLowerCase();
-    if (seen.add(key)) names.add(s);
-    if (names.length >= 40) break;
+  final seenNames = <String>{};
+  for (final row in rows) {
+    if (row.isUnknown) continue;
+    final key = row.name.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+    if (seenNames.add(key)) names.add(row.name);
   }
-  return AiRxResult(drugNames: names, note: note);
+  return AiRxResult(drugNames: names, note: note, rows: rows, barcode: barcode.trim());
 }
 
 // ────────────────────────────── 요청 조립 · 응답 추출 (순수 함수) ──────────────────────────────
@@ -1401,7 +1505,15 @@ class AiServices {
   final AiVisionClient client;
   final ScanImagePicker picker;
 
-  const AiServices({required this.store, required this.client, required this.picker});
+  /// v2.24 — 온디바이스 각인 OCR 교차검증 리더 (null이면 OCR 교차검증 생략 — 테스트 기본값)
+  final ImprintOcrReader? ocrReader;
+
+  const AiServices({
+    required this.store,
+    required this.client,
+    required this.picker,
+    this.ocrReader,
+  });
 }
 
 /// 앱을 감싸 모든 탭·상단 바가 같은 AI 설정 저장소와 클라이언트를 공유하게 한다.
@@ -1410,11 +1522,15 @@ class AiScope extends InheritedNotifier<AiSettingsStore> {
   final AiVisionClient client;
   final ScanImagePicker picker;
 
+  /// v2.24 — 온디바이스 각인 OCR 교차검증 리더 (테스트에서는 가짜 리더 주입)
+  final ImprintOcrReader? ocrReader;
+
   const AiScope({
     super.key,
     required AiSettingsStore store,
     required this.client,
     required this.picker,
+    this.ocrReader,
     required super.child,
   }) : super(notifier: store);
 
@@ -1428,7 +1544,12 @@ class AiScope extends InheritedNotifier<AiSettingsStore> {
   static AiServices? servicesOf(BuildContext context) {
     final scope = context.getInheritedWidgetOfExactType<AiScope>();
     if (scope == null) return null;
-    return AiServices(store: scope.store, client: scope.client, picker: scope.picker);
+    return AiServices(
+      store: scope.store,
+      client: scope.client,
+      picker: scope.picker,
+      ocrReader: scope.ocrReader,
+    );
   }
 }
 

@@ -48,7 +48,9 @@ import 'core/ai_vision_client.dart';
 import 'core/app_nav.dart';
 import 'core/app_theme.dart';
 import 'core/bookmark_store.dart';
+import 'core/confirmed_pill_store.dart';
 import 'core/guidelines_data.dart';
+import 'core/imprint_ocr.dart';
 import 'core/misread_report_store.dart';
 import 'core/pill_engine.dart';
 import 'core/pill_repository.dart';
@@ -68,11 +70,13 @@ Future<void> main() async {
   final recentStore = RecentPillsStore();
   final bookmarkStore = BookmarkStore();
   final misreadStore = MisreadReportStore();
+  final confirmedStore = ConfirmedPillStore();
   await Future.wait<void>([
     themeStore.load(),
     aiSettingsStore.load(),
     recentStore.load(),
     misreadStore.load(),
+    confirmedStore.load(),
     bookmarkStore.ensureStorageResolved(),
   ]);
   runApp(PillScanApp(
@@ -81,6 +85,7 @@ Future<void> main() async {
     recentStore: recentStore,
     bookmarkStore: bookmarkStore,
     misreadStore: misreadStore,
+    confirmedStore: confirmedStore,
   ));
 }
 
@@ -103,6 +108,9 @@ class PillScanApp extends StatefulWidget {
   /// v2.23 — 오인식 신고 로컬 기록 저장소 (생략 시 기본 저장소 사용)
   final MisreadReportStore? misreadStore;
 
+  /// v2.24 — 약 확인(확인 완료) 로컬 기록 저장소 (생략 시 기본 저장소 사용)
+  final ConfirmedPillStore? confirmedStore;
+
   const PillScanApp({
     super.key,
     this.splashDuration = const Duration(milliseconds: 2000),
@@ -111,6 +119,7 @@ class PillScanApp extends StatefulWidget {
     this.aiSettingsStore,
     this.bookmarkStore,
     this.misreadStore,
+    this.confirmedStore,
   });
 
   @override
@@ -141,6 +150,10 @@ class _PillScanAppState extends State<PillScanApp> {
   /// v2.23 — 오인식 신고 로컬 기록
   late final MisreadReportStore _misread;
   late final bool _ownsMisread;
+
+  /// v2.24 — 약 확인 로컬 기록
+  late final ConfirmedPillStore _confirmed;
+  late final bool _ownsConfirmed;
   final AiVisionClient _aiClient = HttpAiVisionClient();
   final ScanImagePicker _aiPicker = ImagePickerAdapter();
 
@@ -169,6 +182,9 @@ class _PillScanAppState extends State<PillScanApp> {
     _ownsMisread = widget.misreadStore == null;
     _misread = widget.misreadStore ?? MisreadReportStore();
     unawaited(_misread.load());
+    _ownsConfirmed = widget.confirmedStore == null;
+    _confirmed = widget.confirmedStore ?? ConfirmedPillStore();
+    unawaited(_confirmed.load());
   }
 
   void _syncThemeFromStore() {
@@ -186,6 +202,7 @@ class _PillScanAppState extends State<PillScanApp> {
     if (_ownsTheme) _theme.dispose();
     if (_ownsAi) _aiSettings.dispose();
     if (_ownsMisread) _misread.dispose();
+    if (_ownsConfirmed) _confirmed.dispose();
     super.dispose();
   }
 
@@ -202,13 +219,16 @@ class _PillScanAppState extends State<PillScanApp> {
       store: _aiSettings,
       client: _aiClient,
       picker: _aiPicker,
+      ocrReader: defaultImprintOcrReader,
       child: BookmarkScope(
         store: _bookmarks,
         child: RecentPillsScope(
           store: _recent,
           child: MisreadReportScope(
             store: _misread,
-            child: MaterialApp(
+            child: ConfirmedPillsScope(
+              store: _confirmed,
+              child: MaterialApp(
               title: appTitle,
               debugShowCheckedModeBanner: false,
               theme: buildAppTheme(Brightness.light),
@@ -232,6 +252,7 @@ class _PillScanAppState extends State<PillScanApp> {
                 onToggleDark: _setDark,
                 splashDuration: widget.splashDuration,
               ),
+            ),
             ),
           ),
         ),

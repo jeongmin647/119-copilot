@@ -24,7 +24,9 @@ import 'package:flutter/material.dart';
 import '../core/ai_db_match.dart';
 import '../core/ai_vision_client.dart';
 import '../core/app_theme.dart';
+import '../core/confirmed_pill_store.dart';
 import '../core/guidelines_data.dart';
+import '../core/imprint_ocr.dart';
 import '../core/pill_engine.dart';
 import '../core/recent_pills_store.dart';
 import '../widgets/ai_scan_card.dart';
@@ -86,6 +88,10 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
   bool _aiLowConfidenceReread = false;
   int _aiReadCount = 1;
   String _aiModelLabel = '';
+
+  /// v2.24 — AI가 각인을 못 읽음(인식 실패) · 온디바이스 OCR 교차검증 불일치 경고 1줄
+  bool _aiReadFailed = false;
+  String? _aiOcrWarning;
 
   /// v2.20 — 낱알 1정 앞면 사진 (기존 v2.11 미리보기 바이트 그대로 · AI로 전송하는 바이트)
   Uint8List? _aiFrontBytes;
@@ -193,6 +199,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         line: inputs.effectiveLine,
         color2: _color2,
         allowSimilar: false,
+        aiConfidence: _aiLastResult?.confidence,
       );
       if (rawResult.totalCount == 0) {
         // v2.21 — 0건 + 각인 2글자 이상이면 혼동 그룹 1글자 치환 후보로 자동 재검색
@@ -205,6 +212,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
           form: _form,
           line: inputs.effectiveLine,
           color2: _color2,
+          aiConfidence: _aiLastResult?.confidence,
         );
       }
     } else {
@@ -217,6 +225,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         form: _form,
         line: inputs.effectiveLine,
         color2: _color2,
+        aiConfidence: _aiLastResult?.confidence,
       );
     }
 
@@ -249,6 +258,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
           form: _form,
           line: inputs.effectiveLine,
           color2: _color2,
+          aiConfidence: _aiLastResult?.confidence,
         );
       }
     }
@@ -348,6 +358,8 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _aiLowConfidenceReread = false;
       _aiReadCount = 1;
       _aiModelLabel = '';
+      _aiReadFailed = false;
+      _aiOcrWarning = null;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
@@ -366,7 +378,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         const ScreenHeader(
           icon: Icons.medication_outlined,
           title: '낱알 1정',
-          subtitle: '각인·외형·약품명 오프라인 DB 즉시 검색',
+          subtitle: '오프라인 DB 25,551건',
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
@@ -469,13 +481,25 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
               readCount: _aiReadCount,
             ),
           ],
+          if (_aiOcrWarning != null) ...[
+            const SizedBox(height: 6),
+            AiOcrWarningBanner(
+              key: const Key('search-ai-ocr-warning'),
+              warning: _aiOcrWarning!,
+            ),
+          ],
         ],
+      );
+    } else if (_aiReadFailed && !_aiBusy) {
+      footer = ResultStatusLabel(
+        key: const Key('search-ai-status-label'),
+        status: PillResultStatus.readFailed,
       );
     }
     return AiScanCard(
       prefix: 'search',
       title: 'AI 사진 스캔',
-      description: '사진을 찍으면 AI가 앞·뒤 각인과 모양·색상·제형을 읽어 아래 칸에 채우고, 오프라인 DB에서 바로 검색합니다.',
+      description: '사진으로 각인·외형 판독 → 오프라인 DB 대조',
       icon: Icons.photo_camera_outlined,
       busy: _aiBusy,
       busyText: 'AI가 각인을 읽는 중…',
@@ -483,9 +507,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       errorNeedsSettings: _aiNeedsSettings,
       statusLine: 'AI: ${settings.summaryLine}',
       previewBytes: _aiFrontBytes,
-      previewLabel: _aiFrontBytes == null
-          ? null
-          : (hasBack ? '앞면 사진 · AI로 전송한 이미지' : '촬영·선택한 사진 · AI로 전송한 이미지'),
+      previewLabel: _aiFrontBytes == null ? null : (hasBack ? '앞면 사진' : 'AI로 전송한 사진'),
       backBytes: _aiBackBytes,
       onAddBackToggle: () => setState(() => _aiBackOptionsExpanded = !_aiBackOptionsExpanded),
       backOptionsExpanded: _aiBackOptionsExpanded,
@@ -604,6 +626,8 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _aiNeedsSettings = false;
       _aiLastResult = null;
       _aiBackOptionsExpanded = false;
+      _aiReadFailed = false;
+      _aiOcrWarning = null;
     });
     try {
       Future<AiSinglePillResult> callAi() async {
@@ -642,7 +666,32 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         }
       }
       final res = readings.length >= 2 ? mergeSingleReadings(readings) : first;
-      _applyAiSingleResult(res, readCount: readings.length, lowConfidenceReread: lowConfidence);
+      // v2.24 — 온디바이스 OCR 교차검증 (경고 표시 전용 · 후보 좁히기에는 쓰지 않음)
+      String? ocrWarning;
+      try {
+        final ocrBytes = front ?? back;
+        final ocrReader = services.ocrReader;
+        if (ocrReader != null && ocrBytes != null && res.hasImprint) {
+          final ocrRes = await ocrReader
+              .readImprint(ocrBytes)
+              .timeout(const Duration(seconds: 4), onTimeout: () => null);
+          final check = crossCheckImprintOcr(
+            ocrText: ocrRes?.text ?? '',
+            aiFrontImprint: res.frontImprint,
+            aiBackImprint: res.backImprint,
+          );
+          if (check != null && check.mismatch) ocrWarning = check.warning;
+        }
+      } catch (_) {
+        // OCR 실패는 조용히 무시 (경고만 못 띄운다)
+      }
+      if (!mounted) return;
+      _applyAiSingleResult(
+        res,
+        readCount: readings.length,
+        lowConfidenceReread: lowConfidence,
+        ocrWarning: ocrWarning,
+      );
     } on AiVisionException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -664,6 +713,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     AiSinglePillResult res, {
     int readCount = 1,
     bool lowConfidenceReread = false,
+    String? ocrWarning,
   }) {
     final front = res.frontImprint.trim();
     final back = res.backImprint.trim();
@@ -691,6 +741,8 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _aiLowConfidenceReread = lowConfidenceReread;
       _aiReadCount = readCount;
       _aiModelLabel = settings.modelLabel;
+      _aiReadFailed = !hasImprint;
+      _aiOcrWarning = ocrWarning;
       _aiError = hasImprint
           ? null
           : '사진에서 각인을 읽지 못했습니다.${res.note.isNotEmpty ? ' (${res.note})' : ''} 밝은 곳에서 알약에 가깝게 다시 촬영해 주세요.';
@@ -725,7 +777,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       if (_color2 != null) _color2!,
       if (_form != null) _form!,
     ];
-    return 'AI 판독: ${parts.join(' · ')} → 오프라인 DB 검색 완료';
+    return 'AI 판독: ${parts.join(' · ')}';
   }
 
   String? _aiDetailLine(AiSinglePillResult r) {
@@ -789,7 +841,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         style: TextStyle(color: p.ink, fontSize: 14.5, fontWeight: FontWeight.w600),
         decoration: appInputDecoration(
           p,
-          hintText: '약품명 · 성분명 입력 (예: 타이레놀, 플라빅스)',
+          hintText: '약품명 · 성분명 (예: 타이레놀)',
           prefixIcon: Icon(Icons.search_rounded, color: p.ink3),
           suffixIcon: _nameQuery.isEmpty
               ? null
@@ -814,16 +866,11 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
                 '약품명 일부만 입력해도 바로 찾습니다',
                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink),
               ),
-              const SizedBox(height: 5),
-              Text(
-                '제형·용량을 빼고 이름이나 성분명으로 검색해 보세요. 사진 없이도 내장 DB에서 즉시 동작합니다.',
-                style: TextStyle(fontSize: 12.5, color: p.ink2, height: 1.5),
-              ),
             ],
           ),
         ),
       );
-      widgets.add(const SizedBox(height: 16));
+      widgets.add(const SizedBox(height: 12));
       widgets.add(const SectionLabel('검색 예시'));
       widgets.add(const SizedBox(height: 8));
       widgets.add(
@@ -844,7 +891,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         EmptyStateCard(
           icon: Icons.search_off_rounded,
           title: '‘$_nameQuery’와 일치하는 약품이 없습니다',
-          message: '제형·용량을 빼고 이름 또는 성분명으로 다시 검색해 보세요.\n예: 아세트아미노펜, 클로피도그렐',
+          message: '제형·용량을 빼고 이름 또는 성분명으로 다시 검색해 보세요',
         ),
       );
       return widgets;
@@ -855,21 +902,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         : '‘$_nameQuery’ 이름 일치 ${res.totalCount}건';
     widgets.add(ResultCountLine(text: countText));
     widgets.add(const SizedBox(height: 8));
-    for (var i = 0; i < res.items.length; i++) {
-      final item = res.items[i];
-      final itemRules = matchRedflagsForItems([item], limit: 1);
-      widgets.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: PillResultCard(
-            key: Key('name-result-$i'),
-            item: item,
-            riskRule: itemRules.isEmpty ? null : itemRules.first,
-            onTap: () => showPillDetailSheet(context, item, rules: itemRules),
-          ),
-        ),
-      );
-    }
+    widgets.add(PillResultGrid(keyPrefix: 'name-result', items: res.items));
     return widgets;
   }
 
@@ -878,176 +911,222 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
   List<Widget> _buildImprintMode(BuildContext context) {
     final p = AppPalette.of(context);
     final recent = _buildRecentSection(context);
+    final hasResult = _hasSearched && _result != null && _confidence != null;
     final widgets = <Widget>[
-      // v2.10: AI 사진 스캔 카드 — 각인 입력창 바로 위에서 카메라 · 사진첩 · AI 설정
+      // v2.10: AI 사진 스캔 카드 — 각인 입력창 바로 위에서 카메라 · 사진첩
       _buildAiScanCard(context),
       if (recent != null) ...[
         const SizedBox(height: 12),
         recent,
       ],
       const SizedBox(height: 12),
-      HairlineCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SectionLabel('각인 입력'),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('search-front-field'),
-                    controller: _frontCtrl,
-                    textCapitalization: TextCapitalization.characters,
-                    textInputAction: TextInputAction.next,
-                    style: TextStyle(color: p.ink, fontSize: 14.5, fontWeight: FontWeight.w600),
-                    decoration: appInputDecoration(p, hintText: '앞면 각인'),
-                  ),
+    ];
+    // v2.24 — 결과가 있으면 상태 라벨·후보 그리드를 입력칸보다 위에 두어 첫 화면에 사진·버튼·결과가 보이게 한다.
+    if (hasResult) {
+      widgets.addAll(_buildImprintResultSection(context, p));
+      widgets.add(const SizedBox(height: 16));
+      widgets.add(_buildImprintInputCard(context, p));
+      widgets.add(const SizedBox(height: 12));
+      widgets.add(_buildImprintActionRow());
+    } else {
+      widgets.add(_buildImprintInputCard(context, p));
+      widgets.add(const SizedBox(height: 12));
+      widgets.add(_buildImprintActionRow());
+      widgets.add(const SizedBox(height: 12));
+      widgets.add(_buildCompactSearchHelp(p));
+    }
+    return widgets;
+  }
+
+  /// v2.24 — 각인·외형 입력 카드 (문구 다이어트)
+  Widget _buildImprintInputCard(BuildContext context, AppPalette p) {
+    return HairlineCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionLabel('각인 입력'),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('search-front-field'),
+                  controller: _frontCtrl,
+                  textCapitalization: TextCapitalization.characters,
+                  textInputAction: TextInputAction.next,
+                  style: TextStyle(color: p.ink, fontSize: 14.5, fontWeight: FontWeight.w600),
+                  decoration: appInputDecoration(p, hintText: '앞면 각인'),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    key: const Key('search-back-field'),
-                    controller: _backCtrl,
-                    textCapitalization: TextCapitalization.characters,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _runImprintSearch(),
-                    style: TextStyle(color: p.ink, fontSize: 14.5, fontWeight: FontWeight.w600),
-                    decoration: appInputDecoration(p, hintText: '뒷면 각인'),
-                  ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  key: const Key('search-back-field'),
+                  controller: _backCtrl,
+                  textCapitalization: TextCapitalization.characters,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _runImprintSearch(),
+                  style: TextStyle(color: p.ink, fontSize: 14.5, fontWeight: FontWeight.w600),
+                  decoration: appInputDecoration(p, hintText: '뒷면 각인'),
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '한쪽 각인만 보여도 검색됩니다 · 뒷면에 각인이 없으면 ‘없음’ 입력',
-              style: TextStyle(fontSize: 11.5, color: p.ink3, height: 1.4, fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 14),
-            const Divider(height: 1),
-            const SizedBox(height: 14),
-            const SectionLabel('외형 조건 (선택 · ‘모름’은 자동 제외)'),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _FilterChipButton(
-                  key: const Key('filter-shape'),
-                  label: '모양',
-                  value: _shape,
-                  visual: PillVisualKind.shape,
-                  onTap: () => _pickOption('모양 선택', shapeOptions, _shape, (v) => _shape = v),
-                ),
-                _FilterChipButton(
-                  key: const Key('filter-color'),
-                  label: '주색상',
-                  value: _color,
-                  visual: PillVisualKind.color,
-                  onTap: () => _pickOption('주색상 선택', colorOptions, _color, (v) => _color = v),
-                ),
-                _FilterChipButton(
-                  key: const Key('filter-color2'),
-                  label: '보조색상',
-                  value: _color2,
-                  visual: PillVisualKind.color,
-                  onTap: () => _pickOption('보조색상 선택 (2색 캡슐)', colorOptions, _color2, (v) => _color2 = v),
-                ),
-                _FilterChipButton(
-                  key: const Key('filter-form'),
-                  label: '제형',
-                  value: _form,
-                  onTap: () => _pickOption('제형 선택', formOptions, _form, (v) => _form = v),
-                ),
-                _FilterChipButton(
-                  key: const Key('filter-line'),
-                  label: '분할선',
-                  value: _line,
-                  onTap: () => _pickOption('분할선 선택', lineOptions, _line, (v) => _line = v),
-                ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '한쪽 각인만 보여도 검색 · 뒷면 없음은 ‘없음’ 입력',
+            style: TextStyle(fontSize: 12, color: p.ink3, height: 1.35, fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: 12),
+          const Divider(height: 1),
+          const SizedBox(height: 12),
+          const SectionLabel('외형 조건 (선택)'),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _FilterChipButton(
+                key: const Key('filter-shape'),
+                label: '모양',
+                value: _shape,
+                visual: PillVisualKind.shape,
+                onTap: () => _pickOption('모양 선택', shapeOptions, _shape, (v) => _shape = v),
+              ),
+              _FilterChipButton(
+                key: const Key('filter-color'),
+                label: '주색상',
+                value: _color,
+                visual: PillVisualKind.color,
+                onTap: () => _pickOption('주색상 선택', colorOptions, _color, (v) => _color = v),
+              ),
+              _FilterChipButton(
+                key: const Key('filter-color2'),
+                label: '보조색상',
+                value: _color2,
+                visual: PillVisualKind.color,
+                onTap: () => _pickOption('보조색상 선택 (2색 캡슐)', colorOptions, _color2, (v) => _color2 = v),
+              ),
+              _FilterChipButton(
+                key: const Key('filter-form'),
+                label: '제형',
+                value: _form,
+                onTap: () => _pickOption('제형 선택', formOptions, _form, (v) => _form = v),
+              ),
+              _FilterChipButton(
+                key: const Key('filter-line'),
+                label: '분할선',
+                value: _line,
+                onTap: () => _pickOption('분할선 선택', lineOptions, _line, (v) => _line = v),
+              ),
+            ],
+          ),
+        ],
       ),
-      const SizedBox(height: 12),
+    );
+  }
+
+  Widget _buildImprintActionRow() {
+    return Row(
+      children: [
+        Expanded(
+          child: FilledButton.icon(
+            key: const Key('search-submit'),
+            onPressed: _runImprintSearch,
+            icon: const Icon(Icons.search_rounded, size: 20),
+            label: const Text('검색'),
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 96,
+          child: OutlinedButton(
+            key: const Key('search-reset'),
+            onPressed: _resetImprint,
+            child: const Text('초기화'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// v2.24 — 긴 검색 안내는 1줄 + (?) 툴팁으로 옮겼다.
+  Widget _buildCompactSearchHelp(AppPalette p) {
+    const detail = '· 앞면 각인만 입력해도 후보를 찾습니다.\n'
+        '· 색상·모양·제형을 함께 고르면 더 정확해집니다.\n'
+        '· 유사문자는 자동 보정됩니다.';
+    return Row(
+      key: const Key('search-help-row'),
+      children: [
+        Icon(Icons.lightbulb_outline_rounded, size: 14, color: p.ink3),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            '각인 한 줄로도 검색 · 유사문자 자동 보정',
+            style: TextStyle(fontSize: 12, color: p.ink3, fontWeight: FontWeight.w500),
+          ),
+        ),
+        Tooltip(
+          key: const Key('search-help-tooltip'),
+          message: detail,
+          triggerMode: TooltipTriggerMode.tap,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Icon(Icons.help_outline_rounded, size: 17, color: p.ink3),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// v2.24 — 상태 라벨 1줄 + 후보 2열 그리드 중심의 결과 영역
+  List<Widget> _buildImprintResultSection(BuildContext context, AppPalette p) {
+    final result = _result!;
+    final conf = _confidence!;
+    final store = ConfirmedPillsScope.maybeOf(context);
+    final confirmed = store != null && store.anyConfirmed(result.items);
+    final totalN = result.totalCount > result.items.length ? result.totalCount : result.items.length;
+    final status = result.totalCount == 0
+        ? PillResultStatus.readFailed
+        : (confirmed ? PillResultStatus.confirmed : PillResultStatus.beforeSelect);
+    final out = <Widget>[
       Row(
         children: [
-          Expanded(
-            child: FilledButton.icon(
-              key: const Key('search-submit'),
-              onPressed: _runImprintSearch,
-              icon: const Icon(Icons.search_rounded, size: 20),
-              label: const Text('식약처 DB 검색'),
-            ),
+          ResultStatusLabel(
+            key: const Key('result-status-label'),
+            status: status,
+            candidateCount: totalN,
           ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 96,
-            child: OutlinedButton(
-              key: const Key('search-reset'),
-              onPressed: _resetImprint,
-              child: const Text('초기화'),
+          const Spacer(),
+          Tooltip(
+            key: const Key('result-condition-info'),
+            message: _summary,
+            triggerMode: TooltipTriggerMode.tap,
+            child: Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: p.track, shape: BoxShape.circle),
+              child: Icon(Icons.info_outline_rounded, size: 16, color: p.ink3),
             ),
           ),
         ],
       ),
+      const SizedBox(height: 8),
+      if (_autoCorrection != null) ...[
+        AiAutoCorrectionBanner(
+          key: const Key('search-ai-auto-correct'),
+          label: _autoCorrection!.label,
+        ),
+        const SizedBox(height: 8),
+      ],
+      ConfidenceBadge(key: const Key('confidence-badge'), confidence: conf),
     ];
 
-    if (!_hasSearched || _result == null || _confidence == null) {
-      widgets.add(const SizedBox(height: 16));
-      widgets.add(
-        HairlineCard(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '이렇게 검색하세요',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '· 앞면 각인만 입력해도 후보를 찾아줍니다.\n· 색상·모양·제형을 함께 고르면 더 정확해집니다.\n· 0↔O · 1↔I↔L · 5↔S · 8↔B · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R · 6↔9 · M↔W 유사문자는 자동 보정됩니다.',
-                style: TextStyle(fontSize: 12.5, color: p.ink2, height: 1.6),
-              ),
-            ],
-          ),
-        ),
-      );
-      return widgets;
-    }
-
-    final result = _result!;
-    final conf = _confidence!;
-    widgets.add(const SizedBox(height: 20));
-    widgets.add(
-      KeyedSubtree(
-        key: _resultKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_autoCorrection != null) ...[
-              // v2.21 — AI 오인식 자동 보정 결과 배지 (결과 카드 상단)
-              AiAutoCorrectionBanner(
-                key: const Key('search-ai-auto-correct'),
-                label: _autoCorrection!.label,
-              ),
-              const SizedBox(height: 8),
-            ],
-            ConfidenceBadge(confidence: conf),
-          ],
-        ),
-      ),
-    );
-    widgets.add(const SizedBox(height: 8));
-    widgets.add(ConditionSummaryBox(summary: _summary));
-
-    // 1탭 유사 각인 보정 제안 — 결과 바로 위에 표시, 누르면 입력을 바꾸고 즉시 재검색
     if (_suggestions.isNotEmpty) {
-      widgets.add(const SizedBox(height: 10));
-      widgets.add(
+      out.add(const SizedBox(height: 10));
+      out.add(
         _ConfusableSuggestionBox(
           suggestions: _suggestions,
           onSelect: _applySuggestion,
@@ -1056,86 +1135,66 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     }
 
     if (result.items.isEmpty) {
-      widgets.add(const SizedBox(height: 12));
-      widgets.add(
+      out.add(const SizedBox(height: 12));
+      out.add(
         const EmptyStateCard(
           icon: Icons.search_off_rounded,
           title: '일치하는 후보가 없습니다',
-          message: '각인 철자를 다시 확인하거나, 외형 조건을 줄여서 재검색해 보세요.\n유사문자(0↔O · 1↔I↔L · 5↔S · 8↔B · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R · 6↔9 · M↔W)는 자동 보정됩니다.',
+          message: '다시 촬영하거나 각인·외형 조건을 줄여 보세요',
         ),
       );
-      return widgets;
+      return [
+        KeyedSubtree(
+          key: _resultKey,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out),
+        ),
+      ];
     }
-
-    final totalN = result.totalCount > result.items.length ? result.totalCount : result.items.length;
-    final shownN = result.items.length;
-    final countMsg = result.isStrictMatch
-        ? '선택한 식약처 조건과 정확히 일치하는 의약품 전체 $totalN건 중 $shownN건 표시'
-        : '각인(유사문자 보정 포함) 일치 의약품 전체 $totalN건 중 $shownN건 표시';
-    widgets.add(const SizedBox(height: 10));
-    widgets.add(_ResultCountBar(text: countMsg));
 
     final inputs = _inputs;
     if (inputs != null && inputs.front.isNotEmpty && inputs.back.isEmpty && totalN >= 2) {
-      widgets.add(const SizedBox(height: 8));
-      widgets.add(
-        const _HintNote(
-          text: '뒷면 각인이 함께 보이면 추가로 입력하거나, 알약을 뒤집어 확인하세요 — 뒷면 각인을 추가하면 후보가 줄어듭니다',
-        ),
-      );
+      out.add(const SizedBox(height: 8));
+      out.add(const _HintNote(text: '뒷면 각인을 추가하면 후보가 줄어요'));
     }
 
-    widgets.add(const SizedBox(height: 12));
-    for (var i = 0; i < result.items.length; i++) {
-      final item = result.items[i];
-      final itemRules = matchRedflagsForItems([item], limit: 1);
-      widgets.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: PillResultCard(
-            key: Key('imprint-result-$i'),
-            item: item,
-            showMatchedNote: true,
-            riskRule: itemRules.isEmpty ? null : itemRules.first,
-            onTap: () => showPillDetailSheet(context, item, rules: itemRules),
-          ),
-        ),
-      );
-      // v2.23 H9 — 오인식 신고 버튼 (결과 카드마다 · 사진은 저장하지 않고 판독값·정답만 기록)
-      widgets.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              key: Key('misread-report-$i'),
-              onPressed: () => _openMisreadReport(item),
-              icon: const Icon(Icons.flag_outlined, size: 15),
-              label: const Text('이 결과가 틀려요'),
-              style: TextButton.styleFrom(
-                foregroundColor: p.ink3,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                minimumSize: const Size(0, 30),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: const TextStyle(fontSize: 11.8, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
+    final shownN = result.items.length;
+    out.add(const SizedBox(height: 10));
+    out.add(PillResultGrid(keyPrefix: 'imprint-result', items: result.items));
     if (totalN > shownN) {
-      widgets.add(
+      out.add(
         Padding(
-          padding: const EdgeInsets.only(top: 2),
+          padding: const EdgeInsets.only(top: 8),
           child: Text(
-            '※ 상위 $shownN건까지 표시됩니다. 색상·모양·제형·뒷면 각인을 추가하면 후보를 더 좁힐 수 있습니다.',
-            style: TextStyle(fontSize: 12, color: p.ink3, height: 1.45, fontWeight: FontWeight.w500),
+            '상위 $shownN건 표시 · 조건을 추가하면 더 좁혀요',
+            style: TextStyle(fontSize: 12, color: p.ink3, height: 1.35, fontWeight: FontWeight.w500),
           ),
         ),
       );
     }
-    return widgets;
+    out.add(
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          key: const Key('misread-report-0'),
+          onPressed: () => _openMisreadReport(result.items.first),
+          icon: const Icon(Icons.flag_outlined, size: 15),
+          label: const Text('이 결과가 틀려요'),
+          style: TextButton.styleFrom(
+            foregroundColor: p.ink3,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            minimumSize: const Size(0, 30),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
+    );
+    return [
+      KeyedSubtree(
+        key: _resultKey,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out),
+      ),
+    ];
   }
 }
 
@@ -1357,7 +1416,7 @@ class _ConfusableSuggestionBox extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '혹시 이 각인인가요? 눌러서 바로 다시 검색',
+                  '혹시 이 각인인가요?',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -1406,40 +1465,6 @@ class _ConfusableSuggestionBox extends StatelessWidget {
                   ),
                 ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ResultCountBar extends StatelessWidget {
-  final String text;
-
-  const _ResultCountBar({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: p.navySoft,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(Icons.fact_check_outlined, size: 16, color: p.navy),
-          ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.navy, height: 1.4),
-            ),
           ),
         ],
       ),

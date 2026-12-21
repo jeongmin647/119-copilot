@@ -784,7 +784,7 @@ void main() {
       final picker = _FakePicker();
       await _pumpShell(tester, client: client, picker: picker, size: const Size(320, 568), dark: true);
       expect(tester.takeException(), isNull);
-      expect(appVersion, 'v2.23');
+      expect(appVersion, 'v2.24');
       expect(find.byType(AppShell), findsOneWidget);
 
       // v2.19: 낱알 1정 카드의 [AI 설정] 링크는 숨김
@@ -889,7 +889,7 @@ void main() {
       expect(find.descendant(of: find.byKey(const Key('filter-form')), matching: find.text('정제')), findsOneWidget);
 
       // AI 결과 요약 배너
-      expect(find.textContaining('AI 판독: 앞 75 · 뒤 1171 · 원형 · 분홍 · 정제 → 오프라인 DB 검색 완료'), findsOneWidget);
+      expect(find.textContaining('AI 판독: 앞 75 · 뒤 1171 · 원형 · 분홍 · 정제'), findsOneWidget);
       expect(find.textContaining('판독 확신도 91%'), findsOneWidget);
 
       // 즉시 실행된 오프라인 DB 검색 결과 — 플라빅스
@@ -1132,7 +1132,7 @@ void main() {
       expect(find.byKey(const Key('rx-ai-gallery')), findsOneWidget);
       expect(find.byKey(const Key('rx-ai-settings')), findsNothing);
       expect(find.byKey(const Key('rx-privacy-notice')), findsOneWidget);
-      expect(find.textContaining('환자 이름·주민번호·주소 등 개인정보는 저장하지 않으며 약품 목록 판독에만 사용합니다'), findsOneWidget);
+      expect(find.textContaining('개인정보·사진은 저장하지 않아요'), findsOneWidget);
       expect(find.text('20%'), findsOneWidget, reason: '기본 가림 비율 20%');
 
       await _tap(tester, find.byKey(const Key('rx-ai-camera')));
@@ -1162,9 +1162,9 @@ void main() {
       expect(find.byKey(const Key('rx-ai-loading')), findsNothing);
 
       // 결과 카드 — AI 판독 약품명 · DB 일괄 대조
-      expect(find.text('처방전 판독 결과 · 약품 4개 · DB 일치 3개'), findsOneWidget, reason: '4개 중 3개가 DB에서 일치');
+      expect(find.text('약봉투 판독 · 4줄 · 일치 3 · 위쪽 20% 가림'), findsOneWidget, reason: '4줄 중 3줄이 DB에서 일치');
       expect(find.textContaining('플라빅스정75밀리그램, 타이레놀정500밀리그램, 노바스크정5밀리그램, 존재하지않는약품정'), findsOneWidget);
-      expect(find.textContaining('(처방전 위쪽 20% 가림 후 전송)'), findsOneWidget);
+      expect(find.textContaining('위쪽 20% 가림'), findsWidgets);
 
       // 고위험(danger) · 주의(warning) 경고 배너 + 참고(info) 안내
       expect(find.byKey(const Key('rx-risk-bleeding_risk')), findsOneWidget);
@@ -1185,7 +1185,7 @@ void main() {
 
       // 개인정보 안내 — 이번 판독은 20% 가림 후 전송했음을 표시
       await _scrollTo(tester, find.byKey(const Key('rx-privacy-notice')));
-      expect(find.textContaining('이번 판독은 처방전 위쪽 20%를 가린 사진을 전송했습니다'), findsOneWidget);
+      expect(find.textContaining('위쪽 20% 가림 전송'), findsOneWidget);
       _expectNoEmoji(tester, '처방전 AI 판독 결과');
     });
 
@@ -1201,7 +1201,7 @@ void main() {
       slider.onChanged!(0);
       await _settle(tester, 200);
       expect(find.text('0%'), findsOneWidget);
-      expect(find.textContaining('가림 비율이 0%입니다'), findsOneWidget);
+      expect(find.textContaining('가림 0% · 원본 전송'), findsOneWidget);
 
       await _tap(tester, find.byKey(const Key('rx-ai-gallery')));
       await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview-image')).evaluate().isNotEmpty);
@@ -1212,7 +1212,7 @@ void main() {
       await _settle(tester);
       expect(client.lastMime, 'image/jpeg', reason: '0%면 가림 처리 없이 원본 형식 그대로');
       expect(client.lastBytes, equals(rawJpeg));
-      expect(find.textContaining('처방전 판독 결과 · 약품 1개 · DB 일치 1개'), findsOneWidget);
+      expect(find.textContaining('약봉투 판독 · 1줄 · 일치 1'), findsOneWidget);
 
       // 가림 20% + 유효하지 않은 이미지 → 가림 처리 실패 → 전송하지 않고 안내 배너
       final badPicker = _FakePicker()..cameraImage = ScanImage(bytes: Uint8List.fromList([9, 9, 9]), mimeType: 'image/jpeg');
@@ -1294,7 +1294,7 @@ void main() {
       );
       expect(previewBytesOf(tester), imgA);
       expect(find.byKey(const Key('search-ai-preview')), findsOneWidget);
-      expect(find.text('촬영·선택한 사진 · AI로 전송한 이미지'), findsOneWidget);
+      expect(find.text('AI로 전송한 사진'), findsOneWidget);
       final img = tester.widget<Image>(find.byKey(const Key('ai-scan-preview-image')));
       expect(img.fit, BoxFit.cover, reason: '썸네일은 BoxFit.cover로 채운다');
 
@@ -1405,7 +1405,7 @@ void main() {
       final sent = client.lastBytes!;
       expect(previewBytesOf(tester), sent, reason: '미리보기 = 가림 처리 후 실제 전송한 이미지');
       expect(previewBytesOf(tester), isNot(equals(original)));
-      expect(find.text('AI로 전송한 사진 · 위쪽 20% 가림'), findsOneWidget);
+      expect(find.text('전송 사진 · 위쪽 20% 가림'), findsOneWidget);
 
       // 미리보기 바이트의 위쪽 20%는 검게, 아래쪽은 원본(흰색) 그대로인지 픽셀로 확인
       final previewSnapshot = previewBytesOf(tester);
@@ -1435,8 +1435,8 @@ void main() {
       expect(find.byKey(const Key('rx-ai-result-card')), findsOneWidget);
       expect(find.byKey(const Key('ai-scan-preview-image')), findsOneWidget);
       expect(previewBytesOf(tester), sent, reason: '완료 후에도 전송한 가림 이미지 미리보기 유지');
-      expect(find.textContaining('처방전 판독 결과 · 약품 1개 · DB 일치 1개'), findsOneWidget);
-      expect(find.textContaining('(처방전 위쪽 20% 가림 후 전송)'), findsOneWidget);
+      expect(find.textContaining('약봉투 판독 · 1줄 · 일치 1'), findsOneWidget);
+      expect(find.textContaining('위쪽 20% 가림'), findsWidgets);
       expect(tester.takeException(), isNull);
 
       // 새 사진(사진첩) 선택 → 미리보기 갱신 (새 사진도 가림 처리된 이미지)
@@ -1474,7 +1474,7 @@ void main() {
       await _settle(tester, 150);
       expect(previewBytesOf(tester), client.lastBytes);
       expect(previewBytesOf(tester), third, reason: '가림 0%면 원본 바이트 그대로 전송·미리보기');
-      expect(find.text('AI로 전송한 사진 · 가림 없음'), findsOneWidget);
+      expect(find.text('전송 사진 · 가림 없음'), findsOneWidget);
       client.gate!.complete();
       await _pumpUntil(tester, () => find.byKey(const Key('rx-ai-result-card')).evaluate().isNotEmpty);
       await _settle(tester);

@@ -2,10 +2,9 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.23';
+const String appVersion = 'v2.24';
 const String appTitle = '119 약물스캔';
-const String resultDisclaimer =
-    '본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요.';
+const String resultDisclaimer = '참고용 · 최종 확인은 포장·처방전·성분 표기로';
 
 const String webAppUrl = 'https://119-copilot-mb3cbr4uit4dyjhyehgupq.streamlit.app';
 
@@ -260,7 +259,7 @@ const List<SymptomTreatment> symptomTreatments = [
   ),
 ];
 
-/// v2.23 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.23 전체 34개 버전)
+/// v2.24 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.24 전체 35개 버전)
 class AppChangelogEntry {
   final String version;
   final String summary;
@@ -269,6 +268,11 @@ class AppChangelogEntry {
 }
 
 const List<AppChangelogEntry> appChangelog = [
+  AppChangelogEntry(
+    version: 'v2.24',
+    summary:
+        '후보 2열 그리드·상태 라벨 3종(후보 선택 전 N건/확인 완료/인식 실패)·촬영 가이드 오버레이·각인 없음 모양·색만 추정 amber·처방전 약봉투 4중 대조(이름·성분명+함량·EDI 코드 인식·바코드 표시·모름 행)·부분점수 소프트 매칭·동점 정렬 보정·온디바이스 OCR 교차검증·화면 문구 다이어트',
+  ),
   AppChangelogEntry(
     version: 'v2.23',
     summary:

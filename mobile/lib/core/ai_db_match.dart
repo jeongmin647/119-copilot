@@ -233,6 +233,7 @@ ImprintAutoCorrection? findAutoCorrectedImprintMatch(
   String? color2,
   String nameHint = '',
   int maxCandidates = 48,
+  double? aiConfidence,
 }) {
   if (db.isEmpty) return null;
   final fNorm = cleanImprintKey(frontTxt);
@@ -284,6 +285,7 @@ ImprintAutoCorrection? findAutoCorrectedImprintMatch(
       color2: color2,
       nameHint: nameHint,
       allowSimilar: false,
+      aiConfidence: aiConfidence,
     );
     if (res.totalCount == 0) continue;
     final exactFull = _hasExactFullImprintMatch(res, cf, cb);
@@ -325,6 +327,7 @@ ImprintAutoCorrection? findAutoCorrectedImprintMatch(
     color2: color2,
     nameHint: nameHint,
     allowSimilar: false,
+    aiConfidence: aiConfidence,
   );
   return ImprintAutoCorrection(
     fromFront: best.fromFront,
@@ -369,6 +372,7 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
       line: line,
       nameHint: name,
       allowSimilar: false,
+      aiConfidence: guess.confidence,
     );
     if (res.totalCount > 0 && (shape != null || color != null || color2 != null || form != null) && !res.isStrictMatch) {
       // 외형 조건을 모두 만족하는 결과가 없어 각인만으로 대조한 fallback 결과를 쓰는 중
@@ -394,6 +398,7 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
         line: line,
         color2: color2,
         nameHint: name,
+        aiConfidence: guess.confidence,
       );
       if (corrected != null) {
         res = corrected.result;
@@ -483,6 +488,7 @@ AiDbProbe probeAiSingleReading(List<PillItem> db, AiSinglePillResult r) {
     form: form,
     line: lineForCond,
     allowSimilar: false,
+    aiConfidence: r.confidence,
   );
   return AiDbProbe(
     result: res,
@@ -566,15 +572,251 @@ AiMultiPillResult mergeMultiReadings(List<AiMultiPillResult> readings) {
   return AiMultiPillResult(pills: merged, note: readings.first.note);
 }
 
-/// 처방전에서 AI가 읽은 약품명 1개와 오프라인 DB 대조 결과
+/// 처방전에서 AI가 읽은 약품명 1개와 오프라인 DB 대조 결과 (v2.24: 경로별 후보 · 모름 행 확장)
 class RxDrugMatch {
   final String aiName;
   final NameSearchResult result;
 
-  const RxDrugMatch({required this.aiName, required this.result});
+  /// v2.24 — 원본 판독 줄 (EDI 코드 · 성분명 · 함량)
+  final RxRow row;
+
+  /// v2.24 — 경로별로 합친 후보 목록 (이름 일치 · 성분 일치 등)
+  final List<RxMatchCandidate> candidates;
+
+  /// v2.24 — 이름 대조와 성분 대조의 1순위가 서로 다르면 true (임의 선택 금지 · 확인 필요)
+  final bool needsConfirmation;
+
+  /// v2.24 — 사진에서 읽지 못한 '모름' 행인지
+  final bool isUnknownRow;
+
+  const RxDrugMatch({
+    required this.aiName,
+    required this.result,
+    this.row = const RxRow(),
+    this.candidates = const [],
+    this.needsConfirmation = false,
+    this.isUnknownRow = false,
+  });
 
   PillItem? get best => result.items.isEmpty ? null : result.items.first;
 }
+
+/// v2.24 — 경로별 대조로 맞은 후보 1건 (어떤 경로로 맞았는지 칩으로 표시)
+class RxMatchCandidate {
+  final PillItem item;
+  final List<String> paths;
+
+  const RxMatchCandidate({required this.item, required this.paths});
+
+  bool hasPath(String path) => paths.contains(path);
+}
+
+const String rxPathName = '이름 일치';
+const String rxPathIngredient = '성분 일치';
+const String rxPathCode = '코드 일치';
+
+String _rxItemKey(PillItem item) {
+  final seq = item.itemSeq.trim();
+  if (seq.isNotEmpty) return 'seq:$seq';
+  return 'sig:${item.itemName.trim()}|${item.printFront.trim()}|${item.printBack.trim()}';
+}
+
+/// 한글·영문·괄호를 정리해 성분 비교용 문자열로 만든다.
+String normalizeIngredientText(String s) =>
+    s.replaceAll(RegExp(r'[\s\-·•,()（）]'), '').toLowerCase();
+
+const List<String> _saltSuffixes = [
+  '타르타르산염', '시트르산염', '말레산염', '베실산염', '메실산염', '푸마르산염', '숙신산염', '아세트산염',
+  '포스페이트', '에탄올아민', '디에탄올아민', '글리시네이트', '에스실레이트', '황산염', '염산염', '브롬화물',
+  '염화물', '질산염', '인산염', '수화물', '이수화물', '삼수화물', '칼슘', '나트륨', '마그네슘', '칼륨', '염',
+];
+
+/// 염·수화물 접미사를 뗀 성분 핵심 (예: '클로피도그렐황산염' → '클로피도그렐')
+String coreIngredient(String s) {
+  var x = normalizeIngredientText(s);
+  var changed = true;
+  while (changed) {
+    changed = false;
+    for (final suf in _saltSuffixes) {
+      if (x.length > suf.length + 1 && x.endsWith(suf)) {
+        x = x.substring(0, x.length - suf.length);
+        changed = true;
+      }
+    }
+  }
+  return x;
+}
+
+/// ITEM_NAME 괄호 안 성분명 추출 (예: '페라트라정2.5밀리그램(레트로졸)' → '레트로졸')
+String extractIngredientFromItemName(String itemName) {
+  final m = RegExp(r'[\(（]([^\)）]+)[\)）]').firstMatch(itemName);
+  final raw = m == null ? '' : m.group(1)!.trim();
+  // 괄호 안에 '10밀리그램'만 있거나 영문만인 경우도 그대로 돌려준다.
+  return raw;
+}
+
+String _doseUnitClass(String unit) {
+  final u = unit.toLowerCase();
+  if (u == 'mg' || u == '밀리그램' || u == '밀리그람' || u == '㎎') return 'mg';
+  if (u == 'mcg' || u == '마이크로그램' || u == '마이크로그람' || u == '㎍') return 'mcg';
+  if (u == 'g' || u == '그램' || u == '그람') return 'g';
+  if (u == 'ml' || u == '밀리리터' || u == '㎖') return 'ml';
+  if (u == '%') return '%';
+  return u;
+}
+
+String _canonicalNum(String raw) {
+  final v = double.tryParse(raw);
+  if (v == null) return raw;
+  if (v == v.roundToDouble()) return v.round().toString();
+  return v.toString();
+}
+
+/// 문자열에 적힌 함량 토큰을 정규화한다 (예: '500mg' → '500mg', '16/12.5밀리그램' → ['16mg','12.5mg'])
+List<String> doseTokensOf(String text) {
+  final out = <String>[];
+  final re = RegExp(
+    r'(\d+(?:\.\d+)?)\s*(?:/\s*)?(\d+(?:\.\d+)?)?\s*(밀리그램|밀리그람|마이크로그램|마이크로그람|그램|그람|밀리리터|mg|mcg|㎍|㎎|㎖|g|ml|%)',
+    caseSensitive: false,
+  );
+  for (final m in re.allMatches(text)) {
+    final unit = _doseUnitClass(m.group(3) ?? '');
+    final n1 = _canonicalNum(m.group(1)!);
+    final tok1 = '$n1$unit';
+    if (!out.contains(tok1)) out.add(tok1);
+    final g2 = m.group(2);
+    if (g2 != null && g2.isNotEmpty) {
+      final n2 = _canonicalNum(g2);
+      final tok2 = '$n2$unit';
+      if (!out.contains(tok2)) out.add(tok2);
+    }
+  }
+  return out;
+}
+
+/// 성분명으로 후보 약을 찾는다 (DB에 별도 성분 필드가 없어 ITEM_NAME 괄호 성분명·함량 표기를 이용).
+/// · [strength]가 있으면 정규화 함량 토큰이 ITEM_NAME 표기와 모두 맞는 약만 남긴다 (추측으로 채우지 않음).
+NameSearchResult searchRxByIngredient(
+  List<PillItem> db,
+  String ingredient,
+  String strength, {
+  int limit = 5,
+}) {
+  final q = normalizeIngredientText(ingredient);
+  if (q.isEmpty) return const NameSearchResult(items: [], totalCount: 0);
+  final qCore = coreIngredient(q);
+  final qDoses = doseTokensOf(strength);
+  final scored = <List<Object>>[];
+  for (var i = 0; i < db.length; i++) {
+    final item = db[i];
+    final paren = extractIngredientFromItemName(item.itemName);
+    final ing = normalizeIngredientText(paren);
+    final nameNorm = normalizeIngredientText(item.itemName);
+    int ingScore = 9;
+    if (ing.isNotEmpty) {
+      final ingCore = coreIngredient(ing);
+      if (ing == q) {
+        ingScore = 0;
+      } else if (q.length >= 2 && ing.contains(q)) {
+        ingScore = 1;
+      } else if (ing.length >= 2 && q.contains(ing)) {
+        ingScore = 2;
+      } else if (qCore.length >= 2 && ingCore == qCore) {
+        ingScore = 3;
+      } else if (qCore.length >= 2 && (ingCore.contains(qCore) || qCore.contains(ingCore))) {
+        ingScore = 4;
+      }
+    }
+    if (ingScore == 9 && qCore.length >= 2 && nameNorm.contains(qCore)) {
+      ingScore = 5;
+    }
+    if (ingScore == 9) continue;
+    if (qDoses.isNotEmpty) {
+      final itemDoses = doseTokensOf(item.itemName);
+      if (itemDoses.isEmpty) continue;
+      final allPresent = qDoses.every(itemDoses.contains);
+      if (!allPresent) continue;
+    }
+    scored.add([item, ingScore * 100000 + i]);
+  }
+  scored.sort((a, b) => (a[1] as int).compareTo(b[1] as int));
+  return NameSearchResult(
+    items: scored.take(limit).map((e) => e[0] as PillItem).toList(),
+    totalCount: scored.length,
+  );
+}
+
+/// v2.24 — 약봉투·조제내역서의 한 줄을 4중 대조 순서로 DB와 맞춘다.
+/// ① 약봉투 바코드/QR 값은 DB에 대조표(필드)가 없어 표시만 한다 (scan_tab에서 표시).
+/// ② 9자리 EDI 코드는 인식 표시만 하고 대조하지 않는다 (DB에 EDI 필드 없음).
+/// ③ 약품명 정규화 대조 (이름 일치)
+/// ④ 성분명+함량 대조 (성분 일치 — ITEM_NAME 괄호 성분명·함량 표기에서 추출)
+/// ③·④의 1순위가 서로 다르면 임의 선택하지 않고 둘 다 후보로 두며 needsConfirmation=true.
+RxDrugMatch matchRxRow(List<PillItem> db, RxRow row) {
+  if (row.isUnknown || isRxUnknownName(row.name)) {
+    return RxDrugMatch(
+      aiName: '모름',
+      result: const NameSearchResult(items: [], totalCount: 0),
+      row: row,
+      isUnknownRow: true,
+    );
+  }
+  final byName = row.name.trim().isEmpty
+      ? const NameSearchResult(items: [], totalCount: 0)
+      : searchRxDrugName(db, row.name, limit: 5);
+  final byIng = row.ingredient.trim().isEmpty
+      ? const NameSearchResult(items: [], totalCount: 0)
+      : searchRxByIngredient(db, row.ingredient, row.strength, limit: 5);
+
+  // 경로별 후보 병합 (중복 제거 · 순서 유지)
+  final merged = <String, List<Object>>{};
+  void addItem(PillItem item, String path) {
+    final key = _rxItemKey(item);
+    final entry = merged.putIfAbsent(key, () => [item, <String>[]]);
+    final paths = entry[1] as List<String>;
+    if (!paths.contains(path)) paths.add(path);
+  }
+
+  for (final it in byIng.items) {
+    addItem(it, rxPathIngredient);
+  }
+  for (final it in byName.items) {
+    addItem(it, rxPathName);
+  }
+
+  final nameTop = byName.items.isEmpty ? null : byName.items.first;
+  final ingTop = byIng.items.isEmpty ? null : byIng.items.first;
+  final needsConfirmation = nameTop != null &&
+      ingTop != null &&
+      _rxItemKey(nameTop) != _rxItemKey(ingTop);
+
+  List<RxMatchCandidate> ordered = merged.values
+      .map((e) => RxMatchCandidate(item: e[0] as PillItem, paths: List<String>.from(e[1] as List)))
+      .toList();
+  // 두 경로 모두 맞은 후보 → 이름 1순위 → 성분 1순위 순으로 정렬
+  ordered.sort((a, b) {
+    final aBoth = a.paths.length > 1 ? 0 : 1;
+    final bBoth = b.paths.length > 1 ? 0 : 1;
+    if (aBoth != bBoth) return aBoth.compareTo(bBoth);
+    final aName = a.hasPath(rxPathName) ? 0 : 1;
+    final bName = b.hasPath(rxPathName) ? 0 : 1;
+    if (aName != bName) return aName.compareTo(bName);
+    return 0;
+  });
+  if (ordered.length > 8) ordered = ordered.sublist(0, 8);
+  final items = ordered.map((c) => c.item).toList();
+  return RxDrugMatch(
+    aiName: row.name,
+    result: NameSearchResult(items: items, totalCount: items.length),
+    row: row,
+    candidates: ordered,
+    needsConfirmation: needsConfirmation,
+  );
+}
+
+/// v2.24 — rx 판독 결과 전체를 줄 단위 4중 대조 (모름 행 포함 · 순서 유지)
+List<RxDrugMatch> matchRxRows(List<PillItem> db, AiRxResult res) =>
+    [for (final row in res.effectiveRows) matchRxRow(db, row)];
 
 /// 약품명 비교용 정규화: 괄호 성분명 제거 · 공백 제거 · 소문자 · 용량 단위 통일(밀리그람→밀리그램, mg→밀리그램)
 String normalizeRxDrugName(String s) {

@@ -681,7 +681,7 @@ void main() {
       await _pumpShell(tester, db: _db.take(0).toList(), client: client, picker: picker);
       expect(find.byKey(const Key('search-ai-photo-tip')), findsOneWidget);
       expect(find.text(aiPhotoTipLine), findsOneWidget);
-      expect(aiPhotoTipLine, '알약이 화면 가로 절반 이상 차게, 그림자 없이, 각인에 초점');
+      expect(aiPhotoTipLine, '알약을 가로 절반 이상 차게 · 각인에 초점');
 
       await _tap(tester, find.byKey(const Key('tab-multi')));
       expect(find.byKey(const Key('multi-ai-photo-tip')), findsOneWidget);
