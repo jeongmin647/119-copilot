@@ -1,0 +1,281 @@
+// 119 약물스캔 — 현장표준지침 · 5대 고위험 약물군 부록 · 증상별 현장처치 · 정적 상수.
+// tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
+// 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
+
+const String appVersion = 'v2.13';
+const String appTitle = '119 약물스캔';
+const String resultDisclaimer =
+    '본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요.';
+
+const String webAppUrl = 'https://119-copilot-mb3cbr4uit4dyjhyehgupq.streamlit.app';
+
+const List<String> colorOptions = [
+  '하양', '노랑', '주황', '분홍',
+  '빨강', '갈색', '연두', '초록',
+  '청록', '파랑', '남색', '자주',
+  '보라', '회색', '검정', '투명',
+];
+
+const List<String> shapeOptions = [
+  '원형', '타원형', '반원형', '삼각형',
+  '사각형', '마름모', '장방형', '오각형',
+  '육각형', '팔각형', '기타',
+];
+
+const List<String> formOptions = ['정제', '경질', '연질', '기타'];
+
+// 분할선은 '없음(홈 없음 확인)'과 '모름(확인 불가)'을 구분하고,
+// 필터가 아니라 정렬 가점/감점에만 쓴다.
+const String lineNone = '없음';
+const String lineUnknown = '모름';
+const List<String> lineOptions = ['없음', '+형', '-형', '기타', '모름'];
+
+const Set<String> unknownStateLabels = {
+  '', '모름', '모름(확인 안 함)', '확인 안 함', '확인안함', '확인불가', '확인 불가',
+  '미상', '불확실', '판단불가', 'unknown', 'none', 'null', '-', '미선택',
+  '선택 안 함', '선택안함', '전체(미선택)',
+};
+
+const Map<String, List<String>> colorSynonymMap = {
+  '하양': ['하양', '백색'],
+  '노랑': ['노랑', '미황', '담황'],
+  '주황': ['주황', '등색'],
+  '분홍': ['분홍', '담홍'],
+  '빨강': ['빨강', '적색'],
+  '갈색': ['갈색', '다갈'],
+  '연두': ['연두', '담녹'],
+  '초록': ['초록', '녹색'],
+  '청록': ['청록'],
+  '파랑': ['파랑', '청색'],
+  '남색': ['남색', '감청'],
+  '자주': ['자주', '자색'],
+  '보라': ['보라'],
+  '회색': ['회색'],
+  '검정': ['검정', '흑색'],
+  '투명': ['투명'],
+};
+
+class RedflagRule {
+  final String id;
+  final String severity; // danger | warning | info
+  final String title;
+  final String warning;
+  final String guideline;
+  final String sampleImprint;
+  final List<String> keywords;
+  final List<String> exclude;
+
+  const RedflagRule({
+    required this.id,
+    required this.severity,
+    required this.title,
+    required this.warning,
+    required this.guideline,
+    required this.sampleImprint,
+    required this.keywords,
+    required this.exclude,
+  });
+}
+
+// 2023년 개정 119구급대원 현장응급처치 표준지침 기반 고위험 약물군
+const List<RedflagRule> redflagRules = [
+  RedflagRule(
+    id: 'ntg_contra',
+    severity: 'danger',
+    title: 'NTG(니트로글리세린) 투여 절대 금기 약물',
+    warning: '발기부전치료제(PDE5 억제제) · 폐동맥고혈압약 복용 — 흉통 시에도 NTG 설하투여 절대 금기 (치명적 저혈압 유발)',
+    guideline: '2023년 개정 현장표준지침 225p(흉통) · 531p(Nitroglycerin) · 21p(체크리스트)',
+    sampleImprint: '비아그라정 50mg → 앞 [VGR 50] / 뒤 [PFIZER] · 마름모 · 파랑',
+    keywords: [
+      '실데나필', '타다라필', '바데나필', '유데나필', '아바나필', '미로데나필',
+      '비아그라', '시알리스', '팔팔', '구구', '자이데나', '엠빅스', '레바티오', '애드서카',
+      '발기부전', '폐동맥고혈압',
+    ],
+    exclude: [],
+  ),
+  RedflagRule(
+    id: 'bleeding_risk',
+    severity: 'danger',
+    title: '출혈 · 지연성 뇌출혈 고위험 (항응고 · 항혈소판제)',
+    warning: '항응고 · 항혈소판제 복용 — 경미한 두부외상 · 낙상에도 두개내 출혈 위험 높음 (중증외상 평가기준 해당, 상급병원 이송 고려)',
+    guideline: '2023년 개정 현장표준지침 14p · 107p(중증외상 항응고 기준) · 249p(급성 뇌졸중의증)',
+    sampleImprint: '플라빅스정 75mg → 앞 [75] / 뒤 [1171] · 원형 · 분홍',
+    keywords: [
+      '와파린', '쿠마딘', '리바록사반', '자렐토', '아픽사반', '엘리퀴스',
+      '에독사반', '릭시아나', '다비가트란', '프라닥사', '클로피도그렐', '플라빅스',
+      '아스피린', '아스트릭스', '티카그렐러', '브릴린타', '프라수그렐', '에피언트',
+      '실로스타졸', '프레탈', '항응고', '혈액응고저지', '혈전용해',
+    ],
+    exclude: ['아토르바스타틴', '로수바스타틴', '리피토', '크레스토'],
+  ),
+  RedflagRule(
+    id: 'hypoglycemia',
+    severity: 'warning',
+    title: '급성 저혈당 쇼크 주의 (인슐린 · 혈당강하제)',
+    warning: '혈당강하제 복용 — 의식저하 · 식은땀 · 경련 시 즉시 혈당 측정 (성인 70mg/dL, 소아 60mg/dL 미만 시 의료지도 하 포도당 투여)',
+    guideline: '2023년 개정 현장표준지침 259p(급성 저혈당 의증) · 529p(Dextrose) · 17p(체크리스트)',
+    sampleImprint: '포시가정 10mg → 앞 [10] / 뒤 [1428] · 마름모 · 노랑',
+    keywords: [
+      '인슐린', '글리메피리드', '아마릴', '글리클라지드', '디아미크롱',
+      '메트포르민', '글루코파지', '시타글립틴', '자누비아', '리나글립틴', '트라젠타',
+      '다파글리플로진', '포시가', '엠파글리플로진', '자디앙', '당뇨병용제',
+    ],
+    exclude: [],
+  ),
+  RedflagRule(
+    id: 'intoxication_sedation',
+    severity: 'warning',
+    title: '중독 · 의식저하 · 호흡억제 주의 (수면진정 · 진통약물)',
+    warning: '수면제 · 항정신병약 · 진통제 계열 — 과다복용(음독) 의심 시 기도개방 · 산소투여, 복용 시각 · 잔여 알약 수 파악 및 약봉투 지참 이송',
+    guideline: '2023년 개정 현장표준지침 387p(중독 표준지침) · 269p(행동 이상 및 자살)',
+    sampleImprint: '스틸녹스정 10mg → 앞 [SN 10] / 뒤 없음 · 장방형 · 하양 · -형',
+    keywords: [
+      '졸피뎀', '스틸녹스', '로라제팜', '아티반', '디아제팜', '바리움',
+      '알프라졸람', '자낙스', '클로나제팜', '리보트릴', '쿠에티아핀', '쎄로켈',
+      '트라마돌', '트리돌', '펜타닐', '옥시코돈', '코데인', '아세트아미노펜', '타이레놀',
+      '최면진정제', '정신신경용제',
+    ],
+    exclude: [],
+  ),
+  RedflagRule(
+    id: 'cardio_hypotension',
+    severity: 'info',
+    title: '저혈압 · 서맥 · 실신 감별 주의 (혈압약 · 심혈관약)',
+    warning: '강압제 · 베타차단제 · 항부정맥제 복용 — 실신 시 약물 유발 서맥 · 저혈압 확인, NTG 투여 전 수축기혈압(90mmHg 이하) · 맥박(50회 미만) 확인 필수',
+    guideline: '2023년 개정 현장표준지침 230p(서맥) · 236p(실신) · 225p · 531p(NTG 활력징후 기준)',
+    sampleImprint: '노바스크정 5mg → 앞 [AML 5] / 뒤 없음 · 팔각형 · 하양',
+    keywords: [
+      '암로디핀', '노바스크', '니페디핀', '아달라트', '딜티아젬', '헤르벤', '베라파밀',
+      '비소프롤롤', '콩코르', '카르베딜롤', '딜라트렌', '프로프라놀롤', '인데놀',
+      '메토프롤롤', '아테놀롤', '테놀민', '로사르탄', '코자', '발사르탄', '디오반',
+      '텔미사르탄', '미카르디스', '아미오다론', '코다론', '디곡신', '혈압강하제', '부정맥용제',
+    ],
+    exclude: [],
+  ),
+];
+
+class SymptomTreatment {
+  final String severity; // danger | warning | info
+  final String title;
+  final String criteria;
+  final List<String> actions;
+  final String guideline;
+  final List<String> tags;
+
+  const SymptomTreatment({
+    required this.severity,
+    required this.title,
+    required this.criteria,
+    required this.actions,
+    required this.guideline,
+    required this.tags,
+  });
+}
+
+// 부록 ②: 증상별 현장 기본 처치 가이드
+const List<SymptomTreatment> symptomTreatments = [
+  SymptomTreatment(
+    severity: 'info',
+    title: '저혈압 · 쇼크 → 정맥로 확보 및 수액 처치',
+    criteria: '수축기혈압 90mmHg 미만 또는 빈맥 · 창백 · 식은땀 등 관류저하 징후',
+    actions: [
+      '정맥로 확보 후 생리식염수(NS) 등 등장성 수액 투여 (의료지도 기준 준수)',
+      '보온 유지 및 앙와위(필요 시 다리 거상) 자세 유지',
+      '폐부종 · 심인성 쇼크 의심 시 폐음 청진 후 과다 수액 투여 주의',
+    ],
+    guideline: '2023년 개정 현장표준지침 쇼크 · 수액요법 기준',
+    tags: ['저혈압', '쇼크', '수액', '생리식염수', '정맥로', 'NS'],
+  ),
+  SymptomTreatment(
+    severity: 'info',
+    title: '저산소증 · 호흡곤란 → 단계별 산소 투여',
+    criteria: 'SpO2 94% 미만, 호흡수 이상, 청색증 또는 호흡곤란 호소',
+    actions: [
+      '기본 목표 SpO2 94% 이상: 비강캐뉼라(1~6L) → 단순마스크(6~10L) → 비재호흡마스크(10~15L)',
+      'COPD 등 만성 호흡기질환자는 과산소증 주의 (목표 SpO2 88~92%)',
+      '호흡부전 · 저환기 진행 시 BVM(백밸브마스크) 보조환기 및 기도유지기 적용',
+    ],
+    guideline: '2023년 개정 현장표준지침 호흡곤란 · 산소투여 기준',
+    tags: ['산소', '호흡곤란', '저산소증', 'SpO2', 'COPD', 'BVM'],
+  ),
+  SymptomTreatment(
+    severity: 'danger',
+    title: '외상 · 출혈 · 두부손상 → 지혈 및 중증외상 평가',
+    criteria: '활동성 출혈, 두부외상, 낙상 또는 항응고 · 항혈소판제 복용 외상 환자',
+    actions: [
+      '직접압박 → 압박붕대 → 사지 대량출혈 시 지혈대(토니켓) 적용 및 적용 시각 기록',
+      '저체온 예방을 위한 보온 유지 및 필요 시 정맥로 확보',
+      '항응고 · 항혈소판제 복용자는 경미한 두부외상도 지연성 뇌출혈 고려해 상급병원 이송',
+    ],
+    guideline: '2023년 개정 현장표준지침 14p · 107p(중증외상 항응고 기준)',
+    tags: ['출혈', '지혈', '외상', '두부손상', '토니켓', '항응고'],
+  ),
+  SymptomTreatment(
+    severity: 'warning',
+    title: '의식저하 · 저혈당 → 혈당 측정 및 포도당 처치',
+    criteria: '원인 불명 의식저하, 식은땀, 어지럼증, 경련 (성인 70 / 소아 60mg/dL 미만)',
+    actions: [
+      '의식변화 환자 접촉 시 최우선으로 말초 혈당 측정 시행',
+      '의식 명료 · 연하 가능 시 경구 당분(사탕 · 주스 · 포도당 겔) 투여',
+      '의식 저하 시 경구 투여 금지(흡인 위험), 정맥로 확보 후 의료지도 하 포도당 정주',
+    ],
+    guideline: '2023년 개정 현장표준지침 259p(급성 저혈당) · 529p(Dextrose)',
+    tags: ['저혈당', '의식저하', '혈당', '포도당', '당뇨'],
+  ),
+  SymptomTreatment(
+    severity: 'danger',
+    title: '흉통 · 서맥 · 실신 → 심전도 및 활력징후 감시',
+    criteria: '가슴 통증, 압박감, 어지럼증, 실신, 맥박 50회 미만 또는 불규칙',
+    actions: [
+      '안정 자세 유지, 12유도 심전도 신속 확보 및 저산소증 동반 시 산소 투여',
+      'NTG 설하투여 전 수축기혈압(90mmHg 초과) · 맥박(50회 이상) · 발기부전약 복용 여부 필수 확인',
+      '혈압약 · 베타차단제 복용자의 실신 시 약물 유발 서맥 · 기립성 저혈압 감별',
+    ],
+    guideline: '2023년 개정 현장표준지침 225p(흉통) · 230p(서맥) · 236p(실신)',
+    tags: ['흉통', '서맥', '실신', '심전도', 'NTG', '혈압약'],
+  ),
+  SymptomTreatment(
+    severity: 'warning',
+    title: '경련 · 발작 → 기도 보호 및 2차 손상 방지',
+    criteria: '전신 강직-간대 발작, 발작 후 의식혼미 상태',
+    actions: [
+      '사지 강제 억제 및 입안 이물질(손가락 · 거즈 등) 삽입 절대 금지',
+      '주변 위험물 제거, 발작 종료 후 분비물 흡인 방지 위해 회복자세(측위) 유지',
+      '산소 투여 및 저혈당 · 두부외상 · 약물 중독 동반 여부 확인',
+    ],
+    guideline: '2023년 개정 현장표준지침 경련 · 발작 처치 기준',
+    tags: ['경련', '발작', '기도', '회복자세', '측위'],
+  ),
+  SymptomTreatment(
+    severity: 'danger',
+    title: '약물 중독 · 음독 → 기도 유지 및 약물 정보 확보',
+    criteria: '수면제 · 진통제 · 농약 등 과다복용 또는 음독 의심',
+    actions: [
+      '임의 구토 유발 금지 (식도 손상 · 흡인성 폐렴 위험)',
+      '기도개방 · 산소투여 및 의식저하 · 호흡억제 진행 여부 지속 감시',
+      '복용 시각 · 추정 복용량 파악 및 남은 약봉투 · 처방전 · 용기 지참 이송',
+    ],
+    guideline: '2023년 개정 현장표준지침 387p(중독) · 269p(행동 이상 및 자살)',
+    tags: ['중독', '음독', '과다복용', '기도', '수면제', '약봉투'],
+  ),
+];
+
+String matchGuidelineRuleId(String badgeText) {
+  final t = badgeText.toLowerCase();
+  if (['230', '236', '서맥', '실신', '혈압약', '저혈압'].any(t.contains)) {
+    return 'cardio_hypotension';
+  }
+  if (['225', '531', '흉통', 'ntg', '21p', '금기'].any(t.contains)) {
+    return 'ntg_contra';
+  }
+  if (['107', '14p', '249', '출혈', '항응고', '항혈소판', '뇌졸중'].any(t.contains)) {
+    return 'bleeding_risk';
+  }
+  if (['259', '529', '저혈당', '17p', 'dextrose', '포도당', '당뇨'].any(t.contains)) {
+    return 'hypoglycemia';
+  }
+  if (['387', '269', '중독', '자살', '음독', '과다복용', '호흡억제'].any(t.contains)) {
+    return 'intoxication_sedation';
+  }
+  return '';
+}

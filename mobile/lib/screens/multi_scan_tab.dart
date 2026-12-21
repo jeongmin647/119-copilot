@@ -1,0 +1,721 @@
+// 119 약물스캔 — 다중 스캔 탭 (약포지 · 여러 알) — v2.11: AI 여러 알 스캔 카드에 선택·촬영 사진 미리보기 썸네일 추가 (분석 중 + 완료 후, 새 사진 선택 시 갱신)
+//  · v2.10(2단계): PHASE 2 준비 카드를 실제 동작 'AI 여러 알 스캔' 카드로 교체
+//  · v9: 화면 상단 「약포지의 낱알 총 개수」 단일 1줄 스테퍼 — 왼쪽 라벨 · 오른쪽 [-] {count}정 [+] (기본 4정 · 1~20정)
+//        - 1정에서 [-] 비활성 · 20정에서 [+] 비활성 · BookmarkStore(별 북마크)와 완전 분리된 독립 상태(_pillTotal)
+//  · v2.10: 'AI 여러 알 스캔' 카드([카메라 찍기] · [사진첩] · [AI 설정])
+//        - AI 사진 분석 중에는 상단 「약포지의 낱알 총 개수」 오른쪽 isAnalyzing 회색 스피너가 실제로 회전
+//        - 완료되면 AI가 읽은 약품명/각인 목록을 오프라인 DB 25,551건에서 대조해 결과 카드로 표시하고,
+//          AI 인식 개수를 낱알 총 개수 스테퍼에 반영
+//        - 오류/키 미설정 시 친절한 안내 배너 + [설정 열기]
+//  · v8: 검색 예시 약물(타이레놀 · 플라빅스 · 노바스크)은 누를 수 없는 읽기 전용 ExampleChip
+//  · 지금 바로 쓸 수 있는 약품명 즉시 검색(오프라인 DB) 제공 · 고위험 배지 · 약 이미지 썸네일
+
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import '../core/ai_db_match.dart';
+import '../core/ai_vision_client.dart';
+import '../core/app_theme.dart';
+import '../core/guidelines_data.dart';
+import '../core/pill_engine.dart';
+import '../widgets/ai_scan_card.dart';
+import '../widgets/common.dart';
+import 'pill_detail_sheet.dart';
+
+/// 약포지의 낱알 총 개수 스테퍼 범위 (1 ~ 20정)
+const int pillTotalMin = 1;
+const int pillTotalMax = 20;
+
+/// 약포지의 낱알 총 개수 기본값 (4정)
+const int pillTotalDefault = 4;
+
+/// 다중 스캔 약품명 검색 예시 (읽기 전용 · search_tab의 검색 예시와 같은 표시칩)
+const List<String> multiSearchExamples = ['타이레놀', '플라빅스', '노바스크'];
+
+class MultiScanTab extends StatefulWidget {
+  final List<PillItem> db;
+  final VoidCallback? onOpenSinglePill;
+
+  /// 2단계 AI 사진 판독 중일 때만 true (기본값 false).
+  /// 1단계에서는 AI 판독이 없으므로 항상 false — 수동 체크 중에는 스피너가 돌지 않는다.
+  /// 2단계에서 사진 판독을 시작하면 true, 끝나면 false로 다시 빌드한다.
+  final bool isAnalyzing;
+
+  const MultiScanTab({
+    super.key,
+    required this.db,
+    this.onOpenSinglePill,
+    this.isAnalyzing = false,
+  });
+
+  @override
+  State<MultiScanTab> createState() => _MultiScanTabState();
+}
+
+class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClientMixin<MultiScanTab> {
+  @override
+  bool get wantKeepAlive => true;
+
+  final TextEditingController _nameCtrl = TextEditingController();
+  String _query = '';
+  NameSearchResult? _result;
+
+  /// 약포지의 낱알 총 개수 (BookmarkStore와 무관 · 다중 스캔 탭 독립 상태 · 기본값 4정 · 1 ~ 20정).
+  /// 낱알 탭 등에서 별(북마크) 버튼을 눌러도 이 값은 변하지 않는다.
+  /// 2단계에서는 AI 사진 판독 결과 확인 개수(aiDetectedCount)가 이 상태에 주입된다.
+  int _pillTotal = pillTotalDefault;
+
+  /// v2.10 2단계 — AI 여러 알 스캔 상태
+  bool _aiBusy = false;
+  String? _aiError;
+  bool _aiNeedsSettings = false;
+  AiMultiPillResult? _aiResult;
+  List<AiDbMatch> _aiMatches = const [];
+  List<RedflagRule> _aiRiskRules = const [];
+
+  /// v2.11 — 촬영/선택한 사진 미리보기 (AI로 전송하는 바이트 그대로 · 새 사진 선택 시 갱신)
+  Uint8List? _aiPreviewBytes;
+
+  void _setPillTotal(int value) {
+    final clamped = value < pillTotalMin
+        ? pillTotalMin
+        : (value > pillTotalMax ? pillTotalMax : value);
+    if (clamped == _pillTotal) return;
+    setState(() => _pillTotal = clamped);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String v) {
+    final q = v.trim();
+    setState(() {
+      _query = q;
+      _result = q.isEmpty ? null : searchDrugByName(widget.db, q, limit: 20);
+    });
+  }
+
+  void _clear() {
+    _nameCtrl.clear();
+    _onChanged('');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final p = AppPalette.of(context);
+    return ListView(
+      padding: EdgeInsets.zero,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: [
+        const ScreenHeader(
+          icon: Icons.view_module_outlined,
+          title: '다중 스캔',
+          subtitle: '약포지 · 여러 알 동시 스캔(보조)',
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // v9: 약포지의 낱알 총 개수 — 단일 1줄 스테퍼 카드 (화면 상단 · 빠른 약품명 검색 위)
+              // BookmarkStore와 분리된 독립 상태(_pillTotal, 기본 4정 · 1~20정) · [-] 4정 [+]
+              PillCountCheckCard(
+                count: _pillTotal,
+                isAnalyzing: widget.isAnalyzing || _aiBusy,
+                onCountChanged: _setPillTotal,
+              ),
+              const SizedBox(height: 14),
+              // 비권장 안내
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                decoration: BoxDecoration(
+                  color: p.amberSoft,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: p.amberBorder, width: 1),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Icon(Icons.warning_amber_rounded, size: 19, color: p.amberFg),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '비권장 기능 (보조용)',
+                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.amberFg),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '약포지 비닐의 빛 반사 · 알약 겹침 · 뒤집힘 때문에 사진 인식률이 낮습니다. 가능하면 낱알 1정을 먼저 사용하세요.',
+                            style: TextStyle(fontSize: 12.3, fontWeight: FontWeight.w600, color: p.amberFg, height: 1.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              // v2.10: PHASE 2 준비 카드 → 실제 동작 'AI 여러 알 스캔' 카드
+              _buildAiMultiCard(context),
+              if (_aiResult != null && _aiMatches.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildAiResultCard(context, p),
+              ],
+              const SizedBox(height: 16),
+              const SectionLabel('약품명 즉시 검색 (지금 바로 사용)'),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('multi-search-field'),
+                controller: _nameCtrl,
+                onChanged: _onChanged,
+                textInputAction: TextInputAction.search,
+                style: TextStyle(color: p.ink, fontSize: 14.5, fontWeight: FontWeight.w600),
+                decoration: appInputDecoration(
+                  p,
+                  hintText: '약포지에 적힌 약품명 · 성분명 (예: 타이레놀)',
+                  prefixIcon: Icon(Icons.search_rounded, color: p.ink3),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: '지우기',
+                          onPressed: _clear,
+                          icon: Icon(Icons.close_rounded, color: p.ink3),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (_query.isEmpty) ...[
+                HairlineCard(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 15),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '약봉투·약포지의 약품명으로 바로 찾으세요',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        '여러 약이 섞여 있어도 약봉투에 적힌 약품명을 하나씩 입력하면 오프라인 DB에서 즉시 찾아 고위험 경고를 함께 확인할 수 있어요.',
+                        style: TextStyle(fontSize: 12.5, color: p.ink2, height: 1.5),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // v8: 검색 예시는 누를 수 없는 읽기 전용 표시 (search_tab의 검색 예시와 동일)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      '검색 예시',
+                      key: const Key('multi-example-label'),
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: p.ink3),
+                    ),
+                    for (final w in multiSearchExamples)
+                      ExampleChip(key: Key('multi-example-$w'), label: w),
+                  ],
+                ),
+              ] else ..._buildResults(context, p),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                key: const Key('multi-go-single'),
+                onPressed: widget.onOpenSinglePill,
+                icon: const Icon(Icons.medication_outlined, size: 19),
+                label: const Text('낱알 1정에서 각인 · 외형으로 검색'),
+              ),
+              const SizedBox(height: 22),
+              const DisclaimerBox(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _buildResults(BuildContext context, AppPalette p) {
+    final res = _result;
+    if (res == null || res.items.isEmpty) {
+      return [
+        EmptyStateCard(
+          icon: Icons.search_off_rounded,
+          title: '‘$_query’와 일치하는 약품이 없습니다',
+          message: '제형·용량을 빼고 이름 또는 성분명으로 다시 검색해 보세요.\n예: 아세트아미노펜, 클로피도그렐',
+        ),
+      ];
+    }
+    final countText = res.totalCount > res.items.length
+        ? '‘$_query’ 이름 일치 ${res.totalCount}건 · 상위 ${res.items.length}건 표시'
+        : '‘$_query’ 이름 일치 ${res.totalCount}건';
+    return [
+      ResultCountLine(text: countText),
+      const SizedBox(height: 8),
+      for (var i = 0; i < res.items.length; i++) ...[
+        Builder(
+          builder: (context) {
+            final item = res.items[i];
+            final itemRules = matchRedflagsForItems([item], limit: 1);
+            return PillResultCard(
+              key: Key('multi-result-$i'),
+              item: item,
+              riskRule: itemRules.isEmpty ? null : itemRules.first,
+              onTap: () => showPillDetailSheet(context, item, rules: itemRules),
+            );
+          },
+        ),
+        const SizedBox(height: 10),
+      ],
+    ];
+  }
+
+  // ─────────────────── v2.10 2단계: AI 여러 알 스캔 ───────────────────
+
+  Widget _buildAiMultiCard(BuildContext context) {
+    final scope = AiScope.maybeOf(context);
+    final settings = scope?.store.settings ?? defaultAiServices.store.settings;
+    return AiScanCard(
+      prefix: 'multi',
+      title: 'AI 여러 알 스캔',
+      description: '약포지·여러 알이 보이도록 촬영하면 AI가 알약별 각인·외형을 읽어 오프라인 DB(25,551건)와 대조합니다.',
+      icon: Icons.grid_view_rounded,
+      hero: true,
+      busy: _aiBusy,
+      busyText: 'AI가 여러 알을 읽는 중…',
+      error: _aiError,
+      errorNeedsSettings: _aiNeedsSettings,
+      statusLine: 'AI: ${settings.summaryLine}',
+      previewBytes: _aiPreviewBytes,
+      previewLabel: _aiPreviewBytes == null ? null : '촬영·선택한 사진 · AI로 전송한 이미지',
+      onCamera: () => _runAiMultiScan(fromCamera: true),
+      onGallery: () => _runAiMultiScan(fromCamera: false),
+    );
+  }
+
+  Future<void> _runAiMultiScan({required bool fromCamera}) async {
+    if (_aiBusy) return;
+    final services = aiServicesOf(context);
+    final settings = services.store.settings;
+    if (!settings.isConfigured) {
+      setState(() {
+        _aiError = 'AI 설정을 먼저 완료해 주세요 — ${settings.missingHint}';
+        _aiNeedsSettings = true;
+        _aiResult = null;
+        _aiMatches = const [];
+        _aiRiskRules = const [];
+        _aiPreviewBytes = null;
+      });
+      return;
+    }
+    ScanImage? image;
+    try {
+      image = fromCamera ? await services.picker.captureFromCamera() : await services.picker.pickFromGallery();
+    } on AiVisionException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _aiError = e.message;
+        _aiNeedsSettings = e.needsSettings;
+        _aiPreviewBytes = null;
+      });
+      return;
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _aiError = '사진을 가져오지 못했습니다. 다시 시도해 주세요.';
+        _aiNeedsSettings = false;
+        _aiPreviewBytes = null;
+      });
+      return;
+    }
+    if (image == null) return; // 사용자가 촬영 · 선택을 취소
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _aiBusy = true;
+      _aiError = null;
+      _aiNeedsSettings = false;
+      _aiResult = null;
+      _aiMatches = const [];
+      _aiRiskRules = const [];
+      _aiPreviewBytes = image!.bytes;
+    });
+    try {
+      final res = await services.client.analyzeMultiplePills(settings, image.bytes, mimeType: image.mimeType);
+      if (!mounted) return;
+      _applyAiMultiResult(res);
+    } on AiVisionException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _aiBusy = false;
+        _aiError = e.message;
+        _aiNeedsSettings = e.needsSettings;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _aiBusy = false;
+        _aiError = 'AI 판독 중 알 수 없는 오류가 발생했습니다. 다시 시도해 주세요.';
+        _aiNeedsSettings = false;
+      });
+    }
+  }
+
+  void _applyAiMultiResult(AiMultiPillResult res) {
+    final matches = [for (final g in res.pills) matchAiPillGuess(widget.db, g)];
+    final matchedItems = <PillItem>[];
+    for (final m in matches) {
+      final best = m.best;
+      if (best != null) matchedItems.add(best);
+    }
+    final rules = matchedItems.isEmpty ? const <RedflagRule>[] : collectRiskRules(matchedItems);
+    setState(() {
+      _aiBusy = false;
+      _aiNeedsSettings = false;
+      _aiResult = res;
+      _aiMatches = matches;
+      _aiRiskRules = rules;
+      if (res.pills.isNotEmpty) {
+        // AI 인식 개수를 약포지의 낱알 총 개수에 반영 (1 ~ 20정 범위)
+        _pillTotal = res.pills.length.clamp(pillTotalMin, pillTotalMax).toInt();
+        _aiError = null;
+      } else {
+        _aiError = '사진에서 알약을 찾지 못했습니다.${res.note.isNotEmpty ? ' (${res.note})' : ''} 약포지가 선명하게 보이도록 다시 촬영해 주세요.';
+      }
+    });
+  }
+
+  Widget _buildAiResultCard(BuildContext context, AppPalette p) {
+    final res = _aiResult!;
+    final matches = _aiMatches;
+    final dangerWarning = _aiRiskRules.where((r) => r.severity != 'info').toList();
+    final infoRules = _aiRiskRules.where((r) => r.severity == 'info').toList();
+    return Container(
+      key: const Key('multi-ai-result-card'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.line, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.fact_check_outlined, size: 17, color: p.navy),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'AI 판독 결과 · ${res.pills.length}정',
+                  key: const Key('multi-ai-result-title'),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'AI가 읽은 각인·외형을 식약처 오프라인 DB 25,551건과 대조했습니다. AI 인식 ${res.pills.length}정을 약포지의 낱알 총 개수(총 $_pillTotal정)에 반영했습니다.',
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: p.ink2, height: 1.45),
+          ),
+          if (res.note.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'AI 메모: ${res.note}',
+              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w600, color: p.ink3, height: 1.4),
+            ),
+          ],
+          if (dangerWarning.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final r in dangerWarning) ...[
+              RiskBanner(key: Key('multi-ai-risk-${r.id}'), rule: r, dense: true),
+              const SizedBox(height: 8),
+            ],
+          ],
+          if (infoRules.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              '참고: ${infoRules.map((r) => r.title).join(' / ')}',
+              key: const Key('multi-ai-risk-info'),
+              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w600, color: p.navy, height: 1.4),
+            ),
+            const SizedBox(height: 8),
+          ],
+          for (var i = 0; i < matches.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            _buildAiMatchBlock(context, i, matches[i], p),
+          ],
+          const SizedBox(height: 6),
+          Text(
+            '※ AI 판독은 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요.',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: p.ink3, height: 1.4),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAiMatchBlock(BuildContext context, int i, AiDbMatch m, AppPalette p) {
+    final g = m.guess;
+    final best = m.best;
+    final bestRules = best == null ? const <RedflagRule>[] : matchRedflagsForItems([best], limit: 1);
+    final guessLine = <String>[
+      '앞 ${g.frontImprint.trim().isEmpty ? '-' : g.frontImprint.trim()}',
+      '뒤 ${g.backImprint.trim().isEmpty ? '-' : g.backImprint.trim()}',
+      if (m.shape != null) m.shape!,
+      if (m.color != null) m.color!,
+      if (m.form != null) m.form!,
+      if (g.name.trim().isNotEmpty) '약품명 ${g.name.trim()}',
+    ].join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: Key('multi-ai-guess-$i'),
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+          decoration: BoxDecoration(
+            color: p.track,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: p.navy,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '#${i + 1}',
+                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'AI가 읽은 값',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.navy),
+                    ),
+                  ),
+                  if (g.confidence != null)
+                    Text(
+                      '확신도 ${(g.confidence! * 100).round()}%',
+                      style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w700, color: p.ink3),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                guessLine,
+                style: TextStyle(fontSize: 12.3, fontWeight: FontWeight.w700, color: p.ink, height: 1.4),
+              ),
+              if (g.note.trim().isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '메모: ${g.note.trim()}',
+                  style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w500, color: p.ink3, height: 1.4),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (best != null) ...[
+          Text(
+            m.matchedByName
+                ? '오프라인 DB 약품명 일치 ${m.result.totalCount}건 · 1순위'
+                : '오프라인 DB 일치 ${m.result.totalCount}건 · 1순위${m.relaxed ? ' (외형 조건을 빼고 각인만으로 대조)' : ''}',
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: p.greenFg),
+          ),
+          const SizedBox(height: 6),
+          PillResultCard(
+            key: Key('multi-ai-result-$i'),
+            item: best,
+            showMatchedNote: true,
+            riskRule: bestRules.isEmpty ? null : bestRules.first,
+            onTap: () => showPillDetailSheet(context, best, rules: bestRules),
+          ),
+          if (m.result.totalCount > 1) ...[
+            const SizedBox(height: 4),
+            Text(
+              '※ 후보 ${m.result.totalCount}건 중 1순위만 표시합니다. 낱알 1정 탭에서 각인으로 검색하면 더 많은 후보를 볼 수 있습니다.',
+              style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w500, color: p.ink3, height: 1.4),
+            ),
+          ],
+        ] else ...[
+          Container(
+            key: Key('multi-ai-nomatch-$i'),
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+            decoration: BoxDecoration(
+              color: p.amberSoft,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: p.amberBorder, width: 1),
+            ),
+            child: Text(
+              '오프라인 DB에서 일치하는 약을 찾지 못했습니다. AI 판독값을 참고해 아래 약품명 즉시 검색으로 이름을 직접 확인해 보세요.',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.amberFg, height: 1.4),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+// ─────────────────── v9: 약포지의 낱알 총 개수 — 단일 1줄 스테퍼 카드 ───────────────────
+
+/// 「약포지의 낱알 총 개수」 단일 1줄 스테퍼 카드
+/// · 왼쪽: 라벨 '약포지의 낱알 총 개수'
+/// · 오른쪽: [-] {count}정 [+] 수동 스테퍼 (기본 4정 · 1 ~ 20정)
+///   - BookmarkStore와 분리 — 이 카드에 전달된 count만 표시한다
+///   - 1정에서 [-] 비활성, 20정에서 [+] 비활성 (범위를 넘지 않음)
+///   - isAnalyzing == true(2단계 AI 사진 판독 중)일 때만 개수 오른쪽([+] 버튼 왼쪽)에
+///     작은 회색 원형 로딩 스피너 (15px · strokeWidth 2.2) — 평소(false)에는 표시하지 않는다
+class PillCountCheckCard extends StatelessWidget {
+  final int count;
+
+  /// 2단계 AI 사진 판독 중일 때만 true (기본값 false) — true일 때만 스피너가 돈다.
+  final bool isAnalyzing;
+
+  /// [-] / [+] 버튼을 눌렀을 때 다음 개수 (1 ~ 20 범위로 계산된 값)를 전달한다.
+  final ValueChanged<int>? onCountChanged;
+
+  const PillCountCheckCard({
+    super.key,
+    required this.count,
+    this.isAnalyzing = false,
+    this.onCountChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final canMinus = count > pillTotalMin && onCountChanged != null;
+    final canPlus = count < pillTotalMax && onCountChanged != null;
+
+    return HairlineCard(
+      key: const Key('multi-pill-counter-card'),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '약포지의 낱알 총 개수',
+              key: const Key('multi-pill-counter-label'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.2,
+                fontWeight: FontWeight.w800,
+                color: p.ink,
+                letterSpacing: -0.3,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          _CountStepButton(
+            key: const Key('multi-pill-minus'),
+            icon: Icons.remove_rounded,
+            semanticsLabel: '개수 줄이기',
+            enabled: canMinus,
+            onTap: canMinus ? () => onCountChanged!(count - 1) : null,
+          ),
+          SizedBox(
+            width: 42,
+            child: Center(
+              child: Text(
+                '$count정',
+                key: const Key('multi-pill-counter-text'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: p.ink,
+                  letterSpacing: -0.2,
+                ),
+              ),
+            ),
+          ),
+          if (isAnalyzing) ...[
+            const SizedBox(width: 5),
+            SizedBox(
+              key: const Key('multi-pill-spinner'),
+              width: 15,
+              height: 15,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: p.ink3,
+                backgroundColor: Colors.transparent,
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
+          _CountStepButton(
+            key: const Key('multi-pill-plus'),
+            icon: Icons.add_rounded,
+            semanticsLabel: '개수 늘리기',
+            enabled: canPlus,
+            onTap: canPlus ? () => onCountChanged!(count + 1) : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// [-] / [+] 수동 카운터 스테퍼 버튼 (비활성 시 흐린 색 · 탭 불가)
+class _CountStepButton extends StatelessWidget {
+  final IconData icon;
+  final String semanticsLabel;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  const _CountStepButton({
+    super.key,
+    required this.icon,
+    required this.semanticsLabel,
+    required this.enabled,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: semanticsLabel,
+      child: Material(
+        color: p.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: enabled ? p.lineStrong : p.line, width: 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          child: SizedBox(
+            width: 32,
+            height: 32,
+            child: Icon(icon, size: 18, color: enabled ? p.navy : p.ink3),
+          ),
+        ),
+      ),
+    );
+  }
+}

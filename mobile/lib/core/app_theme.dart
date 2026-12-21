@@ -1,0 +1,389 @@
+// 119 약물스캔 — 색 팔레트 · Material 3 테마(라이트/다크) · 공통 인풋 데코레이션.
+// 라이트 토큰: 캔버스 #F7F8FA · 카드 #FFFFFF + 1px #E2E8F0 · 딥 네이비 #1E3A8A · 119 레드 #DC2626
+// 다크 토큰  : 캔버스 #0B1120 · 카드 #111827 + 1px #334155 · 텍스트 #F8FAFC · 강조 #93C5FD
+
+import 'package:flutter/material.dart';
+
+/// 라이트 모드 기본 색 상수 (정적 값 · 그라데이션 등 컨텍스트 밖에서도 쓰는 값)
+class AppColors {
+  static const Color canvas = Color(0xFFF7F8FA);
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color line = Color(0xFFE2E8F0);
+  static const Color lineStrong = Color(0xFFCBD5E1);
+  static const Color ink = Color(0xFF0F172A);
+  static const Color ink2 = Color(0xFF475569);
+  static const Color ink3 = Color(0xFF94A3B8);
+  static const Color navy = Color(0xFF1E3A8A);
+  static const Color navyDark = Color(0xFF172554);
+  static const Color navySoft = Color(0xFFEFF6FF);
+  static const Color navyBorder = Color(0xFFBFDBFE);
+  static const Color red = Color(0xFFDC2626);
+  static const Color redDark = Color(0xFFB91C1C);
+  static const Color redSoft = Color(0xFFFEF2F2);
+  static const Color redBorder = Color(0xFFFCA5A5);
+  static const Color amber = Color(0xFFB45309);
+  static const Color amberFg = Color(0xFF92400E);
+  static const Color amberSoft = Color(0xFFFFFBEB);
+  static const Color amberBorder = Color(0xFFFCD34D);
+  static const Color green = Color(0xFF15803D);
+  static const Color greenFg = Color(0xFF15803D);
+  static const Color greenSoft = Color(0xFFF0FDF4);
+  static const Color greenBorder = Color(0xFF86EFAC);
+  static const Color track = Color(0xFFF1F5F9);
+
+  // 다크 모드 기준 토큰 (스플래시 · 시스템 UI 등 참고용)
+  static const Color darkCanvas = Color(0xFF0B1120);
+  static const Color darkSurface = Color(0xFF111827);
+}
+
+/// 화면 밝기에 따라 달라지는 의미 색 토큰 모음.
+/// `AppPalette.of(context)`로 읽어 라이트/다크 모드를 모두 지원한다.
+@immutable
+class AppPalette extends ThemeExtension<AppPalette> {
+  final bool isDark;
+  final Color canvas;
+  final Color surface;
+  final Color sheet;
+  final Color inputFill;
+  final Color line;
+  final Color lineStrong;
+  final Color ink;
+  final Color ink2;
+  final Color ink3;
+
+  /// 버튼 · 선택 칩 배경 (흰 글씨와 함께 쓰는 진한 강조색)
+  final Color primary;
+
+  /// 밝은 배경 위 텍스트 · 아이콘 · 테두리 강조색
+  final Color navy;
+  final Color navySoft;
+  final Color navyBorder;
+
+  final Color red;
+
+  /// 붉은 소프트 배경 위 글자색
+  final Color redDark;
+  final Color redSoft;
+  final Color redBorder;
+
+  /// 경고 배너 배경 (흰 글씨와 함께 쓰는 값)
+  final Color amber;
+
+  /// 주황 소프트 배경 위 글자 · 아이콘
+  final Color amberFg;
+  final Color amberSoft;
+  final Color amberBorder;
+
+  /// 성공 버튼 배경 (흰 글씨와 함께 쓰는 값)
+  final Color green;
+
+  /// 초록 소프트 배경 위 글자
+  final Color greenFg;
+  final Color greenSoft;
+  final Color greenBorder;
+
+  final Color track;
+
+  const AppPalette({
+    required this.isDark,
+    required this.canvas,
+    required this.surface,
+    required this.sheet,
+    required this.inputFill,
+    required this.line,
+    required this.lineStrong,
+    required this.ink,
+    required this.ink2,
+    required this.ink3,
+    required this.primary,
+    required this.navy,
+    required this.navySoft,
+    required this.navyBorder,
+    required this.red,
+    required this.redDark,
+    required this.redSoft,
+    required this.redBorder,
+    required this.amber,
+    required this.amberFg,
+    required this.amberSoft,
+    required this.amberBorder,
+    required this.green,
+    required this.greenFg,
+    required this.greenSoft,
+    required this.greenBorder,
+    required this.track,
+  });
+
+  static const AppPalette light = AppPalette(
+    isDark: false,
+    canvas: AppColors.canvas,
+    surface: AppColors.surface,
+    sheet: AppColors.surface,
+    inputFill: Color(0xFFFFFFFF),
+    line: AppColors.line,
+    lineStrong: AppColors.lineStrong,
+    ink: AppColors.ink,
+    ink2: AppColors.ink2,
+    ink3: AppColors.ink3,
+    primary: AppColors.navy,
+    navy: AppColors.navy,
+    navySoft: AppColors.navySoft,
+    navyBorder: AppColors.navyBorder,
+    red: AppColors.red,
+    redDark: AppColors.redDark,
+    redSoft: AppColors.redSoft,
+    redBorder: AppColors.redBorder,
+    amber: AppColors.amber,
+    amberFg: AppColors.amberFg,
+    amberSoft: AppColors.amberSoft,
+    amberBorder: AppColors.amberBorder,
+    green: AppColors.green,
+    greenFg: AppColors.greenFg,
+    greenSoft: AppColors.greenSoft,
+    greenBorder: AppColors.greenBorder,
+    track: AppColors.track,
+  );
+
+  /// 다크 모드 토큰 — 웹앱 v1.4-T 다크모드 팔레트와 동일한 색감
+  static const AppPalette dark = AppPalette(
+    isDark: true,
+    canvas: AppColors.darkCanvas, // #0B1120
+    surface: AppColors.darkSurface, // #111827
+    sheet: Color(0xFF111827),
+    inputFill: Color(0xFF1E293B),
+    line: Color(0xFF334155),
+    lineStrong: Color(0xFF475569),
+    ink: Color(0xFFF8FAFC),
+    ink2: Color(0xFFCBD5E1),
+    ink3: Color(0xFF94A3B8),
+    primary: Color(0xFF2563EB),
+    navy: Color(0xFF93C5FD),
+    navySoft: Color(0xFF172554),
+    navyBorder: Color(0xFF1E40AF),
+    red: Color(0xFFDC2626),
+    redDark: Color(0xFFFCA5A5),
+    redSoft: Color(0xFF3B1518),
+    redBorder: Color(0xFF7F1D1D),
+    amber: Color(0xFFB45309),
+    amberFg: Color(0xFFFBBF24),
+    amberSoft: Color(0xFF3A2A12),
+    amberBorder: Color(0xFF92400E),
+    green: Color(0xFF15803D),
+    greenFg: Color(0xFF86EFAC),
+    greenSoft: Color(0xFF10301F),
+    greenBorder: Color(0xFF166534),
+    track: Color(0xFF1E293B),
+  );
+
+  static AppPalette of(BuildContext context) =>
+      Theme.of(context).extension<AppPalette>() ?? light;
+
+  @override
+  AppPalette copyWith({
+    bool? isDark,
+    Color? canvas,
+    Color? surface,
+    Color? sheet,
+    Color? inputFill,
+    Color? line,
+    Color? lineStrong,
+    Color? ink,
+    Color? ink2,
+    Color? ink3,
+    Color? primary,
+    Color? navy,
+    Color? navySoft,
+    Color? navyBorder,
+    Color? red,
+    Color? redDark,
+    Color? redSoft,
+    Color? redBorder,
+    Color? amber,
+    Color? amberFg,
+    Color? amberSoft,
+    Color? amberBorder,
+    Color? green,
+    Color? greenFg,
+    Color? greenSoft,
+    Color? greenBorder,
+    Color? track,
+  }) {
+    return AppPalette(
+      isDark: isDark ?? this.isDark,
+      canvas: canvas ?? this.canvas,
+      surface: surface ?? this.surface,
+      sheet: sheet ?? this.sheet,
+      inputFill: inputFill ?? this.inputFill,
+      line: line ?? this.line,
+      lineStrong: lineStrong ?? this.lineStrong,
+      ink: ink ?? this.ink,
+      ink2: ink2 ?? this.ink2,
+      ink3: ink3 ?? this.ink3,
+      primary: primary ?? this.primary,
+      navy: navy ?? this.navy,
+      navySoft: navySoft ?? this.navySoft,
+      navyBorder: navyBorder ?? this.navyBorder,
+      red: red ?? this.red,
+      redDark: redDark ?? this.redDark,
+      redSoft: redSoft ?? this.redSoft,
+      redBorder: redBorder ?? this.redBorder,
+      amber: amber ?? this.amber,
+      amberFg: amberFg ?? this.amberFg,
+      amberSoft: amberSoft ?? this.amberSoft,
+      amberBorder: amberBorder ?? this.amberBorder,
+      green: green ?? this.green,
+      greenFg: greenFg ?? this.greenFg,
+      greenSoft: greenSoft ?? this.greenSoft,
+      greenBorder: greenBorder ?? this.greenBorder,
+      track: track ?? this.track,
+    );
+  }
+
+  @override
+  AppPalette lerp(covariant ThemeExtension<AppPalette>? other, double t) {
+    if (other is! AppPalette) return this;
+    return t < 0.5 ? this : other;
+  }
+}
+
+ThemeData buildAppTheme(Brightness brightness) {
+  final p = brightness == Brightness.dark ? AppPalette.dark : AppPalette.light;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: p.primary,
+    brightness: brightness,
+  ).copyWith(
+    primary: p.primary,
+    onPrimary: Colors.white,
+    secondary: p.red,
+    onSecondary: Colors.white,
+    surface: p.surface,
+    onSurface: p.ink,
+    error: p.red,
+    onError: Colors.white,
+    outlineVariant: p.line,
+  );
+
+  return ThemeData(
+    useMaterial3: true,
+    brightness: brightness,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: p.canvas,
+    splashFactory: InkRipple.splashFactory,
+    dividerTheme: DividerThemeData(color: p.line, thickness: 1, space: 1),
+    textTheme: TextTheme(
+      headlineSmall: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: p.ink, height: 1.25),
+      titleLarge: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: p.ink, height: 1.3),
+      titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: p.ink, height: 1.35),
+      titleSmall: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: p.ink, height: 1.35),
+      bodyLarge: TextStyle(fontSize: 15, color: p.ink, height: 1.5),
+      bodyMedium: TextStyle(fontSize: 14, color: p.ink2, height: 1.5),
+      bodySmall: TextStyle(fontSize: 12.5, color: p.ink2, height: 1.45),
+      labelLarge: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: p.ink),
+      labelMedium: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: p.ink),
+      labelSmall: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.ink),
+    ),
+    iconTheme: IconThemeData(color: p.ink2),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: p.primary,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: p.lineStrong,
+        disabledForegroundColor: Colors.white,
+        minimumSize: const Size.fromHeight(52),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: p.ink,
+        backgroundColor: p.surface,
+        minimumSize: const Size.fromHeight(52),
+        side: BorderSide(color: p.lineStrong, width: 1.2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: p.surface,
+      selectedColor: p.primary,
+      disabledColor: p.track,
+      side: BorderSide(color: p.lineStrong),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      labelStyle: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.ink),
+      secondaryLabelStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.white),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: const WidgetStatePropertyAll(Colors.white),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? p.primary : p.lineStrong,
+      ),
+      trackOutlineColor: WidgetStatePropertyAll(
+        p.isDark ? const Color(0xFF94A3B8) : const Color(0xFF94A3B8),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: p.isDark ? const Color(0xFF334155) : p.ink,
+      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: p.sheet,
+      surfaceTintColor: Colors.transparent,
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: p.surface,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: p.navySoft,
+      elevation: 0,
+      height: 68,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontSize: 11.5,
+          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+          color: selected ? p.navy : p.ink2,
+        );
+      }),
+      iconTheme: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return IconThemeData(size: 24, color: selected ? p.navy : p.ink3);
+      }),
+    ),
+    extensions: [p],
+  );
+}
+
+InputDecoration appInputDecoration(
+  AppPalette p, {
+  required String hintText,
+  Widget? prefixIcon,
+  Widget? suffixIcon,
+  String? helperText,
+  String? counterText,
+}) {
+  OutlineInputBorder border(Color color, [double width = 1.2]) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  return InputDecoration(
+    hintText: hintText,
+    hintStyle: TextStyle(color: p.ink3, fontSize: 14.5, fontWeight: FontWeight.w500),
+    prefixIcon: prefixIcon,
+    suffixIcon: suffixIcon,
+    helperText: helperText,
+    helperMaxLines: 3,
+    counterText: counterText,
+    filled: true,
+    fillColor: p.inputFill,
+    isDense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+    enabledBorder: border(p.lineStrong),
+    focusedBorder: border(p.navy, 1.6),
+    disabledBorder: border(p.line),
+    errorBorder: border(p.red),
+    focusedErrorBorder: border(p.red, 1.6),
+  );
+}

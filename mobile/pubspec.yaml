@@ -1,0 +1,29 @@
+name: pillscan119
+description: "119 약물스캔 — 구급 현장 약물 식별 Flutter 네이티브 앱 (v2.13)"
+publish_to: 'none'
+version: 2.13.0+213
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  image_picker: ^1.1.2
+  vibration: ^3.0.0
+  url_launcher: ^6.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/pills_db.json.gz
+    - assets/gg_fire_logo.png
+    - assets/gg_fire_logo_full.png
+    - assets/gg_fire_symbol.png
+    - assets/icon.png
