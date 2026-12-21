@@ -1,4 +1,5 @@
-// 119 약물스캔 — AI가 읽은 값(각인·외형·약품명)을 오프라인 식약처 DB(25,551건)와 대조하는 도우미 (v2.21)
+// 119 약물스캔 — AI가 읽은 값(각인·외형·약품명)을 오프라인 식약처 DB(25,551건)와 대조하는 도우미 (v2.23)
+// · v2.23: AI 응답의 분할선(line)·보조색상(color2)까지 대조 조건에 반영, 저신뢰 자동 재판독(다수결) 도우미 추가.
 // · AI는 "읽기"만 맡고, 최종 후보 매칭은 0.06초 오프라인 내장 DB가 처리한다.
 // · AI가 돌려준 모양·주색상·제형 문자열은 앱 필터 선택지(shapeOptions · colorOptions · formOptions)에
 //   맞춰 정규화한 뒤 대조한다. 선택지에 맞출 수 없으면 그 조건은 빼고 각인으로만 찾는다.
@@ -9,6 +10,10 @@
 import 'ai_vision_client.dart';
 import 'guidelines_data.dart';
 import 'pill_engine.dart';
+
+/// v2.23 — 저신뢰 판독 시 같은 사진을 추가로 읽는 횟수 (1차 + 2회 추가 = 최대 3회 다수결)
+const int aiRereadExtraCount = 2;
+const int aiRereadMaxReadings = 3;
 
 /// 모양·제형에서 자주 나오는 다른 표현 → 앱 선택지
 const Map<String, String> _shapeAliases = {
@@ -127,6 +132,10 @@ class AiDbMatch {
   final String? color;
   final String? form;
 
+  /// v2.23 — 정규화된 보조색상 · 분할선 (모름/미기재면 null)
+  final String? color2;
+  final String? line;
+
   /// 외형 조건을 빼고 각인만으로 다시 찾았는지 (또는 약품명으로 대체했는지)
   final bool relaxed;
 
@@ -142,6 +151,8 @@ class AiDbMatch {
     this.shape,
     this.color,
     this.form,
+    this.color2,
+    this.line,
     this.relaxed = false,
     this.matchedByName = false,
     this.autoCorrection,
@@ -325,7 +336,7 @@ ImprintAutoCorrection? findAutoCorrectedImprintMatch(
 }
 
 /// AI가 읽은 알약 1개를 오프라인 DB와 대조한다.
-/// 1) 앞·뒤 각인 + (맞춰진) 모양·주색상·제형으로 정확/부분 매칭 (v2.21: 유사문자 자동 fallback 제외)
+/// 1) 앞·뒤 각인 + (맞춰진) 모양·주색상·보조색상·제형·분할선으로 정확/부분 매칭 (v2.21: 유사문자 자동 fallback 제외)
 /// 2) 0건이면 외형 조건을 빼고 각인만으로 재검색
 /// 3) 앞·뒤 둘 다 있어도 0건이면 앞 각인만으로 재검색
 /// 4) v2.21: 그래도 0건이고 각인이 2글자 이상이면 혼동 그룹 1글자 치환 후보로 자동 재검색
@@ -333,7 +344,10 @@ ImprintAutoCorrection? findAutoCorrectedImprintMatch(
 AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
   final shape = matchAiOptionValue(guess.shape, shapeOptions);
   final color = matchAiOptionValue(guess.color, colorOptions);
+  final color2 = matchAiOptionValue(guess.color2, colorOptions);
   final form = matchAiOptionValue(guess.form, formOptions);
+  final lineNorm = normalizeLineValue(guess.line);
+  final line = (lineNorm != null && lineNorm != lineUnknown) ? lineNorm : null;
   final front = guess.frontImprint.trim();
   final back = guess.backImprint.trim();
   final name = guess.name.trim();
@@ -350,15 +364,17 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
       backTxt: back,
       shape: shape,
       color: color,
+      color2: color2,
       form: form,
+      line: line,
       nameHint: name,
       allowSimilar: false,
     );
-    if (res.totalCount > 0 && (shape != null || color != null || form != null) && !res.isStrictMatch) {
+    if (res.totalCount > 0 && (shape != null || color != null || color2 != null || form != null) && !res.isStrictMatch) {
       // 외형 조건을 모두 만족하는 결과가 없어 각인만으로 대조한 fallback 결과를 쓰는 중
       relaxed = true;
     }
-    if (res.totalCount == 0 && (shape != null || color != null || form != null)) {
+    if (res.totalCount == 0 && (shape != null || color != null || color2 != null || form != null || line != null)) {
       relaxed = true;
       res = searchLocalPillDb(db, frontTxt: front, backTxt: back, nameHint: name, allowSimilar: false);
     }
@@ -375,6 +391,8 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
         shape: shape,
         color: color,
         form: form,
+        line: line,
+        color2: color2,
         nameHint: name,
       );
       if (corrected != null) {
@@ -400,10 +418,152 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
     shape: shape,
     color: color,
     form: form,
+    color2: color2,
+    line: line,
     relaxed: relaxed,
     matchedByName: matchedByName,
     autoCorrection: autoCorrection,
   );
+}
+
+/// v2.23 — 낱알 1정 AI 판독 1건을 현재 선택 조건 없이 DB와 대조해 본 결과 (저신뢰 자동 재판독 판단용)
+class AiDbProbe {
+  final PillSearchResult result;
+  final String? shape;
+  final String? color;
+  final String? color2;
+  final String? form;
+  final String? line;
+  final String frontTxt;
+  final String backTxt;
+
+  const AiDbProbe({
+    required this.result,
+    this.shape,
+    this.color,
+    this.color2,
+    this.form,
+    this.line,
+    required this.frontTxt,
+    required this.backTxt,
+  });
+
+  int get totalCount => result.totalCount;
+  List<PillItem> get items => result.items;
+
+  /// v2.23 — 이 1차 판독이 불확실해 자동 재판독이 필요한지
+  bool get isLowConfidence => isLowConfidenceAiReading(
+        frontImprint: frontTxt,
+        backImprint: backTxt,
+        line: line,
+        color: color,
+        shape: shape,
+        form: form,
+        dbTotal: result.totalCount,
+        dbItems: result.items,
+      );
+}
+
+/// v2.23 — AI 판독 1건(낱알 1정)을 DB와 대조해 본다 (검색 실행과 별개의 저신뢰 판단용 probe)
+AiDbProbe probeAiSingleReading(List<PillItem> db, AiSinglePillResult r) {
+  final inputs = normalizeImprintInputs(r.frontImprint, r.backImprint, r.line);
+  final lineNorm = normalizeLineValue(inputs.effectiveLine);
+  final lineForCond = (lineNorm != null && lineNorm != lineUnknown) ? lineNorm : null;
+  final shape = matchAiOptionValue(r.shape, shapeOptions);
+  final color = matchAiOptionValue(r.color, colorOptions);
+  final color2 = matchAiOptionValue(r.color2, colorOptions);
+  final form = matchAiOptionValue(r.form, formOptions);
+  final res = searchLocalPillDb(
+    db,
+    frontTxt: inputs.front,
+    backTxt: inputs.back,
+    shape: shape,
+    color: color,
+    color2: color2,
+    form: form,
+    line: lineForCond,
+    allowSimilar: false,
+  );
+  return AiDbProbe(
+    result: res,
+    shape: shape,
+    color: color,
+    color2: color2,
+    form: form,
+    line: lineNorm,
+    frontTxt: inputs.front,
+    backTxt: inputs.back,
+  );
+}
+
+/// v2.23 — 다중 스캔 AI 대조 결과 1건이 저신뢰인지 (각인 없음 · 분할선 모름 · 외형 모두 모름 · DB 0건 · 후보 6건 이상 + 이름 불일치)
+bool isLowConfidenceAiMatch(AiDbMatch m) => isLowConfidenceAiReading(
+      frontImprint: m.guess.frontImprint,
+      backImprint: m.guess.backImprint,
+      line: m.line ?? m.guess.line,
+      color: m.color,
+      shape: m.shape,
+      form: m.form,
+      dbTotal: m.result.totalCount,
+      dbItems: m.result.items,
+      nameHint: m.guess.name,
+    );
+
+/// v2.23 — 다중 스캔 1차 판독 결과 전체가 저신뢰인지 (비어 있거나 한 알이라도 저신뢰면 true)
+bool isLowConfidenceMultiResult(AiMultiPillResult res, List<AiDbMatch> matches) {
+  if (res.pills.isEmpty || matches.isEmpty) return true;
+  return matches.any(isLowConfidenceAiMatch);
+}
+
+/// v2.23 — 낱알 1정 1~3회 판독을 필드별 다수결로 합친다 (웹앱 app.py 다수결 이식)
+/// · 분할선은 과반이 없으면 '모름'으로 둔다. 나머지 필드는 과반이 없으면 1차 판독값.
+AiSinglePillResult mergeSingleReadings(List<AiSinglePillResult> readings) {
+  if (readings.isEmpty) return const AiSinglePillResult();
+  if (readings.length == 1) return readings.first;
+  final first = readings.first;
+  return AiSinglePillResult(
+    frontImprint: majorityPick([for (final r in readings) r.frontImprint], first.frontImprint),
+    backImprint: majorityPick([for (final r in readings) r.backImprint], first.backImprint),
+    shape: majorityPick([for (final r in readings) r.shape], first.shape),
+    color: majorityPick([for (final r in readings) r.color], first.color),
+    color2: majorityPick([for (final r in readings) r.color2], first.color2),
+    form: majorityPick([for (final r in readings) r.form], first.form),
+    line: majorityPick([for (final r in readings) r.line], lineUnknown),
+    confidence: first.confidence,
+    note: first.note,
+  );
+}
+
+/// v2.23 — 다중 스캔 1~3회 판독을 알약 순서별로 필드별 다수결 합치기
+AiMultiPillResult mergeMultiReadings(List<AiMultiPillResult> readings) {
+  if (readings.isEmpty) return const AiMultiPillResult(pills: []);
+  if (readings.length == 1) return readings.first;
+  var maxCount = 0;
+  for (final r in readings) {
+    if (r.pills.length > maxCount) maxCount = r.pills.length;
+  }
+  final merged = <AiPillGuess>[];
+  for (var i = 0; i < maxCount; i++) {
+    final present = <AiPillGuess>[];
+    for (final r in readings) {
+      if (i < r.pills.length) present.add(r.pills[i]);
+    }
+    if (present.isEmpty) continue;
+    final first = present.first;
+    merged.add(AiPillGuess(
+      name: majorityPick([for (final g in present) g.name], first.name),
+      frontImprint: majorityPick([for (final g in present) g.frontImprint], first.frontImprint),
+      backImprint: majorityPick([for (final g in present) g.backImprint], first.backImprint),
+      shape: majorityPick([for (final g in present) g.shape], first.shape),
+      color: majorityPick([for (final g in present) g.color], first.color),
+      color2: majorityPick([for (final g in present) g.color2], first.color2),
+      form: majorityPick([for (final g in present) g.form], first.form),
+      line: majorityPick([for (final g in present) g.line], lineUnknown),
+      confidence: first.confidence,
+      note: first.note,
+    ));
+  }
+  return AiMultiPillResult(pills: merged, note: readings.first.note);
 }
 
 /// 처방전에서 AI가 읽은 약품명 1개와 오프라인 DB 대조 결과

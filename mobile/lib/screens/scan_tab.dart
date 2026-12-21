@@ -186,7 +186,15 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
     }
     ScanImage? image;
     try {
-      image = fromCamera ? await services.picker.captureFromCamera() : await services.picker.pickFromGallery();
+      // v2.23 — 처방전은 1024px · 품질 78 유지 + EXIF 회전만 반영 (ImagePickerAdapter 전용 메서드)
+      final picker = services.picker;
+      if (picker is ImagePickerAdapter) {
+        image = fromCamera
+            ? await picker.capturePrescriptionFromCamera()
+            : await picker.pickPrescriptionFromGallery();
+      } else {
+        image = fromCamera ? await picker.captureFromCamera() : await picker.pickFromGallery();
+      }
     } on AiVisionException catch (e) {
       if (!mounted) return;
       setState(() {

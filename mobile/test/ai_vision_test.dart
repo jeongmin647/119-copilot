@@ -784,7 +784,7 @@ void main() {
       final picker = _FakePicker();
       await _pumpShell(tester, client: client, picker: picker, size: const Size(320, 568), dark: true);
       expect(tester.takeException(), isNull);
-      expect(appVersion, 'v2.22');
+      expect(appVersion, 'v2.23');
       expect(find.byType(AppShell), findsOneWidget);
 
       // v2.19: 낱알 1정 카드의 [AI 설정] 링크는 숨김
@@ -854,6 +854,7 @@ void main() {
           shape: '원형',
           color: '분홍',
           form: '정제',
+          line: '없음',
           confidence: 0.91,
           note: '각인이 선명함',
         );
@@ -910,6 +911,7 @@ void main() {
           shape: '장방형',
           color: '하양',
           form: '정제',
+          line: '없음',
         );
       final picker = _FakePicker();
       await _pumpShell(tester, client: client, picker: picker);
@@ -995,8 +997,8 @@ void main() {
         ..gate = Completer<void>()
         ..multiResult = const AiMultiPillResult(
           pills: [
-            AiPillGuess(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제', confidence: 0.9),
-            AiPillGuess(frontImprint: 'TYLENOL', backImprint: '500', shape: '장방형', color: '하양', form: '정제', confidence: 0.8),
+            AiPillGuess(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제', line: '없음', confidence: 0.9),
+            AiPillGuess(frontImprint: 'TYLENOL', backImprint: '500', shape: '장방형', color: '하양', form: '정제', line: '없음', confidence: 0.8),
           ],
           note: '2정 확인',
         );
@@ -1086,7 +1088,7 @@ void main() {
       await _tap(tester, find.byKey(const Key('multi-ai-run')));
       await _pumpUntil(tester, () => find.byKey(const Key('multi-ai-error')).evaluate().isNotEmpty);
       await _settle(tester);
-      expect(client.multiCalls, 1);
+      expect(client.multiCalls, 3, reason: 'v2.23: 알약 0정(저신뢰) → 자동 재판독 2회 추가(최대 3회 다수결)');
       expect(find.textContaining('사진에서 알약을 찾지 못했습니다'), findsOneWidget);
       expect(find.textContaining('알약이 보이지 않음'), findsOneWidget);
       expect(find.byKey(const Key('multi-ai-result-card')), findsNothing);
@@ -1276,6 +1278,7 @@ void main() {
           shape: '원형',
           color: '분홍',
           form: '정제',
+          line: '없음',
         );
       final picker = _FakePicker()..cameraImage = ScanImage(bytes: imgA, mimeType: 'image/png', name: 'pill.png');
       await _pumpShell(tester, client: client, picker: picker);
@@ -1336,7 +1339,7 @@ void main() {
       final client = _FakeAiClient()
         ..gate = Completer<void>()
         ..multiResult = const AiMultiPillResult(pills: [
-          AiPillGuess(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제'),
+          AiPillGuess(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제', line: '없음'),
         ]);
       final picker = _FakePicker()..cameraImage = ScanImage(bytes: imgA, mimeType: 'image/png');
       await _pumpShell(tester, client: client, picker: picker, tab: AppTab.multiScan);
@@ -1787,10 +1790,14 @@ void main() {
       expect(buildLocalHealthUrl('   '), '');
     });
 
-    test('기본 타임아웃 35초 · 사진 전송 최적화 상수(1024px · 품질 78)', () {
+    test('기본 타임아웃 35초 · 사진 전송 최적화 상수(v2.23: 1600px · 품질 85 · 처방전 1024px · 품질 78)', () {
       expect(HttpAiVisionClient().warmUpTimeout, const Duration(seconds: 35));
-      expect(scanImageMaxEdge, 1024);
-      expect(scanImageQuality, 78);
+      expect(scanImageMaxEdge, 1600);
+      expect(scanImageQuality, 85);
+      expect(scanImageContrast, 1.35);
+      expect(scanImageSharpness, 1.6);
+      expect(rxScanImageMaxEdge, 1024);
+      expect(rxScanImageQuality, 78);
     });
 
     test('warmUpServer — localOpenAi 모드 + 주소 있음 → {root}/health 로 GET 1회 (httpGetSender)', () async {
@@ -1864,17 +1871,30 @@ void main() {
       await expectLater(unexpected.warmUpServer(local), completes);
     });
 
-    test('ImagePickerAdapter — 촬영·사진첩 선택 모두 maxWidth/maxHeight 1024 · imageQuality 78', () async {
+    test('ImagePickerAdapter — 낱알·다중 1600px · 품질 85 / 처방전 1024px · 품질 78', () async {
       final rec = _RecordingImagePicker();
       final adapter = ImagePickerAdapter(picker: rec);
       expect(await adapter.captureFromCamera(), isNull, reason: '취소(null)면 null 반환');
       expect(rec.calls, 1);
       expect(rec.lastSource, ImageSource.camera);
+      expect(rec.lastMaxWidth, 1600);
+      expect(rec.lastMaxHeight, 1600);
+      expect(rec.lastImageQuality, 85);
+      expect(await adapter.pickFromGallery(), isNull);
+      expect(rec.calls, 2);
+      expect(rec.lastSource, ImageSource.gallery);
+      expect(rec.lastMaxWidth, 1600);
+      expect(rec.lastMaxHeight, 1600);
+      expect(rec.lastImageQuality, 85);
+      // v2.23 — 처방전 전용은 기존 1024px · 품질 78 유지
+      expect(await adapter.capturePrescriptionFromCamera(), isNull);
+      expect(rec.calls, 3);
+      expect(rec.lastSource, ImageSource.camera);
       expect(rec.lastMaxWidth, 1024);
       expect(rec.lastMaxHeight, 1024);
       expect(rec.lastImageQuality, 78);
-      expect(await adapter.pickFromGallery(), isNull);
-      expect(rec.calls, 2);
+      expect(await adapter.pickPrescriptionFromGallery(), isNull);
+      expect(rec.calls, 4);
       expect(rec.lastSource, ImageSource.gallery);
       expect(rec.lastMaxWidth, 1024);
       expect(rec.lastMaxHeight, 1024);

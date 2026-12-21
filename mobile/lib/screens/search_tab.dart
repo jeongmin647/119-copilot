@@ -29,6 +29,7 @@ import '../core/pill_engine.dart';
 import '../core/recent_pills_store.dart';
 import '../widgets/ai_scan_card.dart';
 import '../widgets/common.dart';
+import '../widgets/misread_report_sheet.dart';
 import 'pill_detail_sheet.dart';
 
 class PillSearchTab extends StatefulWidget {
@@ -80,6 +81,11 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
   String? _aiError;
   bool _aiNeedsSettings = false;
   AiSinglePillResult? _aiLastResult;
+
+  /// v2.23 — 저신뢰 자동 재판독(최대 3회 다수결) 결과 · 마지막 판독 모델명 (오인식 신고용)
+  bool _aiLowConfidenceReread = false;
+  int _aiReadCount = 1;
+  String _aiModelLabel = '';
 
   /// v2.20 — 낱알 1정 앞면 사진 (기존 v2.11 미리보기 바이트 그대로 · AI로 전송하는 바이트)
   Uint8List? _aiFrontBytes;
@@ -214,13 +220,13 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       );
     }
 
-    // 정확 일치가 하나도 없거나(0건) 유사문자 보정에만 의존한 결과면,
-    // 유사문자(0↔O · 1↔I↔L · 8↔B · 5↔S · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R)를
-    // 실제 DB 각인으로 바꿔 본 1탭 제안을 만든다. (자동 보정으로 찾은 경우 생략)
-    final hasExactItem = rawResult.items.any((it) => !it.matchedNote.contains('유사문자 보정'));
+    // 정확 일치가 1건 이상 있어도 혼동 문자(H↔N·6↔9·M↔W 등)를 1글자 바꾸면 다른 DB 각인이 되는
+    // '혼동 이웃'이 있으면 항상 '혹시 이 각인인가요?' 1탭 칩을 보여 준다. (자동 보정은 기존처럼 0건일 때만)
+    // 정확 일치가 1건 이상 있어도 혼동 이웃이 있으면 '혹시 이 각인인가요?' 1탭 칩을 보여 준다 (v2.23 H7).
     var suggestions = const <ImprintSuggestion>[];
     var result = autoCorr?.result ?? rawResult;
-    if (autoCorr == null && (rawResult.totalCount == 0 || !hasExactItem)) {
+    final hasImprintInput = inputs.front.isNotEmpty || inputs.back.isNotEmpty;
+    if (autoCorr == null && hasImprintInput) {
       suggestions = suggestConfusableImprints(
         widget.db,
         frontTxt: inputs.front,
@@ -339,6 +345,9 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _aiLastResult = null;
       _aiError = null;
       _aiNeedsSettings = false;
+      _aiLowConfidenceReread = false;
+      _aiReadCount = 1;
+      _aiModelLabel = '';
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
@@ -443,12 +452,24 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     final hasBack = _aiBackBytes != null;
     Widget? footer;
     if (res != null && _aiError == null && !_aiBusy) {
-      footer = KeyedSubtree(
-        key: const Key('search-ai-result'),
-        child: AiResultLine(
-          text: _describeAiSingleResult(res),
-          detail: _aiDetailLine(res),
-        ),
+      footer = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          KeyedSubtree(
+            key: const Key('search-ai-result'),
+            child: AiResultLine(
+              text: _describeAiSingleResult(res),
+              detail: _aiDetailLine(res),
+            ),
+          ),
+          if (_aiLowConfidenceReread) ...[
+            const SizedBox(height: 6),
+            AiRereadBanner(
+              key: const Key('search-ai-reread'),
+              readCount: _aiReadCount,
+            ),
+          ],
+        ],
       );
     }
     return AiScanCard(
@@ -585,22 +606,43 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _aiBackOptionsExpanded = false;
     });
     try {
-      final AiSinglePillResult res;
-      if (front != null && back != null) {
-        res = await services.client.analyzeSinglePill(
-          settings,
-          front,
-          mimeType: _aiFrontMime,
-          backImageBytes: back,
-          backMimeType: _aiBackMime,
-        );
-      } else if (front != null) {
-        res = await services.client.analyzeSinglePill(settings, front, mimeType: _aiFrontMime);
-      } else {
-        res = await services.client.analyzeSinglePill(settings, back!, mimeType: _aiBackMime);
+      Future<AiSinglePillResult> callAi() async {
+        if (front != null && back != null) {
+          return services.client.analyzeSinglePill(
+            settings,
+            front,
+            mimeType: _aiFrontMime,
+            backImageBytes: back,
+            backMimeType: _aiBackMime,
+          );
+        } else if (front != null) {
+          return services.client.analyzeSinglePill(settings, front, mimeType: _aiFrontMime);
+        } else {
+          return services.client.analyzeSinglePill(settings, back!, mimeType: _aiBackMime);
+        }
       }
+
+      // v2.23 — 1차 판독 뒤 저신뢰(각인 없음 · 분할선 모름 · 외형 모두 모름 · DB 0건 · 후보 6건 이상 + 이름 불일치)면
+      // 같은 사진을 2회 더 판독해 필드별 다수결로 합친다. 고신뢰면 1회로 끝내 평소 속도를 유지한다.
+      final first = await callAi();
       if (!mounted) return;
-      _applyAiSingleResult(res);
+      final probe = probeAiSingleReading(widget.db, first);
+      final lowConfidence = probe.isLowConfidence;
+      final readings = <AiSinglePillResult>[first];
+      if (lowConfidence) {
+        for (var i = 0; i < aiRereadExtraCount; i++) {
+          try {
+            final extra = await callAi();
+            if (!mounted) return;
+            readings.add(extra);
+          } catch (_) {
+            // 추가 재판독 실패는 무시하고 지금까지 모은 판독값으로 진행한다.
+            break;
+          }
+        }
+      }
+      final res = readings.length >= 2 ? mergeSingleReadings(readings) : first;
+      _applyAiSingleResult(res, readCount: readings.length, lowConfidenceReread: lowConfidence);
     } on AiVisionException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -618,12 +660,20 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     }
   }
 
-  void _applyAiSingleResult(AiSinglePillResult res) {
+  void _applyAiSingleResult(
+    AiSinglePillResult res, {
+    int readCount = 1,
+    bool lowConfidenceReread = false,
+  }) {
     final front = res.frontImprint.trim();
     final back = res.backImprint.trim();
     final shape = matchAiOptionValue(res.shape, shapeOptions);
     final color = matchAiOptionValue(res.color, colorOptions);
+    final color2 = matchAiOptionValue(res.color2, colorOptions);
     final form = matchAiOptionValue(res.form, formOptions);
+    final lineNorm = normalizeLineValue(res.line);
+    final line = (lineNorm != null && lineNorm != lineUnknown) ? lineNorm : null;
+    final settings = AiScope.maybeOf(context)?.store.settings ?? defaultAiServices.store.settings;
     _frontCtrl.text = front;
     _frontCtrl.selection = TextSelection.collapsed(offset: front.length);
     _backCtrl.text = back;
@@ -632,10 +682,15 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     setState(() {
       _shape = shape;
       _color = color;
+      _color2 = color2;
       _form = form;
+      _line = line;
       _aiBusy = false;
       _aiLastResult = res;
       _aiNeedsSettings = false;
+      _aiLowConfidenceReread = lowConfidenceReread;
+      _aiReadCount = readCount;
+      _aiModelLabel = settings.modelLabel;
       _aiError = hasImprint
           ? null
           : '사진에서 각인을 읽지 못했습니다.${res.note.isNotEmpty ? ' (${res.note})' : ''} 밝은 곳에서 알약에 가깝게 다시 촬영해 주세요.';
@@ -647,12 +702,27 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     }
   }
 
+  /// v2.23 H9 — 이 결과가 틀려요 → 오인식 신고 시트 (사진 저장 없음 · 판독값·정답만 로컬 기록)
+  void _openMisreadReport(PillItem item) {
+    final reading = _aiLastResult != null
+        ? formatAiSingleReading(_aiLastResult!)
+        : 'AI 판독 없음 (수동 검색)';
+    showMisreadReportSheet(
+      context,
+      source: 'single',
+      aiReading: reading,
+      selectedDrug: item.itemName,
+      model: _aiModelLabel.isEmpty ? '수동 검색 (모델 없음)' : _aiModelLabel,
+    );
+  }
+
   String _describeAiSingleResult(AiSinglePillResult r) {
     final parts = <String>[
       '앞 ${r.frontImprint.trim().isEmpty ? '-' : r.frontImprint.trim()}',
       '뒤 ${r.backImprint.trim().isEmpty ? '-' : r.backImprint.trim()}',
       if (_shape != null) _shape!,
       if (_color != null) _color!,
+      if (_color2 != null) _color2!,
       if (_form != null) _form!,
     ];
     return 'AI 판독: ${parts.join(' · ')} → 오프라인 DB 검색 완료';
@@ -661,6 +731,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
   String? _aiDetailLine(AiSinglePillResult r) {
     final bits = <String>[];
     if (_autoCorrection != null) bits.add('오인식 자동 보정: ${_autoCorrection!.label}');
+    if (_line != null && _line != lineUnknown) bits.add('분할선 $_line');
     if (r.confidence != null) bits.add('판독 확신도 ${(r.confidence! * 100).round()}%');
     if (r.note.isNotEmpty) bits.add('메모: ${r.note}');
     return bits.isEmpty ? null : bits.join(' · ');
@@ -938,7 +1009,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
               ),
               const SizedBox(height: 6),
               Text(
-                '· 앞면 각인만 입력해도 후보를 찾아줍니다.\n· 색상·모양·제형을 함께 고르면 더 정확해집니다.\n· 0↔O · 1↔I↔L · 5↔S · 8↔B · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R 유사문자는 자동 보정됩니다.',
+                '· 앞면 각인만 입력해도 후보를 찾아줍니다.\n· 색상·모양·제형을 함께 고르면 더 정확해집니다.\n· 0↔O · 1↔I↔L · 5↔S · 8↔B · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R · 6↔9 · M↔W 유사문자는 자동 보정됩니다.',
                 style: TextStyle(fontSize: 12.5, color: p.ink2, height: 1.6),
               ),
             ],
@@ -990,7 +1061,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         const EmptyStateCard(
           icon: Icons.search_off_rounded,
           title: '일치하는 후보가 없습니다',
-          message: '각인 철자를 다시 확인하거나, 외형 조건을 줄여서 재검색해 보세요.\n유사문자(0↔O · 1↔I↔L · 5↔S · 8↔B · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R)는 자동 보정됩니다.',
+          message: '각인 철자를 다시 확인하거나, 외형 조건을 줄여서 재검색해 보세요.\n유사문자(0↔O · 1↔I↔L · 5↔S · 8↔B · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R · 6↔9 · M↔W)는 자동 보정됩니다.',
         ),
       );
       return widgets;
@@ -1020,13 +1091,35 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       final itemRules = matchRedflagsForItems([item], limit: 1);
       widgets.add(
         Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.only(bottom: 4),
           child: PillResultCard(
             key: Key('imprint-result-$i'),
             item: item,
             showMatchedNote: true,
             riskRule: itemRules.isEmpty ? null : itemRules.first,
             onTap: () => showPillDetailSheet(context, item, rules: itemRules),
+          ),
+        ),
+      );
+      // v2.23 H9 — 오인식 신고 버튼 (결과 카드마다 · 사진은 저장하지 않고 판독값·정답만 기록)
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: Key('misread-report-$i'),
+              onPressed: () => _openMisreadReport(item),
+              icon: const Icon(Icons.flag_outlined, size: 15),
+              label: const Text('이 결과가 틀려요'),
+              style: TextButton.styleFrom(
+                foregroundColor: p.ink3,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(fontSize: 11.8, fontWeight: FontWeight.w700),
+              ),
+            ),
           ),
         ),
       );

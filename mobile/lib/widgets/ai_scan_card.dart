@@ -29,6 +29,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../core/ai_db_match.dart';
 import '../core/app_theme.dart';
 import 'ai_settings_sheet.dart';
 import 'image_zoom_viewer.dart';
@@ -42,6 +43,9 @@ const List<String> aiScanStages = [
 
 /// 각 단계가 시작되는 경과 시간(ms)
 const List<int> aiScanStageStartMs = [0, 1500, 3500];
+
+/// v2.23 — AI 스캔 카드 촬영 안내 1줄 (사진 화질 보강)
+const String aiPhotoTipLine = '알약이 화면 가로 절반 이상 차게, 그림자 없이, 각인에 초점';
 
 class AiScanCard extends StatelessWidget {
   /// 'search' | 'multi' | 'rx' — 위젯 키 접두어
@@ -167,6 +171,29 @@ class AiScanCard extends StatelessWidget {
                         color: p.ink2,
                         height: 1.45,
                       ),
+                    ),
+                    const SizedBox(height: 5),
+                    Row(
+                      key: Key('$prefix-ai-photo-tip'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(Icons.center_focus_strong_outlined, size: 13, color: p.navy),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            aiPhotoTipLine,
+                            style: TextStyle(
+                              fontSize: 11.2,
+                              fontWeight: FontWeight.w700,
+                              color: p.navy,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -860,6 +887,29 @@ class AiMultiSlotScanCard extends StatelessWidget {
                         height: 1.45,
                       ),
                     ),
+                    const SizedBox(height: 5),
+                    Row(
+                      key: Key('$prefix-ai-photo-tip'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(Icons.center_focus_strong_outlined, size: 13, color: p.navy),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            aiPhotoTipLine,
+                            style: TextStyle(
+                              fontSize: 11.2,
+                              fontWeight: FontWeight.w700,
+                              color: p.navy,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -1428,6 +1478,54 @@ class AiAutoCorrectionBanner extends StatelessWidget {
                 Text(
                   'AI가 읽은 각인으로 DB 일치 0건 → 혼동 문자 1글자를 바꿔 자동 재검색해 찾았습니다. 실제 각인을 확인하세요.',
                   style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w600, color: p.amberFg, height: 1.35),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// v2.23 — 저신뢰 자동 재판독(최대 3회 다수결) 안내 배지
+/// · 예: '확신도가 낮아 다시 읽었어요' — 같은 사진을 여러 번 읽어 항목별 다수결로 합쳤음을 알린다.
+class AiRereadBanner extends StatelessWidget {
+  /// 실제 판독 횟수 (2~3)
+  final int readCount;
+
+  const AiRereadBanner({super.key, this.readCount = aiRereadMaxReadings});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: p.navySoft,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(Icons.refresh_rounded, size: 16, color: p.navy),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '확신도가 낮아 다시 읽었어요',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.navy, height: 1.35),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '같은 사진을 $readCount회 판독해 항목별 다수결로 합쳤습니다.',
+                  style: TextStyle(fontSize: 10.8, fontWeight: FontWeight.w600, color: p.navy, height: 1.35),
                 ),
               ],
             ),

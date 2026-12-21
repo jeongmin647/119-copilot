@@ -506,8 +506,8 @@ void main() {
       final client = _FakeClient()
         ..multiResult = const AiMultiPillResult(
           pills: [
-            AiPillGuess(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제', confidence: 0.93),
-            AiPillGuess(frontImprint: 'TYLENOL', backImprint: '500', shape: '장방형', color: '하양', form: '정제', confidence: 0.85),
+            AiPillGuess(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제', line: '없음', confidence: 0.93),
+            AiPillGuess(frontImprint: 'TYLENOL', backImprint: '500', shape: '장방형', color: '하양', form: '정제', line: '없음', confidence: 0.85),
           ],
           note: '앞뒤 2장 짝짓기 완료',
         );
@@ -603,7 +603,7 @@ void main() {
       final backImg = (await tester.runAsync(() => maskTopPortion(frontImg, 0.5)))!;
       final client = _FakeClient()
         ..multiResult = const AiMultiPillResult(
-          pills: [AiPillGuess(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제')],
+          pills: [AiPillGuess(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제', line: '없음')],
         );
       final picker = _FakePicker()
         ..cameraImage = ScanImage(bytes: frontImg, mimeType: 'image/png')
@@ -668,6 +668,7 @@ void main() {
           shape: '원형',
           color: '분홍',
           form: '정제',
+          line: '없음',
           confidence: 0.94,
           note: '앞뒤 짝짓기',
         );
@@ -735,7 +736,7 @@ void main() {
       final frontImg = _whitePng16();
       final backImg = (await tester.runAsync(() => maskTopPortion(frontImg, 0.5)))!;
       final client = _FakeClient()
-        ..singleResult = const AiSinglePillResult(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제');
+        ..singleResult = const AiSinglePillResult(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제', line: '없음');
       final picker = _FakePicker()
         ..cameraImage = ScanImage(bytes: frontImg, mimeType: 'image/png')
         ..galleryImage = ScanImage(bytes: backImg, mimeType: 'image/png');
@@ -767,7 +768,7 @@ void main() {
       final frontImg = _whitePng16();
       final backImg = (await tester.runAsync(() => maskTopPortion(frontImg, 0.5)))!;
       final client = _FakeClient()
-        ..singleResult = const AiSinglePillResult(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제');
+        ..singleResult = const AiSinglePillResult(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제', line: '없음');
       final picker = _FakePicker()
         ..cameraImage = ScanImage(bytes: frontImg, mimeType: 'image/png')
         ..galleryImage = ScanImage(bytes: backImg, mimeType: 'image/png');
@@ -802,7 +803,7 @@ void main() {
       final frontImg = _whitePng16();
       final backImg = (await tester.runAsync(() => maskTopPortion(frontImg, 0.5)))!;
       final client = _FakeClient()
-        ..singleResult = const AiSinglePillResult(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제');
+        ..singleResult = const AiSinglePillResult(frontImprint: '75', backImprint: '1171', shape: '원형', color: '분홍', form: '정제', line: '없음');
       final picker = _FakePicker()
         ..cameraImage = ScanImage(bytes: frontImg, mimeType: 'image/png')
         ..galleryImage = ScanImage(bytes: backImg, mimeType: 'image/png');

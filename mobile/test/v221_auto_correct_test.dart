@@ -387,7 +387,10 @@ void main() {
       await _tap(tester, chip);
       final frontField = tester.widget<TextField>(find.byKey(const Key('search-front-field')));
       expect(frontField.controller!.text, 'MVE');
-      expect(find.byKey(const Key('imprint-suggestion-box')), findsNothing);
+      expect(find.text('유사 각인 보정: MVE (1건)'), findsNothing, reason: '누른 칩은 사라진다');
+      // v2.23 H7 — 정확 일치가 나와도 혼동 이웃(MVE↔WUE)이 DB에 있으면 1탭 칩을 계속 보여 준다
+      expect(find.byKey(const Key('imprint-suggestion-box')), findsOneWidget,
+          reason: 'v2.23: 정확 일치 후에도 혼동 이웃(WUE) 칩 상시 표시');
       expect(find.byKey(const Key('imprint-result-0')), findsOneWidget);
       final card = tester.widget<PillResultCard>(find.byKey(const Key('imprint-result-0')));
       expect(card.item.itemName, contains('메가브이골드'));
@@ -567,7 +570,7 @@ void main() {
       await _pumpUntil(tester, () => find.byKey(const Key('search-ai-result')).evaluate().isNotEmpty);
       await _settle(tester);
 
-      expect(client.singleCalls, 1);
+      expect(client.singleCalls, 3, reason: 'v2.23: 합성 DB에 원래 각인 0건(저신뢰) → 자동 재판독 2회 추가(최대 3회 다수결)');
       // 입력칸에는 AI가 읽은 원래 각인이 그대로 남는다
       expect(tester.widget<TextField>(find.byKey(const Key('search-front-field'))).controller!.text, 'NVR');
       expect(tester.widget<TextField>(find.byKey(const Key('search-back-field'))).controller!.text, '10');
@@ -670,7 +673,7 @@ void main() {
       await _pumpUntil(tester, () => find.byKey(const Key('multi-ai-result-card')).evaluate().isNotEmpty);
       await _settle(tester);
 
-      expect(client.multiCalls, 1);
+      expect(client.multiCalls, 3, reason: 'v2.23: 합성 DB에 원래 각인 0건(저신뢰) → 자동 재판독 2회 추가(최대 3회 다수결)');
       expect(find.byKey(const Key('multi-ai-result-card')), findsOneWidget);
       final banner = find.byKey(const Key('multi-ai-auto-correct-0'));
       expect(banner, findsOneWidget);

@@ -168,6 +168,7 @@ String toSimilarImprint(String? text) {
         buf.write('Z');
         break;
       // v2.21 — H↔N↔M · E↔F · C↔G · U↔V · P↔R 혼동 그룹 추가
+      // (v2.23 6↔9 · M↔W는 confusableCharGroups 기반 1탭 제안·자동 보정에서만 쓰고, 대표문자 변환은 기존 유지)
       case 'N':
       case 'M':
       case 'H':
@@ -196,7 +197,7 @@ String toSimilarImprint(String? text) {
   return buf.toString();
 }
 
-/// 유사문자 혼동 그룹 (0↔O · 1↔I↔L · 8↔B · 5↔S · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R)
+/// 유사문자 혼동 그룹 (0↔O · 1↔I↔L · 8↔B · 5↔S · 2↔Z · H↔N↔M · E↔F · C↔G · U↔V · P↔R · 6↔9 · M↔W)
 const Map<String, List<String>> confusableCharGroups = {
   '0': ['O'],
   'O': ['0'],
@@ -210,9 +211,13 @@ const Map<String, List<String>> confusableCharGroups = {
   '2': ['Z'],
   'Z': ['2'],
   // v2.21 — H↔N↔M · E↔F · C↔G · U↔V · P↔R
+  // v2.23 — M↔W · 6↔9 추가
   'H': ['N', 'M'],
   'N': ['H', 'M'],
-  'M': ['H', 'N'],
+  'M': ['H', 'N', 'W'],
+  'W': ['M'],
+  '6': ['9'],
+  '9': ['6'],
   'E': ['F'],
   'F': ['E'],
   'C': ['G'],
@@ -223,9 +228,9 @@ const Map<String, List<String>> confusableCharGroups = {
   'R': ['P'],
 };
 
-/// 유사문자 혼동 그룹 표시용 범례 (v2.21 — H↔N↔M 등 새 그룹 포함)
+/// 유사문자 혼동 그룹 표시용 범례 (v2.23 — 6↔9 · M↔W 포함)
 const String confusableLegend =
-    '0↔O/1↔I↔L/5↔S/8↔B/2↔Z/H↔N↔M/E↔F/C↔G/U↔V/P↔R';
+    '0↔O/1↔I↔L/5↔S/8↔B/2↔Z/H↔N↔M/E↔F/C↔G/U↔V/P↔R/6↔9/M↔W';
 
 /// 1탭 유사 각인 보정 제안 한 건 (유사문자를 실제 DB 각인으로 바꾸어 본 유효 변형).
 class ImprintSuggestion {
@@ -511,6 +516,68 @@ String? normalizeLineValue(String? value) {
   if (s.contains('+')) return '+형';
   if (s.contains('-')) return '-형';
   return lineUnknown;
+}
+
+/// v2.23 — AI가 추정한 약품명(nameHint)이 이 후보 약 이름과 맞는지 (웹앱 '추정 약품명 일치'와 같은 기준)
+bool nameHintMatchesItem(PillItem item, String nameHint) {
+  final keys = _hintKeysOf(nameHint);
+  if (keys.isEmpty) return false;
+  return keys.any(item.nameNorm.contains);
+}
+
+/// v2.23 — AI 1차 판독 필드별 다수결 (웹앱 majority_pick 이식 · 최대 3회 재판독 결과 합치기)
+/// · 과반(2표 이상)이 있으면 그 값, 과반이 없으면 [tieFallback]을 돌려준다.
+T majorityPick<T>(List<T> values, T tieFallback) {
+  if (values.isEmpty) return tieFallback;
+  final counts = <T, int>{};
+  for (final v in values) {
+    counts[v] = (counts[v] ?? 0) + 1;
+  }
+  var best = 0;
+  for (final c in counts.values) {
+    if (c > best) best = c;
+  }
+  if (best >= 2) {
+    for (final v in values) {
+      if (counts[v] == best) return v;
+    }
+  }
+  return tieFallback;
+}
+
+/// v2.23 — AI 1차 판독이 불확실해 자동 재판독(2회 추가 · 최대 3회 다수결)이 필요한지 (웹앱 is_low_confidence_reading 이식)
+/// 낮은 확신으로 보는 경우:
+///   - 앞·뒤 각인이 모두 없음
+///   - 분할선이 모름/미기재
+///   - 색·모양·제형이 모두 모름(정규화 값이 모두 null)
+///   - DB 후보 0건
+///   - DB 후보 6건 이상이면서 추정 약품명이 후보와 일치하지 않음
+bool isLowConfidenceAiReading({
+  required String frontImprint,
+  required String backImprint,
+  String? line,
+  String? color,
+  String? shape,
+  String? form,
+  int? dbTotal,
+  List<PillItem>? dbItems,
+  String nameHint = '',
+}) {
+  if (frontImprint.trim().isEmpty && backImprint.trim().isEmpty) return true;
+  final ln = normalizeLineValue(line);
+  if (ln == null || ln == lineUnknown) return true;
+  if (color == null && shape == null && form == null) return true;
+  if (dbTotal != null) {
+    if (dbTotal == 0) return true;
+    if (dbTotal >= 6) {
+      final items = (dbItems ?? const <PillItem>[]).take(20).toList();
+      final nameMatched = (nameHint.trim().isNotEmpty &&
+              items.any((it) => nameHintMatchesItem(it, nameHint))) ||
+          items.any((it) => it.matchedNote.contains('추정 약품명 일치'));
+      if (!nameMatched) return true;
+    }
+  }
+  return false;
 }
 
 class ImprintInputs {

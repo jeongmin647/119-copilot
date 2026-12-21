@@ -1,4 +1,5 @@
-// 119 약물스캔 — Flutter 네이티브 앱 (v2.22 · 처방전 실시간 상단 가림 슬라이더 · C안 스플래시 2초 · Gmarket Sans · 전체 이력)
+// 119 약물스캔 — Flutter 네이티브 앱 (v2.23 · AI 판독 프롬프트 안전 규칙 · 사진 화질 보강 · 저신뢰 3회 다수결 · 혼동 이웃 칩 · 오인식 신고)
+// · v2.23: 프롬프트 안전 규칙·분할선/보조색상 필드·사진 화질(1600px·품질 85·대비·선명도·EXIF 회전)·저신뢰 자동 재판독(최대 3회 다수결)·혼동 이웃 1탭 칩 상시 표시·오인식 신고 버튼/로컬 기록
 // · v2.22: 처방전 탭 사진 바로 아래 실시간 상단 가림 비율 슬라이더·주황 점선 가림막 · 가림 미리보기 확인 후 [가린 사진으로 AI 스캔] 전송
 // · v2.21: AI 오인식 자동 보정(DB 0건 시 혼동 문자 1글자 치환 재검색 + 배지) · 유사 각인 1탭 칩 혼동 그룹 확장 ·
 //   '분할선' 문자를 뗀 각인 정규화 매칭 + 분할선 유무에 따른 정렬 순위(분할선 있음 → H분할선3 상위 / 없음·미선택 → H3 상위).
@@ -48,6 +49,7 @@ import 'core/app_nav.dart';
 import 'core/app_theme.dart';
 import 'core/bookmark_store.dart';
 import 'core/guidelines_data.dart';
+import 'core/misread_report_store.dart';
 import 'core/pill_engine.dart';
 import 'core/pill_repository.dart';
 import 'core/recent_pills_store.dart';
@@ -65,10 +67,12 @@ Future<void> main() async {
   final aiSettingsStore = AiSettingsStore();
   final recentStore = RecentPillsStore();
   final bookmarkStore = BookmarkStore();
+  final misreadStore = MisreadReportStore();
   await Future.wait<void>([
     themeStore.load(),
     aiSettingsStore.load(),
     recentStore.load(),
+    misreadStore.load(),
     bookmarkStore.ensureStorageResolved(),
   ]);
   runApp(PillScanApp(
@@ -76,6 +80,7 @@ Future<void> main() async {
     aiSettingsStore: aiSettingsStore,
     recentStore: recentStore,
     bookmarkStore: bookmarkStore,
+    misreadStore: misreadStore,
   ));
 }
 
@@ -95,6 +100,9 @@ class PillScanApp extends StatefulWidget {
   /// v2.18 — 출동 세션 북마크 저장소 (main()에서 백업 파일 경로를 미리 확정해 전달)
   final BookmarkStore? bookmarkStore;
 
+  /// v2.23 — 오인식 신고 로컬 기록 저장소 (생략 시 기본 저장소 사용)
+  final MisreadReportStore? misreadStore;
+
   const PillScanApp({
     super.key,
     this.splashDuration = const Duration(milliseconds: 2000),
@@ -102,6 +110,7 @@ class PillScanApp extends StatefulWidget {
     this.themeStore,
     this.aiSettingsStore,
     this.bookmarkStore,
+    this.misreadStore,
   });
 
   @override
@@ -128,6 +137,10 @@ class _PillScanAppState extends State<PillScanApp> {
   /// v2.18 — 설정은 영구 폴더의 pillscan_ai_settings.json에서 읽어 업데이트 후에도 유지된다.
   late final AiSettingsStore _aiSettings;
   late final bool _ownsAi;
+
+  /// v2.23 — 오인식 신고 로컬 기록
+  late final MisreadReportStore _misread;
+  late final bool _ownsMisread;
   final AiVisionClient _aiClient = HttpAiVisionClient();
   final ScanImagePicker _aiPicker = ImagePickerAdapter();
 
@@ -153,6 +166,9 @@ class _PillScanAppState extends State<PillScanApp> {
     _ownsAi = widget.aiSettingsStore == null;
     _aiSettings = widget.aiSettingsStore ?? AiSettingsStore();
     if (!_aiSettings.isLoaded) unawaited(_aiSettings.load());
+    _ownsMisread = widget.misreadStore == null;
+    _misread = widget.misreadStore ?? MisreadReportStore();
+    unawaited(_misread.load());
   }
 
   void _syncThemeFromStore() {
@@ -169,6 +185,7 @@ class _PillScanAppState extends State<PillScanApp> {
     if (_ownsRecent) _recent.dispose();
     if (_ownsTheme) _theme.dispose();
     if (_ownsAi) _aiSettings.dispose();
+    if (_ownsMisread) _misread.dispose();
     super.dispose();
   }
 
@@ -189,29 +206,32 @@ class _PillScanAppState extends State<PillScanApp> {
         store: _bookmarks,
         child: RecentPillsScope(
           store: _recent,
-          child: MaterialApp(
-            title: appTitle,
-            debugShowCheckedModeBanner: false,
-            theme: buildAppTheme(Brightness.light),
-            darkTheme: buildAppTheme(Brightness.dark),
-            themeMode: _dark ? ThemeMode.dark : ThemeMode.light,
-            builder: (context, child) {
-              final dark = Theme.of(context).brightness == Brightness.dark;
-              return AnnotatedRegion<SystemUiOverlayStyle>(
-                value: SystemUiOverlayStyle(
-                  statusBarColor: Colors.transparent,
-                  statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-                  statusBarBrightness: dark ? Brightness.dark : Brightness.light,
-                  systemNavigationBarColor: dark ? AppColors.darkSurface : Colors.white,
-                  systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-                ),
-                child: child ?? const SizedBox.shrink(),
-              );
-            },
-            home: DbBootstrap(
-              isDark: _dark,
-              onToggleDark: _setDark,
-              splashDuration: widget.splashDuration,
+          child: MisreadReportScope(
+            store: _misread,
+            child: MaterialApp(
+              title: appTitle,
+              debugShowCheckedModeBanner: false,
+              theme: buildAppTheme(Brightness.light),
+              darkTheme: buildAppTheme(Brightness.dark),
+              themeMode: _dark ? ThemeMode.dark : ThemeMode.light,
+              builder: (context, child) {
+                final dark = Theme.of(context).brightness == Brightness.dark;
+                return AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: SystemUiOverlayStyle(
+                    statusBarColor: Colors.transparent,
+                    statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+                    statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+                    systemNavigationBarColor: dark ? AppColors.darkSurface : Colors.white,
+                    systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+                  ),
+                  child: child ?? const SizedBox.shrink(),
+                );
+              },
+              home: DbBootstrap(
+                isDark: _dark,
+                onToggleDark: _setDark,
+                splashDuration: widget.splashDuration,
+              ),
             ),
           ),
         ),

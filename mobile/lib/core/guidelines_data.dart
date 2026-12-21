@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.22';
+const String appVersion = 'v2.23';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer =
     '본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요.';
@@ -260,7 +260,7 @@ const List<SymptomTreatment> symptomTreatments = [
   ),
 ];
 
-/// v2.22 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.22 전체 33개 버전)
+/// v2.23 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.23 전체 34개 버전)
 class AppChangelogEntry {
   final String version;
   final String summary;
@@ -269,6 +269,11 @@ class AppChangelogEntry {
 }
 
 const List<AppChangelogEntry> appChangelog = [
+  AppChangelogEntry(
+    version: 'v2.23',
+    summary:
+        'AI 판독 프롬프트 안전 규칙(분할선·두 줄·곡선·회전 자동 판독)·분할선·보조색상 판독 필드 추가·사진 화질 보강(1600px·품질 85·대비·선명도·EXIF 회전) · 저신뢰 시 자동 재판독(최대 3회 다수결) · 혼동 이웃 1탭 칩 상시 표시(6↔9·M↔W 포함) · 오인식 신고 버튼·로컬 기록(사진 미저장)',
+  ),
   AppChangelogEntry(
     version: 'v2.22',
     summary: '처방전 탭 사진 바로 아래 실시간 상단 가림 비율 슬라이더·주황 점선 가림막 적용 · 가림 미리보기 확인 후 [가린 사진으로 AI 스캔] 전송',

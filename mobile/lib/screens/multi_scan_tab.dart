@@ -27,6 +27,7 @@ import '../core/guidelines_data.dart';
 import '../core/pill_engine.dart';
 import '../widgets/ai_scan_card.dart';
 import '../widgets/common.dart';
+import '../widgets/misread_report_sheet.dart';
 import 'pill_detail_sheet.dart';
 
 /// 약포지의 낱알 총 개수 스테퍼 범위 (1 ~ 20정)
@@ -79,6 +80,11 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
   AiMultiPillResult? _aiResult;
   List<AiDbMatch> _aiMatches = const [];
   List<RedflagRule> _aiRiskRules = const [];
+
+  /// v2.23 — 저신뢰 자동 재판독(최대 3회 다수결) 결과 · 마지막 판독 모델명 (오인식 신고용)
+  bool _aiLowConfidenceReread = false;
+  int _aiReadCount = 1;
+  String _aiModelLabel = '';
 
   /// v2.20 — 다중 스캔 앞면·뒷면 2슬롯 사진 (AI로 전송하는 바이트 그대로)
   Uint8List? _aiFrontBytes;
@@ -412,26 +418,49 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       _aiResult = null;
       _aiMatches = const [];
       _aiRiskRules = const [];
+      _aiLowConfidenceReread = false;
+      _aiReadCount = 1;
+      _aiModelLabel = '';
     });
     try {
-      final AiMultiPillResult res;
-      if (front != null && back != null) {
-        // v2.20 — 앞면(첫 번째) + 뒷면(두 번째)을 한 번의 멀티모달 요청으로 전송
-        res = await services.client.analyzeMultiplePills(
-          settings,
-          front,
-          mimeType: _aiFrontMime,
-          backImageBytes: back,
-          backMimeType: _aiBackMime,
-        );
-      } else {
-        // 1장만 올렸을 때는 기존 1장 판독과 동일 (하위 호환)
-        final only = front ?? back!;
-        final mime = front != null ? _aiFrontMime : _aiBackMime;
-        res = await services.client.analyzeMultiplePills(settings, only, mimeType: mime);
+      Future<AiMultiPillResult> callAi() async {
+        if (front != null && back != null) {
+          // v2.20 — 앞면(첫 번째) + 뒷면(두 번째)을 한 번의 멀티모달 요청으로 전송
+          return services.client.analyzeMultiplePills(
+            settings,
+            front,
+            mimeType: _aiFrontMime,
+            backImageBytes: back,
+            backMimeType: _aiBackMime,
+          );
+        } else {
+          // 1장만 올렸을 때는 기존 1장 판독과 동일 (하위 호환)
+          final only = front ?? back!;
+          final mime = front != null ? _aiFrontMime : _aiBackMime;
+          return services.client.analyzeMultiplePills(settings, only, mimeType: mime);
+        }
       }
+
+      // v2.23 — 1차 판독 뒤 저신뢰(알약 없음 · 각인 없음 · 분할선 모름 · 외형 모두 모름 · DB 0건 · 후보 6건 이상 + 이름 불일치)면
+      // 같은 사진을 2회 더 판독해 알약 순서별 필드 다수결로 합친다. 고신뢰면 1회로 끝낸다.
+      final first = await callAi();
       if (!mounted) return;
-      _applyAiMultiResult(res);
+      final firstMatches = [for (final g in first.pills) matchAiPillGuess(widget.db, g)];
+      final lowConfidence = isLowConfidenceMultiResult(first, firstMatches);
+      final readings = <AiMultiPillResult>[first];
+      if (lowConfidence) {
+        for (var i = 0; i < aiRereadExtraCount; i++) {
+          try {
+            final extra = await callAi();
+            if (!mounted) return;
+            readings.add(extra);
+          } catch (_) {
+            break;
+          }
+        }
+      }
+      final res = readings.length >= 2 ? mergeMultiReadings(readings) : first;
+      _applyAiMultiResult(res, readCount: readings.length, lowConfidenceReread: lowConfidence);
     } on AiVisionException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -449,7 +478,11 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
     }
   }
 
-  void _applyAiMultiResult(AiMultiPillResult res) {
+  void _applyAiMultiResult(
+    AiMultiPillResult res, {
+    int readCount = 1,
+    bool lowConfidenceReread = false,
+  }) {
     final matches = [for (final g in res.pills) matchAiPillGuess(widget.db, g)];
     final matchedItems = <PillItem>[];
     for (final m in matches) {
@@ -457,12 +490,16 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       if (best != null) matchedItems.add(best);
     }
     final rules = matchedItems.isEmpty ? const <RedflagRule>[] : collectRiskRules(matchedItems);
+    final settings = AiScope.maybeOf(context)?.store.settings ?? defaultAiServices.store.settings;
     setState(() {
       _aiBusy = false;
       _aiNeedsSettings = false;
       _aiResult = res;
       _aiMatches = matches;
       _aiRiskRules = rules;
+      _aiLowConfidenceReread = lowConfidenceReread;
+      _aiReadCount = readCount;
+      _aiModelLabel = settings.modelLabel;
       if (res.pills.isNotEmpty) {
         // AI 인식 개수를 약포지의 낱알 총 개수에 반영 (1 ~ 20정 범위)
         _pillTotal = res.pills.length.clamp(pillTotalMin, pillTotalMax).toInt();
@@ -510,6 +547,13 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
               style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w600, color: p.ink3, height: 1.4),
             ),
           ],
+          if (_aiLowConfidenceReread) ...[
+            const SizedBox(height: 8),
+            AiRereadBanner(
+              key: const Key('multi-ai-reread'),
+              readCount: _aiReadCount,
+            ),
+          ],
           if (dangerWarning.isNotEmpty) ...[
             const SizedBox(height: 10),
             for (final r in dangerWarning) ...[
@@ -549,7 +593,9 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       '뒤 ${g.backImprint.trim().isEmpty ? '-' : g.backImprint.trim()}',
       if (m.shape != null) m.shape!,
       if (m.color != null) m.color!,
+      if (m.color2 != null) '보조 ${m.color2!}',
       if (m.form != null) m.form!,
+      if (m.line != null && m.line != lineUnknown) '분할선 ${m.line!}',
       if (g.name.trim().isNotEmpty) '약품명 ${g.name.trim()}',
     ].join(' · ');
     return Column(
@@ -631,6 +677,28 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
             showMatchedNote: true,
             riskRule: bestRules.isEmpty ? null : bestRules.first,
             onTap: () => showPillDetailSheet(context, best, rules: bestRules),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: Key('multi-misread-report-$i'),
+              onPressed: () => showMisreadReportSheet(
+                context,
+                source: 'multi',
+                aiReading: formatAiPillGuessReading(g),
+                selectedDrug: best.itemName,
+                model: _aiModelLabel.isEmpty ? '모델 정보 없음' : _aiModelLabel,
+              ),
+              icon: const Icon(Icons.flag_outlined, size: 15),
+              label: const Text('이 결과가 틀려요'),
+              style: TextButton.styleFrom(
+                foregroundColor: p.ink3,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(fontSize: 11.8, fontWeight: FontWeight.w700),
+              ),
+            ),
           ),
           if (m.result.totalCount > 1) ...[
             const SizedBox(height: 4),

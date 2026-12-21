@@ -1,4 +1,8 @@
-// 119 약물스캔 — 하이브리드 AI 비전 클라이언트 (v2.20 · 2단계 · 기본 Gemini 모델 gemini-3.5-flash-lite)
+// 119 약물스캔 — 하이브리드 AI 비전 클라이언트 (v2.23 · 2단계 · 기본 Gemini 모델 gemini-3.5-flash-lite)
+// · v2.23: AI 판독 프롬프트 안전 규칙(음각 분할선 문자 오판독 금지 · 두 줄 각인 위→아래 합치기 · 원형 곡선 각인 12시부터 ·
+//     무지 면 빈값 · 90°/180°/270° 회전 사진도 글자 방향대로 · 보이지 않는 면 추측 금지 · 색·모양 선택지 짧은 설명) 이식,
+//     응답에 분할선(line)·보조색상(color2) 필드 추가, 사진 화질 보강(낱알 1정·다중 스캔 1600px · JPEG 품질 85 ·
+//     EXIF 회전 자동 반영(bakeOrientation) · 대비 1.35 · 선명도 1.6 전처리, 처방전 탭은 1024px · 품질 78 + EXIF 회전).
 // · v2.20: 다중 스캔 앞면·뒷면 2장 동시 AI 판독 — analyzeMultiplePills에 backImageBytes(옵션)를 추가해
 //     한 번의 멀티모달 요청(messages content 배열 image_url 2장 / Gemini inline_data 2장)으로
 //     앞면·뒷면을 좌우 대칭 위치·모양·색상 기준으로 짝지어 각 알약의 print_front·print_back을 묶어 판독한다.
@@ -21,9 +25,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
 import 'ai_settings_store.dart';
@@ -50,7 +56,13 @@ class AiSinglePillResult {
   final String backImprint;
   final String shape;
   final String color;
+
+  /// v2.23 — 2색 캡슐 보조색상 (단색이면 빈 문자열)
+  final String color2;
   final String form;
+
+  /// v2.23 — 분할선 (없음 / +형 / -형 / 기타 / 모름)
+  final String line;
   final double? confidence;
   final String note;
 
@@ -59,7 +71,9 @@ class AiSinglePillResult {
     this.backImprint = '',
     this.shape = '',
     this.color = '',
+    this.color2 = '',
     this.form = '',
+    this.line = '',
     this.confidence,
     this.note = '',
   });
@@ -74,7 +88,13 @@ class AiPillGuess {
   final String backImprint;
   final String shape;
   final String color;
+
+  /// v2.23 — 2색 캡슐 보조색상 (단색이면 빈 문자열)
+  final String color2;
   final String form;
+
+  /// v2.23 — 분할선 (없음 / +형 / -형 / 기타 / 모름)
+  final String line;
   final double? confidence;
   final String note;
 
@@ -84,7 +104,9 @@ class AiPillGuess {
     this.backImprint = '',
     this.shape = '',
     this.color = '',
+    this.color2 = '',
     this.form = '',
+    this.line = '',
     this.confidence,
     this.note = '',
   });
@@ -110,33 +132,99 @@ class AiRxResult {
 
 // ────────────────────────────── 프롬프트 ──────────────────────────────
 
+
 const String _jsonOnlyRule = '설명 문장, 마크다운, 코드 블록 없이 JSON만 출력하세요.';
+
+/// v2.23 — 색·모양·제형 선택지에 붙이는 짧은 설명 (프롬프트용 · 예: 장방형 = 캡슐처럼 긴 네모)
+const Map<String, String> shapeOptionHints = {
+  '원형': '동그란 원',
+  '타원형': '계란형·길쭉한 둥근 모양',
+  '반원형': '반으로 자른 원',
+  '삼각형': '세모',
+  '사각형': '정사각형·네모',
+  '마름모': '다이아몬드 모양',
+  '장방형': '캡슐처럼 긴 네모',
+  '오각형': '다섯 각',
+  '육각형': '여섯 각',
+  '팔각형': '여덟 각(정팔각형)',
+  '기타': '위 모양에 없는 것',
+};
+
+const Map<String, String> colorOptionHints = {
+  '하양': '흰색',
+  '노랑': '노란색',
+  '주황': '주황색',
+  '분홍': '분홍·연분홍',
+  '빨강': '빨간색',
+  '갈색': '갈색',
+  '연두': '연두색',
+  '초록': '초록색',
+  '청록': '청록색',
+  '파랑': '파란색',
+  '남색': '짙은 파랑',
+  '자주': '자주·보라빛 빨강',
+  '보라': '보라색',
+  '회색': '회색',
+  '검정': '검은색',
+  '투명': '투명',
+};
+
+String _optionsWithHints(List<String> options, Map<String, String> hints) =>
+    options.map((o) => hints[o] == null ? o : '$o(${hints[o]})').join('|');
+
+/// v2.23 — 낱알 1정 프롬프트 공통 각인 안전 규칙 (웹앱 gemini_client.py build_pill_prompt 이식)
+const String _imprintSafetyRules = '''
+[각인 판독 절대 규칙]
+1. 알약을 반으로 쪼개기 위해 파여 있는 음각 분할선(일자 '-' 또는 십자 '+')은 절대 문자가 아닙니다. 이를 '1', 'I', 'L', 'T', '-', '+', '/' 같은 각인 글자로 읽지 마세요.
+2. 분할선 위아래로 두 줄 각인이 있으면 분할선을 제외하고 위→아래 순서대로 붙여서 적으세요. (예: 위 D·W / 아래 LXN → DWLXN)
+3. 원형 테두리를 따라 둥글게 새겨진 곡선 각인은 12시 방향부터 시계방향으로 읽어 이어서 적으세요. (예: 테두리를 따라 A·M·L·5 → AML5)
+4. 각인이 없는 무지 면(분할선·십자홈·원형 테두리만 있는 면)은 각인을 빈 문자열로 적고, 색·모양·제형만 정확하게 적으세요. 없는 각인을 지어내지 마세요.
+5. 사진이 90°·180°·270° 회전되어 있어도 글자 방향을 스스로 찾아 바로 읽으세요. 회전된 사진이라고 판독을 건너뛰지 마세요.
+6. 보이지 않는 면의 각인은 절대 추측하지 마세요. 한 면만 보이면 보이는 면만 적고 나머지는 빈 문자열로 둡니다.
+7. 사진에 보이는 면이 실제 앞면인지 뒷면인지 단정하지 말고, 보이는 글자·숫자를 그대로 옮겨 적으세요. 어느 면인지는 데이터베이스가 판정합니다.
+''';
+
+/// v2.23 — 다중 스캔 프롬프트 공통 각인 안전 규칙
+const String _multiImprintSafetyRules = '''
+[각인 판독 절대 규칙]
+1. 알약을 반으로 쪼개기 위해 파여 있는 음각 분할선(일자 '-' 또는 십자 '+')은 절대 문자가 아닙니다. 이를 '1', 'I', 'L', 'T', '-', '+', '/' 같은 각인 글자로 읽지 마세요.
+2. 분할선 위아래로 두 줄 각인이 있으면 분할선을 제외하고 위→아래 순서대로 붙여서 적으세요. (예: 위 D·W / 아래 LXN → DWLXN)
+3. 원형 테두리를 따라 둥글게 새겨진 곡선 각인은 12시 방향부터 시계방향으로 읽어 이어서 적으세요. (예: 테두리를 따라 A·M·L·5 → AML5)
+4. 각인이 없는 무지 면(분할선·십자홈·원형 테두리만 있는 면)은 각인을 빈 문자열로 적고, 색·모양·제형만 정확하게 적으세요. 없는 각인을 지어내지 마세요.
+5. 사진 전체 또는 알약이 90°·180°·270° 회전되어 있어도 글자 방향을 스스로 찾아 바로 읽으세요. 회전된 사진이라고 판독을 건너뛰지 마세요.
+6. 보이지 않는 면의 각인은 절대 추측하지 마세요. 보이는 글자·숫자만 그대로 옮겨 적으세요.
+''';
 
 /// 낱알 1정 판독 프롬프트 — 반드시 JSON 객체 하나로 응답하도록 지시
 /// · v2.20: withBack == true면 알약 앞면(첫 번째 사진) + 뒤집은 뒷면(두 번째 사진) 2장으로
 ///   앞면 각인(front_imprint)과 뒷면 각인(back_imprint)을 한 약으로 짝지어 반환하도록 지시한다.
-/// · withBack == false(기본값 · 1장만 촬영했을 때)는 기존 1장 프롬프트 그대로(하위 호환).
+/// · v2.23: 웹앱 프롬프트의 각인 안전 규칙(분할선·두 줄·곡선·무지·회전·보이지 않는 면 금지)과
+///   분할선(line)·보조색상(color2) 필드, 선택지 짧은 설명을 추가했다.
 String buildAiSinglePillPrompt({bool withBack = false}) {
+  final shapeChoices = _optionsWithHints(shapeOptions, shapeOptionHints);
+  final colorChoices = _optionsWithHints(colorOptions, colorOptionHints);
+  final formChoices = formOptions.join('|');
   if (!withBack) {
     return '''
 당신은 119 구급대원의 약물 식별을 돕는 알약 판독 보조입니다.
 첨부한 사진에서 알약 1정의 앞면·뒷면 각인과 외형을 읽어 JSON 객체 하나만 출력하세요.
 $_jsonOnlyRule
 
+$_imprintSafetyRules
 출력 형식:
 {
-  "front_imprint": "앞면 각인 (없으면 빈 문자열)",
-  "back_imprint": "뒷면 각인 (없으면 빈 문자열)",
-  "shape": "${shapeOptions.join('|')} 중 하나 (모르면 빈 문자열)",
-  "color": "${colorOptions.join('|')} 중 주색상 하나 (모르면 빈 문자열)",
-  "form": "${formOptions.join('|')} 중 하나 (모르면 빈 문자열)",
+  "front_imprint": "앞면 각인 (분할선·가운뎃점(·)·하이픈(-)·슬래시(/), 공백 제거 · 대문자 · 없으면 빈 문자열)",
+  "back_imprint": "뒷면 각인 (같은 사진에 반대편 면이 보이면 적기 · 없으면 빈 문자열)",
+  "shape": "$shapeChoices 중 하나 (괄호 설명은 참고용, 이름만 적기 · 모르면 빈 문자열)",
+  "color": "$colorChoices 중 주색상 하나 (모르면 빈 문자열)",
+  "color2": "2색 캡슐처럼 색이 2개인 경우 두 번째 색상을 위 16색 중 하나로 (단색이면 빈 문자열)",
+  "form": "$formChoices 중 하나 (모르면 빈 문자열)",
+  "line": "분할선: 없음|+형|-형|기타|모름 중 하나 (홈이 없다는 것을 확인했을 때만 '없음', 불확실하면 '모름')",
   "confidence": 0.0 ~ 1.0 사이 숫자 (판독 확신도),
   "note": "판독에 참고할 짧은 메모 (한국어, 없으면 빈 문자열)"
 }
 
 규칙:
-- 각인은 사진에 보이는 글자·숫자만 그대로 적습니다. 보이지 않는 면의 각인을 추측하지 않습니다.
-- 한 면만 보이면 보이는 면만 적고 나머지는 빈 문자열로 둡니다.
 - 사진이 흐리거나 알약이 없으면 front_imprint·back_imprint를 빈 문자열로 두고 note에 이유를 적습니다.
 - 약을 확정하지 말고, 사진에서 읽은 값만 반환합니다.
 ''';
@@ -150,6 +238,7 @@ $_jsonOnlyRule
 - 첫 번째 사진은 알약 앞면입니다.
 - 두 번째 사진은 같은 알약을 뒤집은 뒷면입니다.
 
+$_imprintSafetyRules
 짝짓기 규칙 (반드시 지키세요):
 - 첫 번째 사진(앞면)에서 앞면 각인을, 두 번째 사진(뒷면)에서 뒷면 각인을 읽어 한 알약의 front_imprint와 back_imprint로 묶어 반환합니다.
 - 뒤집은 뒤에는 좌우가 반전되어 보일 수 있으므로, 글자의 좌우 반전과 대칭 위치를 고려해 두 사진이 같은 알약인지 확인합니다.
@@ -157,17 +246,18 @@ $_jsonOnlyRule
 
 출력 형식:
 {
-  "front_imprint": "앞면(첫 번째 사진)에서 읽은 각인 (없으면 빈 문자열)",
+  "front_imprint": "앞면(첫 번째 사진)에서 읽은 각인 (분할선·가운뎃점(·)·하이픈(-)·슬래시(/), 공백 제거 · 대문자 · 없으면 빈 문자열)",
   "back_imprint": "뒷면(두 번째 사진)에서 읽은 각인 (없으면 빈 문자열)",
-  "shape": "${shapeOptions.join('|')} 중 하나 (모르면 빈 문자열)",
-  "color": "${colorOptions.join('|')} 중 주색상 하나 (모르면 빈 문자열)",
-  "form": "${formOptions.join('|')} 중 하나 (모르면 빈 문자열)",
+  "shape": "$shapeChoices 중 하나 (괄호 설명은 참고용, 이름만 적기 · 모르면 빈 문자열)",
+  "color": "$colorChoices 중 주색상 하나 (모르면 빈 문자열)",
+  "color2": "2색 캡슐처럼 색이 2개인 경우 두 번째 색상을 위 16색 중 하나로 (단색이면 빈 문자열)",
+  "form": "$formChoices 중 하나 (모르면 빈 문자열)",
+  "line": "분할선: 없음|+형|-형|기타|모름 중 하나 (홈이 없다는 것을 확인했을 때만 '없음', 불확실하면 '모름')",
   "confidence": 0.0 ~ 1.0 사이 숫자 (판독 확신도),
   "note": "판독에 참고할 짧은 메모 (한국어, 없으면 빈 문자열)"
 }
 
 규칙:
-- 각인은 사진에 보이는 글자·숫자만 그대로 적습니다. 보이지 않는 각인을 지어내지 않습니다.
 - 사진이 흐리거나 알약이 없으면 front_imprint·back_imprint를 빈 문자열로 두고 note에 이유를 적습니다.
 - 약을 확정하지 말고, 사진에서 읽은 값만 반환합니다.
 ''';
@@ -176,24 +266,30 @@ $_jsonOnlyRule
 /// 다중 스캔(약포지 · 여러 알) 판독 프롬프트 — pills 배열 JSON
 /// · v2.20: withBack == true면 약포지 앞면(첫 번째 사진) + 약포지를 좌우로 뒤집은 뒷면(두 번째 사진)
 ///   2장을 대칭 위치·모양·색상 기준으로 짝지어 각 알약의 print_front·print_back을 하나로 묶어 반환하도록 지시한다.
-/// · withBack == false(기본값 · 1장만 올렸을 때)는 기존 1장 프롬프트 그대로(하위 호환).
+/// · v2.23: 웹앱 프롬프트의 각인 안전 규칙과 분할선(line)·보조색상(color2) 필드, 선택지 짧은 설명을 추가했다.
 String buildAiMultiPillPrompt({bool withBack = false}) {
+  final shapeChoices = _optionsWithHints(shapeOptions, shapeOptionHints);
+  final colorChoices = _optionsWithHints(colorOptions, colorOptionHints);
+  final formChoices = formOptions.join('|');
   if (!withBack) {
     return '''
 당신은 119 구급대원의 약물 식별을 돕는 알약 판독 보조입니다.
 첨부한 사진에 있는 약포지·여러 알을 알약별로 판독해 JSON 객체 하나만 출력하세요.
 $_jsonOnlyRule
 
+$_multiImprintSafetyRules
 출력 형식:
 {
   "pills": [
     {
       "name": "약품명이 사진에 보이면 그대로, 없으면 빈 문자열",
-      "front_imprint": "앞면 각인 (없으면 빈 문자열)",
+      "front_imprint": "앞면 각인 (분할선·가운뎃점(·)·하이픈(-)·슬래시(/), 공백 제거 · 대문자 · 없으면 빈 문자열)",
       "back_imprint": "뒷면 각인 (없으면 빈 문자열)",
-      "shape": "${shapeOptions.join('|')} 중 하나 (모르면 빈 문자열)",
-      "color": "${colorOptions.join('|')} 중 주색상 하나 (모르면 빈 문자열)",
-      "form": "${formOptions.join('|')} 중 하나 (모르면 빈 문자열)",
+      "shape": "$shapeChoices 중 하나 (괄호 설명은 참고용, 이름만 적기 · 모르면 빈 문자열)",
+      "color": "$colorChoices 중 주색상 하나 (모르면 빈 문자열)",
+      "color2": "2색 캡슐처럼 색이 2개인 경우 두 번째 색상을 위 16색 중 하나로 (단색이면 빈 문자열)",
+      "form": "$formChoices 중 하나 (모르면 빈 문자열)",
+      "line": "분할선: 없음|+형|-형|기타|모름 중 하나 (홈이 없다는 것을 확인했을 때만 '없음', 불확실하면 '모름')",
       "confidence": 0.0 ~ 1.0 사이 숫자 (판독 확신도),
       "note": "짧은 메모 (한국어, 없으면 빈 문자열)"
     }
@@ -203,9 +299,8 @@ $_jsonOnlyRule
 
 규칙:
 - 사진에서 구분되는 알약을 하나씩 빠짐없이 나열합니다. 최대 20개까지 적습니다.
-- 각인은 사진에 보이는 글자·숫자만 그대로 적습니다. 보이지 않는 각인을 지어내지 않습니다.
-- 겹쳐서 각인이 안 보이는 알약은 각인을 빈 문자열로 두고 note에 적습니다.
 - 사진에 없는 알약을 만들지 않습니다.
+- 겹쳐서 각인이 안 보이는 알약은 각인을 빈 문자열로 두고 note에 적습니다.
 ''';
   }
   return '''
@@ -217,23 +312,27 @@ $_jsonOnlyRule
 - 첫 번째 사진은 약포지 앞면입니다.
 - 두 번째 사진은 약포지를 좌우로 뒤집은 뒷면입니다. (뒤집었으므로 좌우가 반전되어 보입니다.)
 
+$_multiImprintSafetyRules
 짝짓기 규칙 (반드시 지키세요):
 - 약포지를 좌우로 뒤집었을 때의 대칭 위치와 모양·색상을 기준으로, 첫 번째 사진(앞면)의 알약과 두 번째 사진(뒷면)의 알약을 1:1로 짝지으세요.
 - 좌우로 뒤집으면 위치가 반대가 됩니다. 예: 앞면 사진 왼쪽 위 알약은 뒷면 사진 오른쪽 위 알약과 같은 알약입니다.
 - 각 알약의 print_front(앞면 각인)와 print_back(뒷면 각인)을 하나의 항목으로 묶어 반환하라.
   출력 형식에서 front_imprint가 print_front이고, back_imprint가 print_back입니다.
 - 같은 알약을 앞면 사진과 뒷면 사진에서 따로 두 항목으로 중복 나열하지 않습니다.
+- 앞면 또는 뒷면에서만 보이는 알약은 보이는 쪽 각인만 적고 note에 적습니다.
 
 출력 형식:
 {
   "pills": [
     {
       "name": "약품명이 사진에 보이면 그대로, 없으면 빈 문자열",
-      "front_imprint": "앞면(첫 번째 사진)에서 읽은 각인 = print_front (없으면 빈 문자열)",
+      "front_imprint": "앞면(첫 번째 사진)에서 읽은 각인 = print_front (분할선·가운뎃점(·)·하이픈(-)·슬래시(/), 공백 제거 · 대문자 · 없으면 빈 문자열)",
       "back_imprint": "뒷면(두 번째 사진)에서 읽은 각인 = print_back (없으면 빈 문자열)",
-      "shape": "${shapeOptions.join('|')} 중 하나 (모르면 빈 문자열)",
-      "color": "${colorOptions.join('|')} 중 주색상 하나 (모르면 빈 문자열)",
-      "form": "${formOptions.join('|')} 중 하나 (모르면 빈 문자열)",
+      "shape": "$shapeChoices 중 하나 (괄호 설명은 참고용, 이름만 적기 · 모르면 빈 문자열)",
+      "color": "$colorChoices 중 주색상 하나 (모르면 빈 문자열)",
+      "color2": "2색 캡슐처럼 색이 2개인 경우 두 번째 색상을 위 16색 중 하나로 (단색이면 빈 문자열)",
+      "form": "$formChoices 중 하나 (모르면 빈 문자열)",
+      "line": "분할선: 없음|+형|-형|기타|모름 중 하나 (홈이 없다는 것을 확인했을 때만 '없음', 불확실하면 '모름')",
       "confidence": 0.0 ~ 1.0 사이 숫자 (판독 확신도),
       "note": "짧은 메모 (한국어, 없으면 빈 문자열)"
     }
@@ -245,9 +344,8 @@ $_jsonOnlyRule
 - 사진에서 구분되는 알약을 하나씩 빠짐없이 나열합니다. 최대 20개까지 적습니다.
 - 앞면과 뒷면 사진에서 같은 알약은 반드시 한 항목으로 합칩니다.
 - 앞면 또는 뒷면에서만 보이는 알약은 보이는 쪽 각인만 적고 note에 적습니다.
-- 각인은 사진에 보이는 글자·숫자만 그대로 적습니다. 보이지 않는 각인을 지어내지 않습니다.
-- 겹쳐서 각인이 안 보이는 알약은 각인을 빈 문자열로 두고 note에 적습니다.
 - 사진에 없는 알약을 만들지 않습니다.
+- 겹쳐서 각인이 안 보이는 알약은 각인을 빈 문자열로 두고 note에 적습니다.
 ''';
 }
 
@@ -268,6 +366,7 @@ $_jsonOnlyRule
 - 환자 이름, 주민등록번호, 주소, 전화번호, 보험번호 등 개인정보는 절대 출력하지 않습니다.
 - 처방전에 적힌 약품명(제품명)을 적힌 순서대로 그대로 적습니다.
 - 과자를 줄인 짧은 이름이 아니라 처방전에 적힌 제품명 그대로 적습니다.
+- 사진이 90°·180°·270° 회전되어 있어도 글자 방향을 스스로 찾아 처방전에 적힌 모든 약품을 빠짐없이 읽습니다.
 - 읽을 수 없는 약품명은 지어내지 말고 생략한 뒤 note에 개수를 적습니다.
 - 사진이 처방전·약봉투가 아니면 drug_names를 빈 배열로 두고 note에 이유를 적습니다.
 ''';
@@ -377,7 +476,9 @@ AiSinglePillResult parseSinglePillAiResponse(String raw) {
     backImprint: _firstStr(m, ['back_imprint', 'back', 'imprint_back', 'backImprint', 'print_back']),
     shape: _firstStr(m, ['shape', 'drug_shape']),
     color: _firstStr(m, ['color', 'colour', 'color_class1']),
+    color2: _firstStr(m, ['color2', 'color_2', 'secondary_color', 'sub_color', 'color_class2', 'colorClass2']),
     form: _firstStr(m, ['form', 'form_code_name', 'dosage_form']),
+    line: _firstStr(m, ['line', 'split_line', 'score_line', 'line_type', '분할선']),
     confidence: _aiConfidence(m['confidence']),
     note: _firstStr(m, ['note', 'memo', 'message']),
   );
@@ -391,10 +492,41 @@ AiPillGuess _parsePillGuess(dynamic raw) {
     backImprint: _firstStr(m, ['back_imprint', 'back', 'imprint_back', 'backImprint', 'print_back']),
     shape: _firstStr(m, ['shape', 'drug_shape']),
     color: _firstStr(m, ['color', 'colour', 'color_class1']),
+    color2: _firstStr(m, ['color2', 'color_2', 'secondary_color', 'sub_color', 'color_class2', 'colorClass2']),
     form: _firstStr(m, ['form', 'form_code_name', 'dosage_form']),
+    line: _firstStr(m, ['line', 'split_line', 'score_line', 'line_type', '분할선']),
     confidence: _aiConfidence(m['confidence']),
     note: _firstStr(m, ['note', 'memo']),
   );
+}
+
+/// v2.23 — 오인식 신고 기록용 AI 판독값 1줄 요약 (낱알 1정)
+String formatAiSingleReading(AiSinglePillResult r) {
+  final parts = <String>[
+    '앞 ${r.frontImprint.trim().isEmpty ? '-' : r.frontImprint.trim()}',
+    '뒤 ${r.backImprint.trim().isEmpty ? '-' : r.backImprint.trim()}',
+    if (r.shape.trim().isNotEmpty) '모양 ${r.shape.trim()}',
+    if (r.color.trim().isNotEmpty) '색 ${r.color.trim()}',
+    if (r.color2.trim().isNotEmpty) '보조색 ${r.color2.trim()}',
+    if (r.form.trim().isNotEmpty) '제형 ${r.form.trim()}',
+    if (r.line.trim().isNotEmpty) '분할선 ${r.line.trim()}',
+  ];
+  return parts.join(' · ');
+}
+
+/// v2.23 — 오인식 신고 기록용 AI 판독값 1줄 요약 (다중 스캔 알약 1개)
+String formatAiPillGuessReading(AiPillGuess g) {
+  final parts = <String>[
+    if (g.name.trim().isNotEmpty) '약품명 ${g.name.trim()}',
+    '앞 ${g.frontImprint.trim().isEmpty ? '-' : g.frontImprint.trim()}',
+    '뒤 ${g.backImprint.trim().isEmpty ? '-' : g.backImprint.trim()}',
+    if (g.shape.trim().isNotEmpty) '모양 ${g.shape.trim()}',
+    if (g.color.trim().isNotEmpty) '색 ${g.color.trim()}',
+    if (g.color2.trim().isNotEmpty) '보조색 ${g.color2.trim()}',
+    if (g.form.trim().isNotEmpty) '제형 ${g.form.trim()}',
+    if (g.line.trim().isNotEmpty) '분할선 ${g.line.trim()}',
+  ];
+  return parts.join(' · ');
 }
 
 /// multi_pill JSON 응답 파싱 (pills 배열)
@@ -1084,16 +1216,135 @@ String guessImageMimeType(String name) {
   return 'image/jpeg';
 }
 
-/// v2.13 — 촬영/선택 사진 전송 최적화: 긴 변 1024px · JPEG 품질 78
-/// (각인 · 처방전 가독성은 유지하면서 모바일 업로드 용량과 전송 시간을 줄인다)
-const double scanImageMaxEdge = 1024;
-const int scanImageQuality = 78;
+/// v2.23 — 촬영/선택 사진 전송 최적화 (낱알 1정 · 다중 스캔): 긴 변 1600px · JPEG 품질 85
+/// (v2.13의 1024px · 품질 78에서 상향 — 작은 각인 글자 픽셀을 늘려 H↔N·8↔B 혼동을 줄인다)
+const double scanImageMaxEdge = 1600;
+const int scanImageQuality = 85;
+
+/// v2.23 — 사진 전처리 보정값 (웹앱 gemini_client.py prepare_image 상당: 대비 1.35 · 선명도 1.6)
+const double scanImageContrast = 1.35;
+const double scanImageSharpness = 1.6;
+
+/// v2.23 — 처방전 탭은 기존 압축(1024px · 품질 78) 유지 + EXIF 회전만 반영
+const double rxScanImageMaxEdge = 1024;
+const int rxScanImageQuality = 78;
+
+/// RGBA · 팔레트(투명 PNG) 이미지를 흰 배경 위에 합성한 RGB 이미지로 돌려준다 (JPEG 인코딩용).
+img.Image _flattenImageOnWhite(img.Image image) {
+  if (!image.hasAlpha && !image.hasPalette) {
+    return image.numChannels == 3 ? image : image.convert(numChannels: 3);
+  }
+  final base = img.Image(width: image.width, height: image.height, numChannels: 3);
+  img.fill(base, color: img.ColorRgb8(255, 255, 255));
+  img.compositeImage(base, image);
+  return base;
+}
+
+/// v2.23 — 선명도 보정 (PIL ImageEnhance.Sharpness(factor)와 같은 방식)
+///   out = factor × 원본 + (1 − factor) × SMOOTH(3×3 [1,2,1;2,4,2;1,2,1]/16)
+img.Image _sharpenLikePil(img.Image image, double factor) {
+  if (factor == 1.0) return image;
+  final k = 1.0 - factor;
+  final corner = k / 16.0;
+  final edge = k * 2.0 / 16.0;
+  final center = factor + k * 4.0 / 16.0;
+  return img.convolution(
+    image,
+    filter: <num>[
+      corner, edge, corner,
+      edge, center, edge,
+      corner, edge, corner,
+    ],
+  );
+}
+
+/// v2.23 — 사진 전처리 (순수 함수 · 테스트용)
+/// 1) EXIF 회전 자동 반영(bakeOrientation) 2) 투명 PNG → 흰 배경 RGB
+/// 3) 긴 변이 [maxEdge]를 넘으면 비율 유지 축소 4) 대비 [contrast] 5) 선명도 [sharpness]
+/// 6) JPEG 품질 [quality]로 다시 인코딩.
+/// · 디코드할 수 없는 바이트(손상 · 지원하지 않는 형식)면 null을 돌려준다 (호출부가 원본 유지).
+Uint8List? preprocessScanImage(
+  Uint8List raw, {
+  double maxEdge = scanImageMaxEdge,
+  int quality = scanImageQuality,
+  double contrast = scanImageContrast,
+  double sharpness = scanImageSharpness,
+}) {
+  img.Image? decoded;
+  try {
+    decoded = img.decodeImage(raw);
+  } catch (_) {
+    decoded = null;
+  }
+  if (decoded == null) return null;
+
+  // 1) EXIF 회전 자동 반영 — 사진이 90°/180°/270° 돌아가 있어도 바른 방향으로 물리 회전한다.
+  var image = img.bakeOrientation(decoded);
+  // 2) 투명 PNG · 팔레트 → 흰 배경 RGB
+  image = _flattenImageOnWhite(image);
+  // 3) 긴 변 축소 (비율 유지)
+  final longEdge = image.width > image.height ? image.width : image.height;
+  if (longEdge > maxEdge) {
+    final scale = maxEdge / longEdge;
+    final w = (image.width * scale).round().clamp(1, maxEdge.toInt()).toInt();
+    final h = (image.height * scale).round().clamp(1, maxEdge.toInt()).toInt();
+    image = img.copyResize(image, width: w, height: h, interpolation: img.Interpolation.average);
+  }
+  // 4) 대비 보정
+  if (contrast != 1.0) {
+    image = img.adjustColor(image, contrast: contrast);
+  }
+  // 5) 선명도 보정
+  if (sharpness != 1.0) {
+    image = _sharpenLikePil(image, sharpness);
+  }
+  // 6) JPEG 재인코딩
+  return img.encodeJpg(image, quality: quality);
+}
+
+/// v2.23 — 사진 전처리를 별도 Isolate에서 실행한다 (UI 멈춤 방지 · 테스트에서는 useIsolate=false).
+/// · 전처리 실패(디코드 불가 등)면 null.
+Future<Uint8List?> preprocessScanImageAsync(
+  Uint8List raw, {
+  bool prescription = false,
+  bool useIsolate = true,
+}) async {
+  final maxEdge = prescription ? rxScanImageMaxEdge : scanImageMaxEdge;
+  final quality = prescription ? rxScanImageQuality : scanImageQuality;
+  final contrast = prescription ? 1.0 : scanImageContrast;
+  final sharpness = prescription ? 1.0 : scanImageSharpness;
+  if (!useIsolate) {
+    return preprocessScanImage(
+      raw,
+      maxEdge: maxEdge,
+      quality: quality,
+      contrast: contrast,
+      sharpness: sharpness,
+    );
+  }
+  try {
+    return await Isolate.run(() => preprocessScanImage(
+          raw,
+          maxEdge: maxEdge,
+          quality: quality,
+          contrast: contrast,
+          sharpness: sharpness,
+        ));
+  } catch (_) {
+    return null;
+  }
+}
 
 /// image_picker 패키지를 사용하는 실제 사진 선택기
+/// · v2.23: 낱알 1정 · 다중 스캔은 긴 변 1600px · 품질 85 · EXIF 회전 반영 · 대비 1.35 · 선명도 1.6 전처리 후 전송.
+/// · 처방전 전용(capturePrescriptionFromCamera · pickPrescriptionFromGallery)은 기존처럼 1024px · 품질 78 + EXIF 회전 반영.
 class ImagePickerAdapter implements ScanImagePicker {
   final ImagePicker _picker;
 
-  ImagePickerAdapter({ImagePicker? picker}) : _picker = picker ?? ImagePicker();
+  /// 테스트용 — false면 Isolate 없이 같은 Isolate에서 전처리한다.
+  final bool useIsolate;
+
+  ImagePickerAdapter({ImagePicker? picker, this.useIsolate = true}) : _picker = picker ?? ImagePicker();
 
   @override
   Future<ScanImage?> captureFromCamera() => _pick(ImageSource.camera, '카메라');
@@ -1101,20 +1352,39 @@ class ImagePickerAdapter implements ScanImagePicker {
   @override
   Future<ScanImage?> pickFromGallery() => _pick(ImageSource.gallery, '사진첩');
 
-  Future<ScanImage?> _pick(ImageSource source, String label) async {
+  /// v2.23 — 처방전 탭 전용 (1024px · 품질 78 + EXIF 회전 반영)
+  Future<ScanImage?> capturePrescriptionFromCamera() =>
+      _pick(ImageSource.camera, '카메라', prescription: true);
+
+  /// v2.23 — 처방전 탭 전용 (1024px · 품질 78 + EXIF 회전 반영)
+  Future<ScanImage?> pickPrescriptionFromGallery() =>
+      _pick(ImageSource.gallery, '사진첩', prescription: true);
+
+  Future<ScanImage?> _pick(ImageSource source, String label, {bool prescription = false}) async {
     try {
+      final maxEdge = prescription ? rxScanImageMaxEdge : scanImageMaxEdge;
+      final quality = prescription ? rxScanImageQuality : scanImageQuality;
       final file = await _picker.pickImage(
         source: source,
-        maxWidth: scanImageMaxEdge,
-        maxHeight: scanImageMaxEdge,
-        imageQuality: scanImageQuality,
+        maxWidth: maxEdge,
+        maxHeight: maxEdge,
+        imageQuality: quality,
       );
       if (file == null) return null; // 사용자가 취소
       final bytes = await file.readAsBytes();
       if (bytes.isEmpty) {
         throw AiVisionException('$label에서 빈 사진을 가져왔습니다. 다시 시도해 주세요.');
       }
-      return ScanImage(bytes: bytes, mimeType: guessImageMimeType(file.name), name: file.name);
+      // v2.23 — EXIF 회전 자동 반영 + (낱알 1정·다중 스캔만) 대비·선명도 보정 + JPEG 재인코딩.
+      // 전처리에 실패하면(손상 · 지원하지 않는 형식) 원본 바이트와 원래 MIME을 그대로 보낸다.
+      final processed = await preprocessScanImageAsync(
+        bytes,
+        prescription: prescription,
+        useIsolate: useIsolate,
+      );
+      final outBytes = processed ?? bytes;
+      final mime = processed != null ? 'image/jpeg' : guessImageMimeType(file.name);
+      return ScanImage(bytes: outBytes, mimeType: mime, name: file.name);
     } on AiVisionException {
       rethrow;
     } catch (_) {

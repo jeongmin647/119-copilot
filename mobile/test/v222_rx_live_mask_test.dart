@@ -648,7 +648,7 @@ void main() {
       final masked0 = await maskTopPortion(_whitePng16(), 0);
       final rows = await _rgbRowsOf(masked0);
       expect(rows.every((rgb) => rgb == 0xFFFFFF), isTrue, reason: '0%면 가림 없음');
-      expect(appVersion, 'v2.22');
+      expect(appVersion, 'v2.23');
     });
   });
 }
