@@ -169,6 +169,8 @@ Future<void> _pumpApp(
     themeStore: ThemeStore.memory(),
   ));
   await _waitFor(tester, find.byType(HomeScreen));
+  // v2.16 — 스플래시 → 홈 350ms 페이드 전환이 끝날 때까지 기다린다.
+  await tester.pump(const Duration(milliseconds: 400));
   expect(find.byType(HomeScreen), findsOneWidget);
 }
 
@@ -293,13 +295,14 @@ void main() {
     expect(find.byKey(const Key('splash-logo')), findsOneWidget);
     expect(find.byKey(const Key('splash-title')), findsOneWidget);
     expect(find.text('119 약물스캔'), findsOneWidget);
-    expect(find.textContaining('v2.15'), findsOneWidget);
+    expect(find.textContaining('v2.16'), findsOneWidget);
     expect(find.byType(HomeScreen), findsNothing, reason: '스플래시 동안에는 홈이 아직 보이지 않는다');
 
-    // 700ms 경과 → 스플래시 종료
+    // 700ms 경과 → 스플래시 종료 (v2.16 — AnimatedSwitcher 350ms 페이드 후 완전히 사라진다)
     await tester.pump(const Duration(milliseconds: 700));
     await _waitFor(tester, find.byType(HomeScreen));
     expect(find.byType(HomeScreen), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const Key('splash-screen')), findsNothing);
     expect(tester.takeException(), isNull);
     _expectNoEmoji(tester, '스플래시 이후 HOME');

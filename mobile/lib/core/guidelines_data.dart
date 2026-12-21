@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.15';
+const String appVersion = 'v2.16';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer =
     '본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요.';
@@ -260,7 +260,7 @@ const List<SymptomTreatment> symptomTreatments = [
   ),
 ];
 
-/// v2.15 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순)
+/// v2.16 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.16 전체)
 class AppChangelogEntry {
   final String version;
   final String summary;
@@ -270,12 +270,16 @@ class AppChangelogEntry {
 
 const List<AppChangelogEntry> appChangelog = [
   AppChangelogEntry(
+    version: 'v2.16',
+    summary: 'C안 통합 카드 스플래시(2초 고정·페이드 전환), Gmarket Sans 폰트 적용, 하단 DB·버전 표기 분리, v1.0~v2.16 전체 이력 반영',
+  ),
+  AppChangelogEntry(
     version: 'v2.15',
-    summary: '스플래시 공식 일러스트레이터(ㄱㄱㄷ 경기도소방재난본부) 풀 로고 1초 표시, 다크/라이트 모드 마지막 설정 영구 저장, 부록 업데이트 이력 수록',
+    summary: '공식 일러스트레이터(ㄱㄱㄷ 경기도소방재난본부) 풀 로고 스플래시, 다크/라이트 모드 마지막 설정 영구 저장, 부록 업데이트 이력 신설',
   ),
   AppChangelogEntry(
     version: 'v2.14',
-    summary: '무테두리 상용 앱 스타일 UI 리디자인(하단 4탭 바·여백·버튼 강약), AI 대기 단계별 진행 표시, 약 사진 핀치 줌 확대, 스플래시·최근 본 약 바로가기',
+    summary: '무테두리 상용 앱 스타일 UI 리디자인(하단 4탭 바·여백·버튼 강약), AI 대기 단계별 진행 표시, 약 사진 핀치 줌 확대, 최근 본 약 바로가기',
   ),
   AppChangelogEntry(
     version: 'v2.13',
@@ -291,23 +295,31 @@ const List<AppChangelogEntry> appChangelog = [
   ),
   AppChangelogEntry(
     version: 'v2.10',
-    summary: 'AI 카메라·사진첩 스캔(외부 Gemini / 내부망 로컬 AI 하이브리드 교체형) 및 공식 ㄱㄱㄷ 앱 아이콘 적용',
+    summary: 'AI 카메라·사진첩 스캔(외부 Gemini / 내부망 로컬 AI 교체형) 및 공식 ㄱㄱㄷ 앱 아이콘 적용',
   ),
   AppChangelogEntry(
     version: 'v2.0 ~ v2.9',
-    summary: 'Flutter 네이티브 앱 전환, 경기도소방재난본부 공식 로고·이모지 제거 벡터 UI, 4탭 좌우 스와이프, 출동 메모 북마크·직전 출동 복구 배너, 고위험(2회)·주의(1회) 실진동, 유사 각인 1탭 보정, 약포지 낱알 총 개수 1줄 스테퍼',
+    summary: 'Flutter 네이티브 앱 전환, 경기도소방재난본부 로고·벡터 UI, 4탭 좌우 스와이프, 출동 메모 북마크·복구 배너, 고위험(2회)·주의(1회) 실진동, 유사 각인 1탭 보정, 약포지 낱알 총 개수 1줄 스테퍼',
   ),
   AppChangelogEntry(
-    version: 'v1.4-T',
-    summary: '4대 기능 선택형 홈 화면 개편, 다크모드·접이식 부록, 오프라인 0.06초 검색 안정화',
+    version: 'v1.4',
+    summary: '(웹앱) 4대 기능 선택형 홈 개편, 다크모드·접이식 부록·다중 스캔 2열 정렬, 6모듈 구조 분리 및 안전 결함 수정',
   ),
   AppChangelogEntry(
-    version: 'v1.1 ~ v1.3',
-    summary: '다중 스캔(약포지), 처방전·약봉투 개인정보 상단 마스킹, 증상별 119 표준지침 부록 추가',
+    version: 'v1.3',
+    summary: '(웹앱) 25,551건 식약처 DB 내장 오프라인 0.06초 즉시 검색, 119 표준지침 5대 고위험 경보, 처방전 상단 개인정보 자동 마스킹, 다중 스캔',
+  ),
+  AppChangelogEntry(
+    version: 'v1.2',
+    summary: '(웹앱) 처방전·약봉투 스캔 / 낱알 앞·뒤 각인 2탭 분리, 약학정보원 통합검색 원클릭 연결',
+  ),
+  AppChangelogEntry(
+    version: 'v1.1',
+    summary: '(웹앱) gemini-3.5-flash-lite 전환, 오인식 수정창·실시간 스트리밍, 약품명 꼬리표(서방정·장용정 등) 자동 제거, 식약처 API(03·02·01) 자동 호환',
   ),
   AppChangelogEntry(
     version: 'v1.0',
-    summary: '119 구급 현장용 오프라인 25,551건 약물 DB 검색 및 5대 고위험 경보 최초 구현',
+    summary: '(웹앱) Gemini 비전 + 식약처 공공 API 연동 Streamlit 웹앱 최초 구축(약봉투·낱알 분석 및 의약품안전나라 연결)',
   ),
 ];
 

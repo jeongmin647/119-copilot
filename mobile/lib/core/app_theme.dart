@@ -1,4 +1,5 @@
 // 119 약물스캔 — 색 팔레트 · Material 3 테마(라이트/다크) · 공통 인풋 데코레이션.
+// v2.16: Gmarket Sans(Medium 500 · Bold 700)를 번들 폰트로 등록해 앱 전체에 적용한다.
 // v2.14 A안(토스 스타일 무테두리): 중첩 테두리를 걷어내고 면 색감 · 여백 · 은은한 그림자로 구분한다.
 //  · 라이트: 바탕 #F2F4F7 · 무테두리 카드 #FFFFFF(+은은한 그림자) · 입력칸 #F2F4F7
 //  · 다크  : 바탕 #0F172A · 무테두리 카드 #1E293B · 입력칸 #111827
@@ -290,6 +291,7 @@ ThemeData buildAppTheme(Brightness brightness) {
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
+    fontFamily: 'GmarketSans',
     colorScheme: scheme,
     scaffoldBackgroundColor: p.canvas,
     splashFactory: InkRipple.splashFactory,

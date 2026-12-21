@@ -49,6 +49,8 @@ Future<void> _pumpHome(WidgetTester tester, {Size size = const Size(412, 1500)})
     themeStore: ThemeStore.memory(),
   ));
   await _waitFor(tester, find.byType(HomeScreen));
+  // v2.16 — 스플래시 → 홈 350ms 페이드 전환(AnimatedSwitcher)이 끝날 때까지 기다린다.
+  await tester.pump(const Duration(milliseconds: 400));
   expect(find.byType(HomeScreen), findsOneWidget);
 }
 
