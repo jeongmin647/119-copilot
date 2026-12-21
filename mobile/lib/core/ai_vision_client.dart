@@ -1,4 +1,8 @@
-// 119 약물스캔 — 하이브리드 AI 비전 클라이언트 (v2.13 · 2단계 · 기본 Gemini 모델 gemini-3.5-flash-lite)
+// 119 약물스캔 — 하이브리드 AI 비전 클라이언트 (v2.20 · 2단계 · 기본 Gemini 모델 gemini-3.5-flash-lite)
+// · v2.20: 다중 스캔 앞면·뒷면 2장 동시 AI 판독 — analyzeMultiplePills에 backImageBytes(옵션)를 추가해
+//     한 번의 멀티모달 요청(messages content 배열 image_url 2장 / Gemini inline_data 2장)으로
+//     앞면·뒷면을 좌우 대칭 위치·모양·색상 기준으로 짝지어 각 알약의 print_front·print_back을 묶어 판독한다.
+//     1장만 보내면 기존 1장 프롬프트·동작 그대로(하위 호환).
 // · 추가 HTTP 패키지 없이 dart:io HttpClient + dart:convert 만으로 가볍게 동작한다.
 // · v2.13: 앱 실행 시 백그라운드 서버 워밍업(warmUpServer — localOpenAi 모드에서 {root}/health 로 GET · 35초 타임아웃 ·
 //     모든 실패를 조용히 삼킴) + 촬영/선택 사진 전송 최적화(maxWidth/maxHeight 1024 · imageQuality 78).
@@ -109,8 +113,12 @@ class AiRxResult {
 const String _jsonOnlyRule = '설명 문장, 마크다운, 코드 블록 없이 JSON만 출력하세요.';
 
 /// 낱알 1정 판독 프롬프트 — 반드시 JSON 객체 하나로 응답하도록 지시
-String buildAiSinglePillPrompt() {
-  return '''
+/// · v2.20: withBack == true면 알약 앞면(첫 번째 사진) + 뒤집은 뒷면(두 번째 사진) 2장으로
+///   앞면 각인(front_imprint)과 뒷면 각인(back_imprint)을 한 약으로 짝지어 반환하도록 지시한다.
+/// · withBack == false(기본값 · 1장만 촬영했을 때)는 기존 1장 프롬프트 그대로(하위 호환).
+String buildAiSinglePillPrompt({bool withBack = false}) {
+  if (!withBack) {
+    return '''
 당신은 119 구급대원의 약물 식별을 돕는 알약 판독 보조입니다.
 첨부한 사진에서 알약 1정의 앞면·뒷면 각인과 외형을 읽어 JSON 객체 하나만 출력하세요.
 $_jsonOnlyRule
@@ -132,11 +140,46 @@ $_jsonOnlyRule
 - 사진이 흐리거나 알약이 없으면 front_imprint·back_imprint를 빈 문자열로 두고 note에 이유를 적습니다.
 - 약을 확정하지 말고, 사진에서 읽은 값만 반환합니다.
 ''';
+  }
+  return '''
+당신은 119 구급대원의 약물 식별을 돕는 알약 판독 보조입니다.
+첨부한 사진 2장은 같은 알약 1정의 앞면과 뒷면입니다. 두 사진을 함께 보고 앞면·뒷면 각인과 외형을 읽어 JSON 객체 하나만 출력하세요.
+$_jsonOnlyRule
+
+첨부 사진 순서:
+- 첫 번째 사진은 알약 앞면입니다.
+- 두 번째 사진은 같은 알약을 뒤집은 뒷면입니다.
+
+짝짓기 규칙 (반드시 지키세요):
+- 첫 번째 사진(앞면)에서 앞면 각인을, 두 번째 사진(뒷면)에서 뒷면 각인을 읽어 한 알약의 front_imprint와 back_imprint로 묶어 반환합니다.
+- 뒤집은 뒤에는 좌우가 반전되어 보일 수 있으므로, 글자의 좌우 반전과 대칭 위치를 고려해 두 사진이 같은 알약인지 확인합니다.
+- 한쪽 사진에서만 각인이 보이면 보이는 쪽만 적고 다른 쪽은 빈 문자열로 둡니다.
+
+출력 형식:
+{
+  "front_imprint": "앞면(첫 번째 사진)에서 읽은 각인 (없으면 빈 문자열)",
+  "back_imprint": "뒷면(두 번째 사진)에서 읽은 각인 (없으면 빈 문자열)",
+  "shape": "${shapeOptions.join('|')} 중 하나 (모르면 빈 문자열)",
+  "color": "${colorOptions.join('|')} 중 주색상 하나 (모르면 빈 문자열)",
+  "form": "${formOptions.join('|')} 중 하나 (모르면 빈 문자열)",
+  "confidence": 0.0 ~ 1.0 사이 숫자 (판독 확신도),
+  "note": "판독에 참고할 짧은 메모 (한국어, 없으면 빈 문자열)"
+}
+
+규칙:
+- 각인은 사진에 보이는 글자·숫자만 그대로 적습니다. 보이지 않는 각인을 지어내지 않습니다.
+- 사진이 흐리거나 알약이 없으면 front_imprint·back_imprint를 빈 문자열로 두고 note에 이유를 적습니다.
+- 약을 확정하지 말고, 사진에서 읽은 값만 반환합니다.
+''';
 }
 
 /// 다중 스캔(약포지 · 여러 알) 판독 프롬프트 — pills 배열 JSON
-String buildAiMultiPillPrompt() {
-  return '''
+/// · v2.20: withBack == true면 약포지 앞면(첫 번째 사진) + 약포지를 좌우로 뒤집은 뒷면(두 번째 사진)
+///   2장을 대칭 위치·모양·색상 기준으로 짝지어 각 알약의 print_front·print_back을 하나로 묶어 반환하도록 지시한다.
+/// · withBack == false(기본값 · 1장만 올렸을 때)는 기존 1장 프롬프트 그대로(하위 호환).
+String buildAiMultiPillPrompt({bool withBack = false}) {
+  if (!withBack) {
+    return '''
 당신은 119 구급대원의 약물 식별을 돕는 알약 판독 보조입니다.
 첨부한 사진에 있는 약포지·여러 알을 알약별로 판독해 JSON 객체 하나만 출력하세요.
 $_jsonOnlyRule
@@ -160,6 +203,48 @@ $_jsonOnlyRule
 
 규칙:
 - 사진에서 구분되는 알약을 하나씩 빠짐없이 나열합니다. 최대 20개까지 적습니다.
+- 각인은 사진에 보이는 글자·숫자만 그대로 적습니다. 보이지 않는 각인을 지어내지 않습니다.
+- 겹쳐서 각인이 안 보이는 알약은 각인을 빈 문자열로 두고 note에 적습니다.
+- 사진에 없는 알약을 만들지 않습니다.
+''';
+  }
+  return '''
+당신은 119 구급대원의 약물 식별을 돕는 알약 판독 보조입니다.
+첨부한 사진 2장은 같은 약포지의 앞면과 뒷면입니다. 사진에 있는 약포지·여러 알을 알약별로 짝지어 판독해 JSON 객체 하나만 출력하세요.
+$_jsonOnlyRule
+
+첨부 사진 순서:
+- 첫 번째 사진은 약포지 앞면입니다.
+- 두 번째 사진은 약포지를 좌우로 뒤집은 뒷면입니다. (뒤집었으므로 좌우가 반전되어 보입니다.)
+
+짝짓기 규칙 (반드시 지키세요):
+- 약포지를 좌우로 뒤집었을 때의 대칭 위치와 모양·색상을 기준으로, 첫 번째 사진(앞면)의 알약과 두 번째 사진(뒷면)의 알약을 1:1로 짝지으세요.
+- 좌우로 뒤집으면 위치가 반대가 됩니다. 예: 앞면 사진 왼쪽 위 알약은 뒷면 사진 오른쪽 위 알약과 같은 알약입니다.
+- 각 알약의 print_front(앞면 각인)와 print_back(뒷면 각인)을 하나의 항목으로 묶어 반환하라.
+  출력 형식에서 front_imprint가 print_front이고, back_imprint가 print_back입니다.
+- 같은 알약을 앞면 사진과 뒷면 사진에서 따로 두 항목으로 중복 나열하지 않습니다.
+
+출력 형식:
+{
+  "pills": [
+    {
+      "name": "약품명이 사진에 보이면 그대로, 없으면 빈 문자열",
+      "front_imprint": "앞면(첫 번째 사진)에서 읽은 각인 = print_front (없으면 빈 문자열)",
+      "back_imprint": "뒷면(두 번째 사진)에서 읽은 각인 = print_back (없으면 빈 문자열)",
+      "shape": "${shapeOptions.join('|')} 중 하나 (모르면 빈 문자열)",
+      "color": "${colorOptions.join('|')} 중 주색상 하나 (모르면 빈 문자열)",
+      "form": "${formOptions.join('|')} 중 하나 (모르면 빈 문자열)",
+      "confidence": 0.0 ~ 1.0 사이 숫자 (판독 확신도),
+      "note": "짧은 메모 (한국어, 없으면 빈 문자열)"
+    }
+  ],
+  "note": "전체에 대한 짧은 메모 (없으면 빈 문자열)"
+}
+
+규칙:
+- 사진에서 구분되는 알약을 하나씩 빠짐없이 나열합니다. 최대 20개까지 적습니다.
+- 앞면과 뒷면 사진에서 같은 알약은 반드시 한 항목으로 합칩니다.
+- 앞면 또는 뒷면에서만 보이는 알약은 보이는 쪽 각인만 적고 note에 적습니다.
 - 각인은 사진에 보이는 글자·숫자만 그대로 적습니다. 보이지 않는 각인을 지어내지 않습니다.
 - 겹쳐서 각인이 안 보이는 알약은 각인을 빈 문자열로 두고 note에 적습니다.
 - 사진에 없는 알약을 만들지 않습니다.
@@ -288,8 +373,8 @@ AiSinglePillResult parseSinglePillAiResponse(String raw) {
     throw const AiVisionException('AI 응답 형식이 올바르지 않습니다 (단일 알약 JSON 객체가 필요합니다).');
   }
   return AiSinglePillResult(
-    frontImprint: _firstStr(m, ['front_imprint', 'front', 'imprint_front', 'frontImprint']),
-    backImprint: _firstStr(m, ['back_imprint', 'back', 'imprint_back', 'backImprint']),
+    frontImprint: _firstStr(m, ['front_imprint', 'front', 'imprint_front', 'frontImprint', 'print_front']),
+    backImprint: _firstStr(m, ['back_imprint', 'back', 'imprint_back', 'backImprint', 'print_back']),
     shape: _firstStr(m, ['shape', 'drug_shape']),
     color: _firstStr(m, ['color', 'colour', 'color_class1']),
     form: _firstStr(m, ['form', 'form_code_name', 'dosage_form']),
@@ -302,8 +387,8 @@ AiPillGuess _parsePillGuess(dynamic raw) {
   final m = _asMap(raw);
   return AiPillGuess(
     name: _firstStr(m, ['name', 'drug_name', 'item_name', 'product_name']),
-    frontImprint: _firstStr(m, ['front_imprint', 'front', 'imprint_front', 'frontImprint']),
-    backImprint: _firstStr(m, ['back_imprint', 'back', 'imprint_back', 'backImprint']),
+    frontImprint: _firstStr(m, ['front_imprint', 'front', 'imprint_front', 'frontImprint', 'print_front']),
+    backImprint: _firstStr(m, ['back_imprint', 'back', 'imprint_back', 'backImprint', 'print_back']),
     shape: _firstStr(m, ['shape', 'drug_shape']),
     color: _firstStr(m, ['color', 'colour', 'color_class1']),
     form: _firstStr(m, ['form', 'form_code_name', 'dosage_form']),
@@ -390,7 +475,15 @@ Uri buildGeminiEndpoint(AiSettings settings) {
 }
 
 /// 모드 1 Gemini 요청 본문 (inline_data base64 이미지 + JSON 응답 강제)
-Map<String, dynamic> buildGeminiRequestBody(String prompt, Uint8List imageBytes, String mimeType) {
+/// · v2.20: secondImageBytes가 있으면 같은 요청 안에 두 번째 inline_data 파트를 붙여
+///   한 번의 멀티모달 요청으로 앞면·뒷면 2장을 함께 보낸다.
+Map<String, dynamic> buildGeminiRequestBody(
+  String prompt,
+  Uint8List imageBytes,
+  String mimeType, {
+  Uint8List? secondImageBytes,
+  String? secondMimeType,
+}) {
   return {
     'contents': [
       {
@@ -400,6 +493,13 @@ Map<String, dynamic> buildGeminiRequestBody(String prompt, Uint8List imageBytes,
           {
             'inline_data': {'mime_type': mimeType, 'data': base64Encode(imageBytes)},
           },
+          if (secondImageBytes != null)
+            {
+              'inline_data': {
+                'mime_type': secondMimeType ?? mimeType,
+                'data': base64Encode(secondImageBytes),
+              },
+            },
         ],
       },
     ],
@@ -464,12 +564,16 @@ String buildLocalHealthUrl(String raw) {
 }
 
 /// 모드 2 OpenAI 호환 요청 본문 (image_url data URL + JSON 응답 지시)
+/// · v2.20: secondImageBytes가 있으면 같은 user 메시지의 content 배열에 image_url을 한 장 더 붙여
+///   한 번의 멀티모달 요청(messages content 배열 · image_url 2장)으로 앞면·뒷면 2장을 함께 보낸다.
 Map<String, dynamic> buildLocalChatRequestBody(
   String model,
   String prompt,
   Uint8List imageBytes,
-  String mimeType,
-) {
+  String mimeType, {
+  Uint8List? secondImageBytes,
+  String? secondMimeType,
+}) {
   return {
     'model': model,
     'messages': [
@@ -485,6 +589,13 @@ Map<String, dynamic> buildLocalChatRequestBody(
             'type': 'image_url',
             'image_url': {'url': 'data:$mimeType;base64,${base64Encode(imageBytes)}'},
           },
+          if (secondImageBytes != null)
+            {
+              'type': 'image_url',
+              'image_url': {
+                'url': 'data:${secondMimeType ?? mimeType};base64,${base64Encode(secondImageBytes)}',
+              },
+            },
         ],
       },
     ],
@@ -592,16 +703,24 @@ String aiGatewayErrorMessage(int statusCode) {
 
 /// 화면이 기대하는 AI 판독 클라이언트 인터페이스 (테스트에서는 가짜 클라이언트를 주입)
 abstract class AiVisionClient {
+  /// v2.20 — backImageBytes를 주면 앞면(첫 번째)·뒷면(두 번째) 2장을 한 번의 멀티모달 요청으로 보낸다.
+  /// 생략하면 기존 1장 판독과 동일(하위 호환).
   Future<AiSinglePillResult> analyzeSinglePill(
     AiSettings settings,
     Uint8List imageBytes, {
     String mimeType = 'image/jpeg',
+    Uint8List? backImageBytes,
+    String? backMimeType,
   });
 
+  /// v2.20 — backImageBytes를 주면 앞면(첫 번째)·뒷면(두 번째) 2장을 한 번의 멀티모달 요청으로 보내
+  /// 약포지 좌우 대칭 위치·모양·색상 기준으로 짝지어 판독한다. 생략하면 기존 1장 판독과 동일(하위 호환).
   Future<AiMultiPillResult> analyzeMultiplePills(
     AiSettings settings,
     Uint8List imageBytes, {
     String mimeType = 'image/jpeg',
+    Uint8List? backImageBytes,
+    String? backMimeType,
   });
 
   Future<AiRxResult> analyzePrescription(
@@ -663,8 +782,18 @@ class HttpAiVisionClient implements AiVisionClient {
     AiSettings settings,
     Uint8List imageBytes, {
     String mimeType = 'image/jpeg',
+    Uint8List? backImageBytes,
+    String? backMimeType,
   }) async {
-    final text = await _complete(settings, buildAiSinglePillPrompt(), imageBytes, mimeType);
+    final hasBack = backImageBytes != null && backImageBytes.isNotEmpty;
+    final text = await _complete(
+      settings,
+      buildAiSinglePillPrompt(withBack: hasBack),
+      imageBytes,
+      mimeType,
+      secondImageBytes: hasBack ? backImageBytes : null,
+      secondMimeType: hasBack ? (backMimeType ?? mimeType) : null,
+    );
     return parseSinglePillAiResponse(text);
   }
 
@@ -673,8 +802,18 @@ class HttpAiVisionClient implements AiVisionClient {
     AiSettings settings,
     Uint8List imageBytes, {
     String mimeType = 'image/jpeg',
+    Uint8List? backImageBytes,
+    String? backMimeType,
   }) async {
-    final text = await _complete(settings, buildAiMultiPillPrompt(), imageBytes, mimeType);
+    final hasBack = backImageBytes != null && backImageBytes.isNotEmpty;
+    final text = await _complete(
+      settings,
+      buildAiMultiPillPrompt(withBack: hasBack),
+      imageBytes,
+      mimeType,
+      secondImageBytes: hasBack ? backImageBytes : null,
+      secondMimeType: hasBack ? (backMimeType ?? mimeType) : null,
+    );
     return parseMultiPillAiResponse(text);
   }
 
@@ -734,8 +873,10 @@ class HttpAiVisionClient implements AiVisionClient {
     AiSettings settings,
     String prompt,
     Uint8List imageBytes,
-    String mimeType,
-  ) async {
+    String mimeType, {
+    Uint8List? secondImageBytes,
+    String? secondMimeType,
+  }) async {
     if (!settings.isConfigured) {
       throw AiVisionException('AI 설정이 필요합니다 — ${settings.missingHint}', needsSettings: true);
     }
@@ -745,9 +886,25 @@ class HttpAiVisionClient implements AiVisionClient {
     final client = _clientFactory();
     try {
       if (settings.isGemini) {
-        return await _postGemini(client, settings, prompt, imageBytes, mimeType);
+        return await _postGemini(
+          client,
+          settings,
+          prompt,
+          imageBytes,
+          mimeType,
+          secondImageBytes: secondImageBytes,
+          secondMimeType: secondMimeType,
+        );
       }
-      return await _postLocal(client, settings, prompt, imageBytes, mimeType);
+      return await _postLocal(
+        client,
+        settings,
+        prompt,
+        imageBytes,
+        mimeType,
+        secondImageBytes: secondImageBytes,
+        secondMimeType: secondMimeType,
+      );
     } on AiVisionException {
       rethrow;
     } on TimeoutException {
@@ -771,10 +928,18 @@ class HttpAiVisionClient implements AiVisionClient {
     AiSettings settings,
     String prompt,
     Uint8List imageBytes,
-    String mimeType,
-  ) async {
+    String mimeType, {
+    Uint8List? secondImageBytes,
+    String? secondMimeType,
+  }) async {
     final uri = buildGeminiEndpoint(settings);
-    final body = jsonEncode(buildGeminiRequestBody(prompt, imageBytes, mimeType));
+    final body = jsonEncode(buildGeminiRequestBody(
+      prompt,
+      imageBytes,
+      mimeType,
+      secondImageBytes: secondImageBytes,
+      secondMimeType: secondMimeType,
+    ));
     final respText = await _postJson(
       client,
       uri,
@@ -790,14 +955,23 @@ class HttpAiVisionClient implements AiVisionClient {
     AiSettings settings,
     String prompt,
     Uint8List imageBytes,
-    String mimeType,
-  ) async {
+    String mimeType, {
+    Uint8List? secondImageBytes,
+    String? secondMimeType,
+  }) async {
     final url = normalizeLocalChatUrl(settings.effectiveLocalUrl);
     final uri = Uri.tryParse(url);
     if (uri == null || !(uri.isScheme('http') || uri.isScheme('https')) || uri.host.isEmpty) {
       throw const AiVisionException('로컬 AI 서버 주소가 올바르지 않습니다. 예: http://192.168.0.10:11434/v1/chat/completions', needsSettings: true);
     }
-    final body = jsonEncode(buildLocalChatRequestBody(settings.effectiveLocalModel, prompt, imageBytes, mimeType));
+    final body = jsonEncode(buildLocalChatRequestBody(
+      settings.effectiveLocalModel,
+      prompt,
+      imageBytes,
+      mimeType,
+      secondImageBytes: secondImageBytes,
+      secondMimeType: secondMimeType,
+    ));
     final headers = <String, String>{};
     final key = settings.localApiKey.trim();
     if (key.isNotEmpty) headers['Authorization'] = 'Bearer $key';

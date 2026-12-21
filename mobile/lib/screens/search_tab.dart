@@ -1,4 +1,7 @@
-// 119 약물스캔 — 낱알 1정 탭 (v2.14: A안 무테두리 + '최근 본 약' 가로 칩 · AI 카드 단계별 진행 표시 · 사진 확대)
+// 119 약물스캔 — 낱알 1정 탭 (v2.20: 뒷면 사진 선택 첨부로 앞·뒤 2장 AI 판독 · v2.14: A안 무테두리 + '최근 본 약' 가로 칩 · AI 카드 단계별 진행 표시 · 사진 확대)
+//  · v2.20: 기본은 기존처럼 1장(앞면)만 — 카드 아래 '+ 뒷면 사진 추가 (선택)' 버튼으로 원할 때만 뒷면 사진 1장을 더 첨부해
+//    앞면+뒷면 2장을 한 번의 멀티모달 요청으로 판독한다. 2장이 모두 있으면 '앞면 + 뒷면 2장으로 정확도 높여서 판독합니다' 안내.
+//    뒷면 사진은 썸네일(탭 확대) · 재촬영 · 삭제 가능, 1장만 보낼 때는 기존 동작 그대로(하위 호환).
 //  · v2.14: 상세 시트를 열 때마다 RecentPillsStore(최대 6건)에 기록 · AI 스캔 카드 아래 '최근 본 약' 가로 스크롤 칩 → 탭하면 바로 상세 시트
 //  · v2.11: AI 사진 스캔 카드에 선택·촬영 사진 미리보기 썸네일 추가 — 분석 중 + 완료 후 표시, [초기화]·새 사진 선택 시 깔끔히 갱신/초기화
 //  · v2.10 2단계: AI 사진 스캔 카드가 실제 동작 — [카메라 찍기] · [사진첩] · [AI 설정] → AI가 읽은 앞·뒤 각인 · 모양 · 주색상 · 제형을 아래 칸에 자동 입력하고 오프라인 25,551건 DB 검색을 즉시 실행
@@ -73,8 +76,14 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
   bool _aiNeedsSettings = false;
   AiSinglePillResult? _aiLastResult;
 
-  /// v2.11 — 촬영/선택한 사진 미리보기 (AI로 전송하는 바이트 그대로 · 초기화·새 사진 선택 시 갱신)
-  Uint8List? _aiPreviewBytes;
+  /// v2.20 — 낱알 1정 앞면 사진 (기존 v2.11 미리보기 바이트 그대로 · AI로 전송하는 바이트)
+  Uint8List? _aiFrontBytes;
+  String _aiFrontMime = 'image/jpeg';
+
+  /// v2.20 — 선택으로 추가한 뒷면 사진 · 뒷면 소스 선택 펼침 상태
+  Uint8List? _aiBackBytes;
+  String _aiBackMime = 'image/jpeg';
+  bool _aiBackOptionsExpanded = false;
 
   static const List<String> _searchExamples = ['타이레놀', '플라빅스', '노바스크', '비아그라', '아스피린'];
 
@@ -273,8 +282,12 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _summary = '';
       _inputs = null;
       _suggestions = const [];
-      // v2.11: 사진 미리보기·AI 판독 상태도 함께 초기화
-      _aiPreviewBytes = null;
+      // v2.11: 사진 미리보기·AI 판독 상태도 함께 초기화 (v2.20: 앞면·뒷면 2장 모두)
+      _aiFrontBytes = null;
+      _aiFrontMime = 'image/jpeg';
+      _aiBackBytes = null;
+      _aiBackMime = 'image/jpeg';
+      _aiBackOptionsExpanded = false;
       _aiLastResult = null;
       _aiError = null;
       _aiNeedsSettings = false;
@@ -374,12 +387,12 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     );
   }
 
-  /// 2단계 — AI 사진 스캔 카드
-  /// [카메라 찍기] · [사진첩] → AI 판독 → 읽은 앞·뒤 각인 · 모양 · 주색상 · 제형을 자동 입력 → 즉시 DB 검색
+  /// v2.20 — AI 사진 스캔 카드 (앞면 1장 기본 · '+ 뒷면 사진 추가 (선택)'으로 뒷면 1장 더 첨부해 2장 판독 가능)
   Widget _buildAiScanCard(BuildContext context) {
     final scope = AiScope.maybeOf(context);
     final settings = scope?.store.settings ?? defaultAiServices.store.settings;
     final res = _aiLastResult;
+    final hasBack = _aiBackBytes != null;
     Widget? footer;
     if (res != null && _aiError == null && !_aiBusy) {
       footer = KeyedSubtree(
@@ -400,15 +413,24 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       error: _aiError,
       errorNeedsSettings: _aiNeedsSettings,
       statusLine: 'AI: ${settings.summaryLine}',
-      previewBytes: _aiPreviewBytes,
-      previewLabel: _aiPreviewBytes == null ? null : '촬영·선택한 사진 · AI로 전송한 이미지',
-      onCamera: () => _runAiScan(fromCamera: true),
-      onGallery: () => _runAiScan(fromCamera: false),
+      previewBytes: _aiFrontBytes,
+      previewLabel: _aiFrontBytes == null
+          ? null
+          : (hasBack ? '앞면 사진 · AI로 전송한 이미지' : '촬영·선택한 사진 · AI로 전송한 이미지'),
+      backBytes: _aiBackBytes,
+      onAddBackToggle: () => setState(() => _aiBackOptionsExpanded = !_aiBackOptionsExpanded),
+      backOptionsExpanded: _aiBackOptionsExpanded,
+      onBackCamera: () => _pickAiPhoto(isBack: true, fromCamera: true),
+      onBackGallery: () => _pickAiPhoto(isBack: true, fromCamera: false),
+      onBackRemove: _removeAiBackPhoto,
+      onCamera: () => _pickAiPhoto(isBack: false, fromCamera: true),
+      onGallery: () => _pickAiPhoto(isBack: false, fromCamera: false),
       footer: footer,
     );
   }
 
-  Future<void> _runAiScan({required bool fromCamera}) async {
+  /// v2.20 — 사진 1장 선택(앞면 또는 선택 첨부한 뒷면) → 앞면이 있으면 바로 AI 판독
+  Future<void> _pickAiPhoto({required bool isBack, required bool fromCamera}) async {
     if (_aiBusy) return;
     final services = aiServicesOf(context);
     final settings = services.store.settings;
@@ -417,7 +439,9 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         _aiError = 'AI 설정을 먼저 완료해 주세요 — ${settings.missingHint}';
         _aiNeedsSettings = true;
         _aiLastResult = null;
-        _aiPreviewBytes = null;
+        _aiFrontBytes = null;
+        _aiBackBytes = null;
+        _aiBackOptionsExpanded = false;
       });
       return;
     }
@@ -430,7 +454,11 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         _aiError = e.message;
         _aiNeedsSettings = e.needsSettings;
         _aiLastResult = null;
-        _aiPreviewBytes = null;
+        if (isBack) {
+          _aiBackBytes = null;
+        } else {
+          _aiFrontBytes = null;
+        }
       });
       return;
     } catch (_) {
@@ -439,21 +467,90 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         _aiError = '사진을 가져오지 못했습니다. 다시 시도해 주세요.';
         _aiNeedsSettings = false;
         _aiLastResult = null;
-        _aiPreviewBytes = null;
+        if (isBack) {
+          _aiBackBytes = null;
+        } else {
+          _aiFrontBytes = null;
+        }
       });
       return;
     }
     if (image == null) return; // 사용자가 촬영 · 선택을 취소
+    if (isBack) {
+      setState(() {
+        _aiBackBytes = image!.bytes;
+        _aiBackMime = image.mimeType;
+        _aiBackOptionsExpanded = false;
+        _aiError = null;
+        _aiNeedsSettings = false;
+      });
+      // 앞면 사진이 이미 있으면 앞면+뒷면 2장으로 바로 다시 판독한다.
+      if (_aiFrontBytes != null) await _analyzeSinglePill();
+      return;
+    }
+    setState(() {
+      _aiFrontBytes = image!.bytes;
+      _aiFrontMime = image.mimeType;
+      _aiError = null;
+      _aiNeedsSettings = false;
+    });
+    await _analyzeSinglePill();
+  }
+
+  /// v2.20 — 선택 첨부한 뒷면 사진 삭제
+  void _removeAiBackPhoto() {
+    if (_aiBusy) return;
+    setState(() {
+      _aiBackBytes = null;
+      _aiBackMime = 'image/jpeg';
+      _aiBackOptionsExpanded = false;
+      _aiError = null;
+      _aiNeedsSettings = false;
+    });
+  }
+
+  /// v2.20 — 앞면만 있으면 기존 1장 판독, 앞면+뒷면 2장이면 한 번의 멀티모달 요청으로 2장 판독(하위 호환)
+  Future<void> _analyzeSinglePill() async {
+    if (_aiBusy) return;
+    final front = _aiFrontBytes;
+    final back = _aiBackBytes;
+    if (front == null && back == null) return;
+    final services = aiServicesOf(context);
+    final settings = services.store.settings;
+    if (!settings.isConfigured) {
+      setState(() {
+        _aiError = 'AI 설정을 먼저 완료해 주세요 — ${settings.missingHint}';
+        _aiNeedsSettings = true;
+        _aiLastResult = null;
+        _aiFrontBytes = null;
+        _aiBackBytes = null;
+        _aiBackOptionsExpanded = false;
+      });
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _aiBusy = true;
       _aiError = null;
       _aiNeedsSettings = false;
       _aiLastResult = null;
-      _aiPreviewBytes = image!.bytes;
+      _aiBackOptionsExpanded = false;
     });
     try {
-      final res = await services.client.analyzeSinglePill(settings, image.bytes, mimeType: image.mimeType);
+      final AiSinglePillResult res;
+      if (front != null && back != null) {
+        res = await services.client.analyzeSinglePill(
+          settings,
+          front,
+          mimeType: _aiFrontMime,
+          backImageBytes: back,
+          backMimeType: _aiBackMime,
+        );
+      } else if (front != null) {
+        res = await services.client.analyzeSinglePill(settings, front, mimeType: _aiFrontMime);
+      } else {
+        res = await services.client.analyzeSinglePill(settings, back!, mimeType: _aiBackMime);
+      }
       if (!mounted) return;
       _applyAiSingleResult(res);
     } on AiVisionException catch (e) {

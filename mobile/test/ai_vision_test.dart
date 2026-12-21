@@ -52,8 +52,12 @@ class _FakeAiClient implements AiVisionClient {
   int multiCalls = 0;
   int rxCalls = 0;
   int warmUpCalls = 0;
+  int singleBackCalls = 0;
+  int multiBackCalls = 0;
   Uint8List? lastBytes;
   String? lastMime;
+  Uint8List? lastBackBytes;
+  String? lastBackMime;
   AiSettings? lastSettings;
   AiSettings? lastWarmUpSettings;
   Completer<void>? gate;
@@ -82,11 +86,16 @@ class _FakeAiClient implements AiVisionClient {
     AiSettings settings,
     Uint8List imageBytes, {
     String mimeType = 'image/jpeg',
+    Uint8List? backImageBytes,
+    String? backMimeType,
   }) {
     singleCalls++;
+    if (backImageBytes != null) singleBackCalls++;
     lastSettings = settings;
     lastBytes = imageBytes;
     lastMime = mimeType;
+    lastBackBytes = backImageBytes;
+    lastBackMime = backMimeType;
     return _finish(singleResult);
   }
 
@@ -95,11 +104,16 @@ class _FakeAiClient implements AiVisionClient {
     AiSettings settings,
     Uint8List imageBytes, {
     String mimeType = 'image/jpeg',
+    Uint8List? backImageBytes,
+    String? backMimeType,
   }) {
     multiCalls++;
+    if (backImageBytes != null) multiBackCalls++;
     lastSettings = settings;
     lastBytes = imageBytes;
     lastMime = mimeType;
+    lastBackBytes = backImageBytes;
+    lastBackMime = backMimeType;
     return _finish(multiResult);
   }
 
@@ -244,6 +258,21 @@ void _expectNoEmoji(WidgetTester tester, String where) {
     final data = w.data ?? w.textSpan?.toPlainText() ?? '';
     expect(data.runes.any(_containsEmojiRune), isFalse, reason: '$where 화면에 이모지가 남아 있음: "$data"');
   }
+}
+
+/// v2.20 — 지정한 키의 Image.memory 바이트를 꺼낸다 (다중 스캔 슬롯 미리보기 검증)
+Uint8List _imageBytesOf(WidgetTester tester, String key) {
+  final img = tester.widget<Image>(find.byKey(Key(key)));
+  final provider = img.image as MemoryImage;
+  return provider.bytes;
+}
+
+/// v2.20 — 다중 스캔 [AI 스캔] 버튼 활성화 여부
+bool _multiRunEnabled(WidgetTester tester) {
+  final ink = tester.widget<InkWell>(
+    find.descendant(of: find.byKey(const Key('multi-ai-run')), matching: find.byType(InkWell)),
+  );
+  return ink.onTap != null;
 }
 
 /// APP 셸을 가짜 AI 클라이언트 · 가짜 사진 선택기 · 임시 설정 저장소와 함께 띄운다.
@@ -755,7 +784,7 @@ void main() {
       final picker = _FakePicker();
       await _pumpShell(tester, client: client, picker: picker, size: const Size(320, 568), dark: true);
       expect(tester.takeException(), isNull);
-      expect(appVersion, 'v2.19');
+      expect(appVersion, 'v2.20');
       expect(find.byType(AppShell), findsOneWidget);
 
       // v2.19: 낱알 1정 카드의 [AI 설정] 링크는 숨김
@@ -975,22 +1004,42 @@ void main() {
         ..cameraImage = ScanImage(bytes: Uint8List.fromList([1, 2, 3]), mimeType: 'image/jpeg');
       await _pumpShell(tester, client: client, picker: picker, tab: AppTab.multiScan);
 
-      // v2.10: PHASE 2 준비 카드가 사라지고 실제 동작 'AI 여러 알 스캔' 카드
+      // v2.20: PHASE 2 준비 카드가 사라지고 앞면·뒷면 2슬롯 'AI 여러 알 스캔' 카드
       expect(find.textContaining('PHASE 2'), findsNothing);
       expect(find.textContaining('2단계에서 열립니다'), findsNothing);
       expect(find.byKey(const Key('multi-ai-scan-card')), findsOneWidget);
       expect(find.text('AI 여러 알 스캔'), findsOneWidget);
-      expect(find.byKey(const Key('multi-ai-camera')), findsOneWidget);
-      expect(find.byKey(const Key('multi-ai-gallery')), findsOneWidget);
+      expect(find.byKey(const Key('multi-ai-slot-front')), findsOneWidget);
+      expect(find.byKey(const Key('multi-ai-slot-back')), findsOneWidget);
+      expect(find.byKey(const Key('multi-ai-front-label')), findsOneWidget);
+      expect(find.byKey(const Key('multi-ai-back-label')), findsOneWidget);
+      expect(find.text('앞면 사진'), findsOneWidget);
+      expect(find.text('뒷면 사진'), findsOneWidget);
+      expect(find.byKey(const Key('multi-ai-front-camera')), findsOneWidget);
+      expect(find.byKey(const Key('multi-ai-front-gallery')), findsOneWidget);
+      expect(find.byKey(const Key('multi-ai-back-camera')), findsOneWidget);
+      expect(find.byKey(const Key('multi-ai-back-gallery')), findsOneWidget);
+      expect(find.byKey(const Key('multi-ai-run')), findsOneWidget);
       expect(find.byKey(const Key('multi-ai-settings')), findsNothing);
       expect(find.byKey(const Key('multi-ai-result-card')), findsNothing);
+      expect(find.text('앞면 + 뒷면 2장으로 정확도 높여서 판독합니다'), findsNothing);
       expect(tester.widget<Text>(find.byKey(const Key('multi-pill-counter-text'))).data, '4정');
       expect(find.byKey(const Key('multi-pill-spinner')), findsNothing, reason: '분석 전에는 스피너 없음');
+      expect(_multiRunEnabled(tester), isFalse, reason: '사진을 올리기 전에는 [AI 스캔] 비활성');
 
-      // [카메라 찍기] → 분석 중: 개수 오른쪽 isAnalyzing 회색 스피너가 실제로 회전
-      await _tap(tester, find.byKey(const Key('multi-ai-camera')));
-      expect(client.multiCalls, 1);
+      // 앞면 사진을 고르면 — AI 호출 없이 슬롯에 담기고 1장만으로 [AI 스캔] 활성화
+      await _tap(tester, find.byKey(const Key('multi-ai-front-camera')));
       expect(picker.cameraCalls, 1);
+      expect(client.multiCalls, 0, reason: '사진 선택만으로는 AI를 호출하지 않는다');
+      expect(find.byKey(const Key('multi-ai-front-image')), findsOneWidget);
+      expect(_multiRunEnabled(tester), isTrue, reason: '1장만 올려도 [AI 스캔] 활성화');
+
+      // [AI 스캔] → 1장만 있으므로 기존처럼 1장 판독 · 분석 중: 개수 오른쪽 isAnalyzing 회색 스피너가 실제로 회전
+      await _tap(tester, find.byKey(const Key('multi-ai-run')));
+      expect(client.multiCalls, 1);
+      expect(client.lastBytes, Uint8List.fromList([1, 2, 3]));
+      expect(client.lastBackBytes, isNull, reason: '1장만 있으면 기존 1장 판독(하위 호환)');
+      expect(client.multiBackCalls, 0);
       expect(find.byKey(const Key('multi-pill-spinner')), findsOneWidget, reason: 'AI 사진 분석 중에는 스피너가 표시된다');
       expect(
         find.descendant(of: find.byKey(const Key('multi-pill-counter-card')), matching: find.byType(CircularProgressIndicator)),
@@ -1031,10 +1080,13 @@ void main() {
       final picker = _FakePicker()..galleryImage = ScanImage(bytes: Uint8List.fromList([1]));
       await _pumpShell(tester, client: client, picker: picker, tab: AppTab.multiScan);
 
-      await _tap(tester, find.byKey(const Key('multi-ai-gallery')));
+      await _tap(tester, find.byKey(const Key('multi-ai-front-gallery')));
+      expect(picker.galleryCalls, 1);
+      expect(client.multiCalls, 0);
+      await _tap(tester, find.byKey(const Key('multi-ai-run')));
       await _pumpUntil(tester, () => find.byKey(const Key('multi-ai-error')).evaluate().isNotEmpty);
       await _settle(tester);
-      expect(picker.galleryCalls, 1);
+      expect(client.multiCalls, 1);
       expect(find.textContaining('사진에서 알약을 찾지 못했습니다'), findsOneWidget);
       expect(find.textContaining('알약이 보이지 않음'), findsOneWidget);
       expect(find.byKey(const Key('multi-ai-result-card')), findsNothing);
@@ -1043,12 +1095,12 @@ void main() {
       expect(find.textContaining('AI: 외부망 · Gemini API'), findsOneWidget);
     });
 
-    testWidgets('다중 스캔 미설정 — [카메라 찍기] → 안내 배너 + [설정 열기] · AI/사진 미호출', (tester) async {
+    testWidgets('다중 스캔 미설정 — [앞면 카메라] → 안내 배너 + [설정 열기] · AI/사진 미호출', (tester) async {
       final client = _FakeAiClient();
       final picker = _FakePicker()..cameraImage = ScanImage(bytes: Uint8List.fromList([1]));
       await _pumpShell(tester, client: client, picker: picker, initial: null, tab: AppTab.multiScan);
 
-      await _tap(tester, find.byKey(const Key('multi-ai-camera')));
+      await _tap(tester, find.byKey(const Key('multi-ai-front-camera')));
       expect(find.byKey(const Key('multi-ai-error')), findsOneWidget);
       expect(find.byKey(const Key('multi-ai-error-settings')), findsOneWidget);
       expect(client.multiCalls, 0);
@@ -1259,7 +1311,7 @@ void main() {
       expect(previewBytesOf(tester), imgB);
     });
 
-    testWidgets('다중 스캔(히어로 카드) — 분석 중 + 완료 후 미리보기 · 새 사진 선택 시 갱신', (tester) async {
+    testWidgets('다중 스캔(2슬롯 카드) — 앞면 사진 선택 → 미리보기 · 새 사진 선택 시 갱신', (tester) async {
       final imgA = _whitePng16();
       final client = _FakeAiClient()
         ..gate = Completer<void>()
@@ -1268,32 +1320,38 @@ void main() {
         ]);
       final picker = _FakePicker()..cameraImage = ScanImage(bytes: imgA, mimeType: 'image/png');
       await _pumpShell(tester, client: client, picker: picker, tab: AppTab.multiScan);
-      expect(find.byKey(const Key('ai-scan-preview-image')), findsNothing);
+      expect(find.byKey(const Key('multi-ai-front-image')), findsNothing);
+      expect(find.byKey(const Key('multi-ai-back-image')), findsNothing);
 
-      await _tap(tester, find.byKey(const Key('multi-ai-camera')));
-      expect(find.byKey(const Key('multi-ai-loading')), findsOneWidget);
+      await _tap(tester, find.byKey(const Key('multi-ai-front-camera')));
+      expect(find.byKey(const Key('multi-ai-loading')), findsNothing, reason: '사진 선택 직후에는 아직 판독 전');
       expect(
-        find.descendant(of: find.byKey(const Key('multi-ai-scan-card')), matching: find.byKey(const Key('ai-scan-preview-image'))),
+        find.descendant(of: find.byKey(const Key('multi-ai-scan-card')), matching: find.byKey(const Key('multi-ai-front-image'))),
         findsOneWidget,
       );
-      expect(previewBytesOf(tester), imgA);
+      expect(_imageBytesOf(tester, 'multi-ai-front-image'), imgA);
+
+      await _tap(tester, find.byKey(const Key('multi-ai-run')));
+      expect(find.byKey(const Key('multi-ai-loading')), findsOneWidget);
+      expect(_imageBytesOf(tester, 'multi-ai-front-image'), imgA);
 
       client.gate!.complete();
       await _pumpUntil(tester, () => find.byKey(const Key('multi-ai-result-card')).evaluate().isNotEmpty);
       await _settle(tester);
-      expect(find.byKey(const Key('ai-scan-preview-image')), findsOneWidget);
-      expect(previewBytesOf(tester), imgA);
+      expect(find.byKey(const Key('multi-ai-front-image')), findsOneWidget);
+      expect(_imageBytesOf(tester, 'multi-ai-front-image'), imgA);
       expect(tester.takeException(), isNull);
 
       final imgB = await tester.runAsync(() => maskTopPortion(imgA, 0.5));
       client.gate = Completer<void>();
       picker.galleryImage = ScanImage(bytes: imgB!, mimeType: 'image/png');
-      await _tap(tester, find.byKey(const Key('multi-ai-gallery')));
-      expect(previewBytesOf(tester), imgB);
+      await _tap(tester, find.byKey(const Key('multi-ai-front-gallery')));
+      expect(_imageBytesOf(tester, 'multi-ai-front-image'), imgB);
+      await _tap(tester, find.byKey(const Key('multi-ai-run')));
       client.gate!.complete();
       await _pumpUntil(tester, () => find.byKey(const Key('multi-ai-result-card')).evaluate().isNotEmpty);
       await _settle(tester);
-      expect(previewBytesOf(tester), imgB);
+      expect(_imageBytesOf(tester, 'multi-ai-front-image'), imgB);
     });
 
     testWidgets('처방전 — maskTopPortion 이 적용된 실제 전송 이미지가 미리보기로 표시 · 새 사진 선택 시 갱신', (tester) async {
@@ -1445,10 +1503,10 @@ void main() {
       expect(tester.takeException(), isNull, reason: '320×568 낱알 1정 미리보기 오버플로 없음');
 
       await _tap(tester, find.byKey(const Key('tab-multi')));
-      await _tap(tester, find.byKey(const Key('multi-ai-camera')));
-      await _pumpUntil(tester, () => find.byKey(const Key('ai-scan-preview-image')).evaluate().isNotEmpty);
+      await _tap(tester, find.byKey(const Key('multi-ai-front-camera')));
+      await _pumpUntil(tester, () => find.byKey(const Key('multi-ai-front-image')).evaluate().isNotEmpty);
       await _settle(tester);
-      expect(find.byKey(const Key('ai-scan-preview-image')), findsOneWidget);
+      expect(find.byKey(const Key('multi-ai-front-image')), findsOneWidget);
       expect(tester.takeException(), isNull, reason: '320×568 다중 스캔 미리보기 오버플로 없음');
 
       await _tap(tester, find.byKey(const Key('tab-rx')));

@@ -1,4 +1,8 @@
-// 119 약물스캔 — 다중 스캔 탭 (약포지 · 여러 알) — v2.11: AI 여러 알 스캔 카드에 선택·촬영 사진 미리보기 썸네일 추가 (분석 중 + 완료 후, 새 사진 선택 시 갱신)
+// 119 약물스캔 — 다중 스캔 탭 (약포지 · 여러 알) — v2.20: 앞면 사진 · 뒷면 사진 2슬롯 동시 AI 판독
+//  · v2.20: '앞면 사진' / '뒷면 사진' 2개 슬롯(카메라·사진첩 · 썸네일 · 개별 삭제/재촬영) — 1장만 올려도 [AI 스캔] 활성화,
+//     2장 모두 올리면 '앞면 + 뒷면 2장으로 정확도 높여서 판독합니다' 안내와 함께 한 번의 멀티모달 요청으로 전송
+//     (약포지 좌우 반전 대칭 위치·모양·색상 기준으로 앞·뒤 각인을 짝지어 오프라인 DB 대조 · 1장만 보내면 기존 동작 그대로)
+//  · v2.11: AI 여러 알 스캔 카드에 선택·촬영 사진 미리보기 썸네일 추가 (분석 중 + 완료 후, 새 사진 선택 시 갱신)
 //  · v2.10(2단계): PHASE 2 준비 카드를 실제 동작 'AI 여러 알 스캔' 카드로 교체
 //  · v9: 화면 상단 「약포지의 낱알 총 개수」 단일 1줄 스테퍼 — 왼쪽 라벨 · 오른쪽 [-] {count}정 [+] (기본 4정 · 1~20정)
 //        - 1정에서 [-] 비활성 · 20정에서 [+] 비활성 · BookmarkStore(별 북마크)와 완전 분리된 독립 상태(_pillTotal)
@@ -74,8 +78,11 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
   List<AiDbMatch> _aiMatches = const [];
   List<RedflagRule> _aiRiskRules = const [];
 
-  /// v2.11 — 촬영/선택한 사진 미리보기 (AI로 전송하는 바이트 그대로 · 새 사진 선택 시 갱신)
-  Uint8List? _aiPreviewBytes;
+  /// v2.20 — 다중 스캔 앞면·뒷면 2슬롯 사진 (AI로 전송하는 바이트 그대로)
+  Uint8List? _aiFrontBytes;
+  String _aiFrontMime = 'image/jpeg';
+  Uint8List? _aiBackBytes;
+  String _aiBackMime = 'image/jpeg';
 
   void _setPillTotal(int value) {
     final clamped = value < pillTotalMin
@@ -285,10 +292,10 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
   Widget _buildAiMultiCard(BuildContext context) {
     final scope = AiScope.maybeOf(context);
     final settings = scope?.store.settings ?? defaultAiServices.store.settings;
-    return AiScanCard(
+    return AiMultiSlotScanCard(
       prefix: 'multi',
       title: 'AI 여러 알 스캔',
-      description: '약포지·여러 알이 보이도록 촬영하면 AI가 알약별 각인·외형을 읽어 오프라인 DB(25,551건)와 대조합니다.',
+      description: '약포지·여러 알이 보이도록 촬영하면 AI가 알약별 각인·외형을 읽어 오프라인 DB(25,551건)와 대조합니다. 앞면·뒷면 2장을 올리면 좌우 대칭으로 짝지어 더 정확합니다.',
       icon: Icons.grid_view_rounded,
       hero: true,
       busy: _aiBusy,
@@ -296,14 +303,20 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       error: _aiError,
       errorNeedsSettings: _aiNeedsSettings,
       statusLine: 'AI: ${settings.summaryLine}',
-      previewBytes: _aiPreviewBytes,
-      previewLabel: _aiPreviewBytes == null ? null : '촬영·선택한 사진 · AI로 전송한 이미지',
-      onCamera: () => _runAiMultiScan(fromCamera: true),
-      onGallery: () => _runAiMultiScan(fromCamera: false),
+      frontBytes: _aiFrontBytes,
+      backBytes: _aiBackBytes,
+      onFrontCamera: () => _pickMultiImage(isFront: true, fromCamera: true),
+      onFrontGallery: () => _pickMultiImage(isFront: true, fromCamera: false),
+      onBackCamera: () => _pickMultiImage(isFront: false, fromCamera: true),
+      onBackGallery: () => _pickMultiImage(isFront: false, fromCamera: false),
+      onRemoveFront: () => _removeMultiImage(isFront: true),
+      onRemoveBack: () => _removeMultiImage(isFront: false),
+      onRunScan: _runAiMultiScan,
     );
   }
 
-  Future<void> _runAiMultiScan({required bool fromCamera}) async {
+  /// v2.20 — 앞면/뒷면 슬롯에 사진 1장을 촬영 · 선택해 담는다 (AI 호출은 [AI 스캔] 버튼에서)
+  Future<void> _pickMultiImage({required bool isFront, required bool fromCamera}) async {
     if (_aiBusy) return;
     final services = aiServicesOf(context);
     final settings = services.store.settings;
@@ -314,7 +327,6 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
         _aiResult = null;
         _aiMatches = const [];
         _aiRiskRules = const [];
-        _aiPreviewBytes = null;
       });
       return;
     }
@@ -326,7 +338,6 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       setState(() {
         _aiError = e.message;
         _aiNeedsSettings = e.needsSettings;
-        _aiPreviewBytes = null;
       });
       return;
     } catch (_) {
@@ -334,11 +345,63 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       setState(() {
         _aiError = '사진을 가져오지 못했습니다. 다시 시도해 주세요.';
         _aiNeedsSettings = false;
-        _aiPreviewBytes = null;
       });
       return;
     }
     if (image == null) return; // 사용자가 촬영 · 선택을 취소
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _aiError = null;
+      _aiNeedsSettings = false;
+      if (isFront) {
+        _aiFrontBytes = image!.bytes;
+        _aiFrontMime = image.mimeType;
+      } else {
+        _aiBackBytes = image!.bytes;
+        _aiBackMime = image.mimeType;
+      }
+    });
+  }
+
+  /// v2.20 — 슬롯의 사진 1장 삭제 (개별 삭제)
+  void _removeMultiImage({required bool isFront}) {
+    if (_aiBusy) return;
+    setState(() {
+      if (isFront) {
+        _aiFrontBytes = null;
+        _aiFrontMime = 'image/jpeg';
+      } else {
+        _aiBackBytes = null;
+        _aiBackMime = 'image/jpeg';
+      }
+      _aiError = null;
+      _aiNeedsSettings = false;
+    });
+  }
+
+  Future<void> _runAiMultiScan() async {
+    if (_aiBusy) return;
+    final front = _aiFrontBytes;
+    final back = _aiBackBytes;
+    if (front == null && back == null) {
+      setState(() {
+        _aiError = '앞면 또는 뒷면 사진을 먼저 촬영하거나 선택해 주세요.';
+        _aiNeedsSettings = false;
+      });
+      return;
+    }
+    final services = aiServicesOf(context);
+    final settings = services.store.settings;
+    if (!settings.isConfigured) {
+      setState(() {
+        _aiError = 'AI 설정을 먼저 완료해 주세요 — ${settings.missingHint}';
+        _aiNeedsSettings = true;
+        _aiResult = null;
+        _aiMatches = const [];
+        _aiRiskRules = const [];
+      });
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _aiBusy = true;
@@ -347,10 +410,24 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       _aiResult = null;
       _aiMatches = const [];
       _aiRiskRules = const [];
-      _aiPreviewBytes = image!.bytes;
     });
     try {
-      final res = await services.client.analyzeMultiplePills(settings, image.bytes, mimeType: image.mimeType);
+      final AiMultiPillResult res;
+      if (front != null && back != null) {
+        // v2.20 — 앞면(첫 번째) + 뒷면(두 번째)을 한 번의 멀티모달 요청으로 전송
+        res = await services.client.analyzeMultiplePills(
+          settings,
+          front,
+          mimeType: _aiFrontMime,
+          backImageBytes: back,
+          backMimeType: _aiBackMime,
+        );
+      } else {
+        // 1장만 올렸을 때는 기존 1장 판독과 동일 (하위 호환)
+        final only = front ?? back!;
+        final mime = front != null ? _aiFrontMime : _aiBackMime;
+        res = await services.client.analyzeMultiplePills(settings, only, mimeType: mime);
+      }
       if (!mounted) return;
       _applyAiMultiResult(res);
     } on AiVisionException catch (e) {
