@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.16';
+const String appVersion = 'v2.17';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer =
     '본 결과는 참고용입니다. 최종 확인은 의약품 포장·처방전·성분 표기로 하세요.';
@@ -260,7 +260,7 @@ const List<SymptomTreatment> symptomTreatments = [
   ),
 ];
 
-/// v2.16 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.16 전체)
+/// v2.17 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.17 전체 28개 버전)
 class AppChangelogEntry {
   final String version;
   final String summary;
@@ -270,8 +270,12 @@ class AppChangelogEntry {
 
 const List<AppChangelogEntry> appChangelog = [
   AppChangelogEntry(
+    version: 'v2.17',
+    summary: '부록 업데이트 이력을 초기 프로토타입(v1.0)부터 v1.4-T, 네이티브 전 버전까지 세분화 수록',
+  ),
+  AppChangelogEntry(
     version: 'v2.16',
-    summary: 'C안 통합 카드 스플래시(2초 고정·페이드 전환), Gmarket Sans 폰트 적용, 하단 DB·버전 표기 분리, v1.0~v2.16 전체 이력 반영',
+    summary: 'C안 통합 카드 스플래시(2초 고정·페이드 전환), Gmarket Sans 폰트 적용, 하단 DB·버전 표기 분리, 고정 서명 키 적용',
   ),
   AppChangelogEntry(
     version: 'v2.15',
@@ -291,7 +295,7 @@ const List<AppChangelogEntry> appChangelog = [
   ),
   AppChangelogEntry(
     version: 'v2.11',
-    summary: '업로드 사진 미리보기 썸네일, 처방전 도움말 접이식 정리, 부록 사용법 · 안내 탭 신설, 기본 모델 gemini-3.5-flash-lite 갱신',
+    summary: '업로드 사진 미리보기 썸네일, 처방전 도움말 접이식 정리, 부록 사용법·안내 탭 신설, 기본 모델 gemini-3.5-flash-lite 갱신',
   ),
   AppChangelogEntry(
     version: 'v2.10',
@@ -302,24 +306,80 @@ const List<AppChangelogEntry> appChangelog = [
     summary: 'Flutter 네이티브 앱 전환, 경기도소방재난본부 로고·벡터 UI, 4탭 좌우 스와이프, 출동 메모 북마크·복구 배너, 고위험(2회)·주의(1회) 실진동, 유사 각인 1탭 보정, 약포지 낱알 총 개수 1줄 스테퍼',
   ),
   AppChangelogEntry(
+    version: 'v1.4-T',
+    summary: '(웹앱) 다크모드 스위치·칩 그라데이션·부록 고대비·툴팁 가독성 보완 및 1.4-T 웹앱 완성',
+  ),
+  AppChangelogEntry(
     version: 'v1.4',
-    summary: '(웹앱) 4대 기능 선택형 홈 개편, 다크모드·접이식 부록·다중 스캔 2열 정렬, 6모듈 구조 분리 및 안전 결함 수정',
+    summary: '(웹앱) 6모듈 구조 분리, 판독 불가 시 안전 차단, 단일 각인 과신 배지 수정 및 처방전 2단계 전송 가드',
+  ),
+  AppChangelogEntry(
+    version: 'v1.32',
+    summary: '(웹앱) 다중 스캔 가로 2열 개편, 세 탭 공통 AI 판독 결과 카드 통일 및 맨 위로 다크 글래스 버튼 추가',
+  ),
+  AppChangelogEntry(
+    version: 'v1.31',
+    summary: '(웹앱) 개발 배경·목적 및 원클릭 샘플 사진 판독 시연 탑재',
   ),
   AppChangelogEntry(
     version: 'v1.3',
-    summary: '(웹앱) 25,551건 식약처 DB 내장 오프라인 0.06초 즉시 검색, 119 표준지침 5대 고위험 경보, 처방전 상단 개인정보 자동 마스킹, 다중 스캔',
+    summary: '(웹앱) 4대 기능 선택형 첫 화면 개편 및 접이식 부록 도입',
+  ),
+  AppChangelogEntry(
+    version: 'v1.22',
+    summary: '(웹앱) 119 AI 구급 코파일럿에서 119 약물스캔으로 개명, 약품명 즉시 검색·하이라이트·2색 캡슐 추가',
+  ),
+  AppChangelogEntry(
+    version: 'v1.21',
+    summary: '(웹앱) 노인 다빈용 약 13,182건 전수 검증(1순위 96.0%, 후보 99.8%) 및 3사 AI 교차 검증',
   ),
   AppChangelogEntry(
     version: 'v1.2',
-    summary: '(웹앱) 처방전·약봉투 스캔 / 낱알 앞·뒤 각인 2탭 분리, 약학정보원 통합검색 원클릭 연결',
+    summary: '(웹앱) 다중 스캔(약포지) 도입 및 첫 화면 카드형 UI 개편',
+  ),
+  AppChangelogEntry(
+    version: 'v1.12',
+    summary: '(웹앱) 처방전·약봉투 상단 개인정보(성명·주민번호) 자동 마스킹 슬라이더 미리보기 도입',
+  ),
+  AppChangelogEntry(
+    version: 'v1.11',
+    summary: '(웹앱) 119 표준지침 5대 고위험 약물군 경보 및 증상별 응급처치 부록 수록',
   ),
   AppChangelogEntry(
     version: 'v1.1',
-    summary: '(웹앱) gemini-3.5-flash-lite 전환, 오인식 수정창·실시간 스트리밍, 약품명 꼬리표(서방정·장용정 등) 자동 제거, 식약처 API(03·02·01) 자동 호환',
+    summary: '(웹앱) 식약처 낱알식별정보 25,551건 내장 DB 탑재 및 오프라인 0.06초 즉시 검색 구현',
+  ),
+  AppChangelogEntry(
+    version: 'v1.07',
+    summary: '(제미나이 웹앱) 처방전·약봉투 스캔과 낱알 앞·뒤 각인 식별 2개 탭 분리',
+  ),
+  AppChangelogEntry(
+    version: 'v1.06',
+    summary: '(제미나이 웹앱) 식약처 API 버전(03·02·01) 자동 호환 및 약학정보원 통합검색 연결',
+  ),
+  AppChangelogEntry(
+    version: 'v1.05',
+    summary: '(제미나이 웹앱) 실시간 스트리밍 출력 및 약품명 꼬리표(서방정·장용정 등) 자동 제거',
+  ),
+  AppChangelogEntry(
+    version: 'v1.04',
+    summary: '(제미나이 웹앱) 오인식 시 화면 내 직접 수정·재검색 입력창 추가',
+  ),
+  AppChangelogEntry(
+    version: 'v1.03',
+    summary: '(제미나이 웹앱) Gemini 모델 gemini-3.5-flash-lite 전환 및 API 키 연동 완료',
+  ),
+  AppChangelogEntry(
+    version: 'v1.02',
+    summary: '(제미나이 웹앱) Streamlit Cloud 배포 경로·설정(TOML) 오류 해결 및 웹앱 첫 구동',
+  ),
+  AppChangelogEntry(
+    version: 'v1.01',
+    summary: '(제미나이 웹앱) 식약처 의약품 낱알식별정보 API 전용 코드 전환(각인·약효분류 조회)',
   ),
   AppChangelogEntry(
     version: 'v1.0',
-    summary: '(웹앱) Gemini 비전 + 식약처 공공 API 연동 Streamlit 웹앱 최초 구축(약봉투·낱알 분석 및 의약품안전나라 연결)',
+    summary: '(제미나이 웹앱) Gemini 비전 + 식약처 e약은요 API 연동 Streamlit 최초 프로토타입',
   ),
 ];
 

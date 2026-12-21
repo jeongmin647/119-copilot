@@ -1,7 +1,7 @@
 name: pillscan119
-description: "119 약물스캔 — 구급 현장 약물 식별 Flutter 네이티브 앱 (v2.16)"
+description: "119 약물스캔 — 구급 현장 약물 식별 Flutter 네이티브 앱 (v2.17)"
 publish_to: 'none'
-version: 2.16.0+216
+version: 2.17.0+217
 
 environment:
   sdk: '>=3.6.0 <4.0.0'

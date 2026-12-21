@@ -1,11 +1,12 @@
-// 119 약물스캔 — v2.16 C안 스플래시 · Gmarket Sans 번들 폰트 · 다크/라이트 테마 · v1.0 ~ v2.16 전체 이력 테스트
+// 119 약물스캔 — v2.17 업데이트 이력 세분화 · v2.16 C안 스플래시 · Gmarket Sans 번들 폰트 · 다크/라이트 테마 테스트
+//  · v2.17: 부록 업데이트 이력(v1.0 ~ v2.17) 28개 버전 — 초기 프로토타입(v1.0)부터 v1.4-T, 네이티브 전 버전까지 세분화
 //  · Gmarket Sans: assets/fonts/GmarketSansMedium.ttf(500) · GmarketSansBold.ttf(700) 번들 + pubspec 등록 + 전역 fontFamily
 //  · 스플래시 C안: 기본 2000ms(2초) 고정 · 350ms 페이드 전환(AnimatedSwitcher) · 진입 페이드 500ms
 //      중앙 무테두리 둥근 카드(radius 28 · 라이트 #FFFFFF / 다크 #1E293B + 은은한 그림자) 안에
 //      흰색 둥근 패드(radius 18) 풀 로고 + '119 약물스캔'(Bold 29px)만 · 하단(카드 밖 · bottom 24px)
-//      '오프라인 DB 25,551건 · v2.16' (12.5px · p.ink2) 분리 표기
+//      '오프라인 DB 25,551건 · v2.17' (12.5px · p.ink2) 분리 표기
 //  · ThemeStore: darkMode(bool · 기본 false)를 pillscan_theme_settings.json에 저장/복원 (v2.15)
-//  · 부록 사용법 · 안내 하단 업데이트 이력(v1.0 ~ v2.16) 카드: 기본 접힘 · 탭하면 13개 버전 전체 목록
+//  · 부록 사용법 · 안내 하단 업데이트 이력(v1.0 ~ v2.17) 카드: 기본 접힘 · 탭하면 28개 버전 전체 목록
 //  · 320×568 오버플로 없음 · 이모지 0개
 
 import 'dart:convert';
@@ -68,10 +69,10 @@ void _expectNoEmoji(WidgetTester tester, String where) {
   }
 }
 
-/// v2.16 C안 스플래시 레이아웃을 검사한다.
+/// v2.17 C안 스플래시 레이아웃을 검사한다.
 ///  · 중앙 무테두리 둥근 카드(radius 28 · p.surface + 은은한 그림자) 안에
 ///    흰색 둥근 패드(radius 18) 풀 로고 + '119 약물스캔'(Bold 29px)만
-///  · 카드 밖 화면 맨 아래(bottom 24px) '오프라인 DB 25,551건 · v2.16' (12.5px · p.ink2)
+///  · 카드 밖 화면 맨 아래(bottom 24px) '오프라인 DB 25,551건 · v2.17' (12.5px · p.ink2)
 void _expectSplashC(WidgetTester tester, {required bool dark}) {
   final p = dark ? AppPalette.dark : AppPalette.light;
 
@@ -122,7 +123,7 @@ void _expectSplashC(WidgetTester tester, {required bool dark}) {
   expect(title.style?.fontWeight, FontWeight.w700);
   expect(find.descendant(of: cardFinder, matching: find.byType(Text)), findsOneWidget,
       reason: '카드 안에는 로고와 119 약물스캔 제목만 있다');
-  expect(find.text('현장용 약물 식별 · v2.16'), findsNothing);
+  expect(find.text('현장용 약물 식별 · v2.17'), findsNothing);
 
   // 하단 표기 — 카드 밖 · SafeArea bottom 24px · 12.5px · p.ink2
   final footerFinder = find.byKey(const Key('splash-footer'));
@@ -130,7 +131,7 @@ void _expectSplashC(WidgetTester tester, {required bool dark}) {
   expect(find.descendant(of: cardFinder, matching: footerFinder), findsNothing,
       reason: '하단 표기는 카드 밖에 분리되어 있다');
   final footer = tester.widget<Text>(footerFinder);
-  expect(footer.data, '오프라인 DB 25,551건 · v2.16');
+  expect(footer.data, '오프라인 DB 25,551건 · v2.17');
   expect(footer.style?.fontSize, 12.5);
   expect(footer.style?.color, p.ink2);
 
@@ -229,9 +230,9 @@ void main() {
   // ───────────────────────────── Gmarket Sans 번들 폰트 ─────────────────────────────
 
   group('v2.16 Gmarket Sans 폰트 번들 적용', () {
-    test('pubspec.yaml — GmarketSans(Medium 500 · Bold 700) 등록 · 버전 2.16.0+216 · 폰트 파일 존재', () {
+    test('pubspec.yaml — GmarketSans(Medium 500 · Bold 700) 등록 · 버전 2.17.0+217 · 폰트 파일 존재', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.16.0+216'));
+      expect(pubspec, contains('version: 2.17.0+217'));
       expect(pubspec, contains('family: GmarketSans'));
       expect(pubspec, contains('asset: assets/fonts/GmarketSansMedium.ttf'));
       expect(pubspec, contains('asset: assets/fonts/GmarketSansBold.ttf'));
@@ -475,17 +476,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // ───────────────────────────── 부록 업데이트 이력 (v1.0 ~ v2.16) ─────────────────────────────
+  // ───────────────────────────── 부록 업데이트 이력 (v1.0 ~ v2.17) ─────────────────────────────
 
-  test('v2.16 appChangelog — v2.16부터 v1.0까지 13개 버전 · 최신순 · 실제 개발 흐름 요약', () {
-    expect(appVersion, 'v2.16');
-    expect(appChangelog.length, 13);
-    expect(appChangelog.first.version, 'v2.16');
+  test('v2.17 appChangelog — v2.17부터 v1.0까지 28개 버전 · 최신순 · 실제 개발 흐름 세분화 요약', () {
+    expect(appVersion, 'v2.17');
+    expect(appChangelog.length, 28);
+    expect(appChangelog.first.version, 'v2.17');
     expect(appChangelog.last.version, 'v1.0');
     final versions = appChangelog.map((e) => e.version).toList();
     expect(versions, [
-      'v2.16', 'v2.15', 'v2.14', 'v2.13', 'v2.12', 'v2.11', 'v2.10',
-      'v2.0 ~ v2.9', 'v1.4', 'v1.3', 'v1.2', 'v1.1', 'v1.0',
+      'v2.17', 'v2.16', 'v2.15', 'v2.14', 'v2.13', 'v2.12', 'v2.11', 'v2.10',
+      'v2.0 ~ v2.9', 'v1.4-T', 'v1.4', 'v1.32', 'v1.31', 'v1.3',
+      'v1.22', 'v1.21', 'v1.2', 'v1.12', 'v1.11', 'v1.1',
+      'v1.07', 'v1.06', 'v1.05', 'v1.04', 'v1.03', 'v1.02', 'v1.01', 'v1.0',
     ]);
     for (final e in appChangelog) {
       expect(e.summary.trim(), isNotEmpty, reason: '${e.version} 요약이 비어 있으면 안 된다');
@@ -493,11 +496,13 @@ void main() {
     }
 
     final byVersion = {for (final e in appChangelog) e.version: e.summary};
+    // v2.17
+    expect(byVersion['v2.17'], contains('부록 업데이트 이력을 초기 프로토타입(v1.0)부터 v1.4-T, 네이티브 전 버전까지 세분화 수록'));
     // v2.16
     expect(byVersion['v2.16'], contains('C안 통합 카드 스플래시(2초 고정·페이드 전환)'));
     expect(byVersion['v2.16'], contains('Gmarket Sans 폰트 적용'));
     expect(byVersion['v2.16'], contains('하단 DB·버전 표기 분리'));
-    expect(byVersion['v2.16'], contains('v1.0~v2.16 전체 이력 반영'));
+    expect(byVersion['v2.16'], contains('고정 서명 키 적용'));
     // v2.15
     expect(byVersion['v2.15'], contains('공식 일러스트레이터(ㄱㄱㄷ 경기도소방재난본부) 풀 로고 스플래시'));
     expect(byVersion['v2.15'], contains('다크/라이트 모드 마지막 설정 영구 저장'));
@@ -519,7 +524,7 @@ void main() {
     // v2.11
     expect(byVersion['v2.11'], contains('업로드 사진 미리보기 썸네일'));
     expect(byVersion['v2.11'], contains('처방전 도움말 접이식 정리'));
-    expect(byVersion['v2.11'], contains('사용법 · 안내 탭 신설'));
+    expect(byVersion['v2.11'], contains('사용법·안내 탭 신설'));
     expect(byVersion['v2.11'], contains('gemini-3.5-flash-lite'));
     // v2.10
     expect(byVersion['v2.10'], contains('AI 카메라·사진첩 스캔'));
@@ -531,27 +536,63 @@ void main() {
     expect(byVersion['v2.0 ~ v2.9'], contains('고위험(2회)·주의(1회) 실진동'));
     expect(byVersion['v2.0 ~ v2.9'], contains('유사 각인 1탭 보정'));
     expect(byVersion['v2.0 ~ v2.9'], contains('약포지 낱알 총 개수 1줄 스테퍼'));
-    // 웹앱 v1.4 ~ v1.0
+    // 웹앱 v1.4-T ~ v1.0
+    expect(byVersion['v1.4-T'], startsWith('(웹앱)'));
+    expect(byVersion['v1.4-T'], contains('다크모드 스위치·칩 그라데이션·부록 고대비·툴팁 가독성 보완'));
+    expect(byVersion['v1.4-T'], contains('1.4-T 웹앱 완성'));
     expect(byVersion['v1.4'], startsWith('(웹앱)'));
-    expect(byVersion['v1.4'], contains('4대 기능 선택형 홈 개편'));
-    expect(byVersion['v1.4'], contains('6모듈 구조 분리 및 안전 결함 수정'));
+    expect(byVersion['v1.4'], contains('6모듈 구조 분리'));
+    expect(byVersion['v1.4'], contains('판독 불가 시 안전 차단'));
+    expect(byVersion['v1.4'], contains('처방전 2단계 전송 가드'));
+    expect(byVersion['v1.32'], startsWith('(웹앱)'));
+    expect(byVersion['v1.32'], contains('다중 스캔 가로 2열 개편'));
+    expect(byVersion['v1.32'], contains('세 탭 공통 AI 판독 결과 카드 통일'));
+    expect(byVersion['v1.32'], contains('맨 위로 다크 글래스 버튼'));
+    expect(byVersion['v1.31'], startsWith('(웹앱)'));
+    expect(byVersion['v1.31'], contains('개발 배경·목적'));
+    expect(byVersion['v1.31'], contains('원클릭 샘플 사진 판독 시연'));
     expect(byVersion['v1.3'], startsWith('(웹앱)'));
-    expect(byVersion['v1.3'], contains('25,551건 식약처 DB 내장 오프라인 0.06초 즉시 검색'));
-    expect(byVersion['v1.3'], contains('119 표준지침 5대 고위험 경보'));
-    expect(byVersion['v1.3'], contains('처방전 상단 개인정보 자동 마스킹'));
+    expect(byVersion['v1.3'], contains('4대 기능 선택형 첫 화면 개편'));
+    expect(byVersion['v1.3'], contains('접이식 부록 도입'));
+    expect(byVersion['v1.22'], startsWith('(웹앱)'));
+    expect(byVersion['v1.22'], contains('119 AI 구급 코파일럿에서 119 약물스캔으로 개명'));
+    expect(byVersion['v1.22'], contains('약품명 즉시 검색·하이라이트·2색 캡슐 추가'));
+    expect(byVersion['v1.21'], startsWith('(웹앱)'));
+    expect(byVersion['v1.21'], contains('노인 다빈용 약 13,182건 전수 검증'));
+    expect(byVersion['v1.21'], contains('3사 AI 교차 검증'));
     expect(byVersion['v1.2'], startsWith('(웹앱)'));
-    expect(byVersion['v1.2'], contains('처방전·약봉투 스캔 / 낱알 앞·뒤 각인 2탭 분리'));
-    expect(byVersion['v1.2'], contains('약학정보원 통합검색 원클릭 연결'));
+    expect(byVersion['v1.2'], contains('다중 스캔(약포지) 도입'));
+    expect(byVersion['v1.2'], contains('첫 화면 카드형 UI 개편'));
+    expect(byVersion['v1.12'], startsWith('(웹앱)'));
+    expect(byVersion['v1.12'], contains('개인정보(성명·주민번호) 자동 마스킹 슬라이더 미리보기'));
+    expect(byVersion['v1.11'], startsWith('(웹앱)'));
+    expect(byVersion['v1.11'], contains('119 표준지침 5대 고위험 약물군 경보'));
+    expect(byVersion['v1.11'], contains('증상별 응급처치 부록'));
     expect(byVersion['v1.1'], startsWith('(웹앱)'));
-    expect(byVersion['v1.1'], contains('gemini-3.5-flash-lite 전환'));
-    expect(byVersion['v1.1'], contains('약품명 꼬리표(서방정·장용정 등) 자동 제거'));
-    expect(byVersion['v1.1'], contains('식약처 API(03·02·01) 자동 호환'));
-    expect(byVersion['v1.0'], startsWith('(웹앱)'));
-    expect(byVersion['v1.0'], contains('Streamlit 웹앱 최초 구축'));
-    expect(byVersion['v1.0'], contains('의약품안전나라 연결'));
+    expect(byVersion['v1.1'], contains('25,551건 내장 DB 탑재'));
+    expect(byVersion['v1.1'], contains('오프라인 0.06초 즉시 검색'));
+    // 제미나이 웹앱 v1.07 ~ v1.0
+    expect(byVersion['v1.07'], startsWith('(제미나이 웹앱)'));
+    expect(byVersion['v1.07'], contains('2개 탭 분리'));
+    expect(byVersion['v1.06'], startsWith('(제미나이 웹앱)'));
+    expect(byVersion['v1.06'], contains('식약처 API 버전(03·02·01) 자동 호환'));
+    expect(byVersion['v1.06'], contains('약학정보원 통합검색 연결'));
+    expect(byVersion['v1.05'], startsWith('(제미나이 웹앱)'));
+    expect(byVersion['v1.05'], contains('실시간 스트리밍 출력'));
+    expect(byVersion['v1.05'], contains('약품명 꼬리표(서방정·장용정 등) 자동 제거'));
+    expect(byVersion['v1.04'], startsWith('(제미나이 웹앱)'));
+    expect(byVersion['v1.04'], contains('직접 수정·재검색 입력창'));
+    expect(byVersion['v1.03'], startsWith('(제미나이 웹앱)'));
+    expect(byVersion['v1.03'], contains('gemini-3.5-flash-lite 전환'));
+    expect(byVersion['v1.02'], startsWith('(제미나이 웹앱)'));
+    expect(byVersion['v1.02'], contains('Streamlit Cloud 배포 경로·설정(TOML) 오류 해결'));
+    expect(byVersion['v1.01'], startsWith('(제미나이 웹앱)'));
+    expect(byVersion['v1.01'], contains('낱알식별정보 API 전용 코드 전환'));
+    expect(byVersion['v1.0'], startsWith('(제미나이 웹앱)'));
+    expect(byVersion['v1.0'], contains('Gemini 비전 + 식약처 e약은요 API 연동 Streamlit 최초 프로토타입'));
   });
 
-  testWidgets('v2.16 부록 사용법 · 안내 — 업데이트 이력 카드 기본 접힘 · 탭하면 v1.0 ~ v2.16 13개 전체 표시', (tester) async {
+  testWidgets('v2.17 부록 사용법 · 안내 — 업데이트 이력 카드 기본 접힘 · 탭하면 v1.0 ~ v2.17 28개 전체 표시', (tester) async {
     tester.view.physicalSize = const Size(412, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -573,7 +614,7 @@ void main() {
 
     // 카드가 기존 안내 카드들 아래(맨 아래)에 있다
     expect(find.byKey(const Key('guide-changelog')), findsOneWidget);
-    expect(find.text('업데이트 이력 (v1.0 ~ v2.16)'), findsOneWidget);
+    expect(find.text('업데이트 이력 (v1.0 ~ v2.17)'), findsOneWidget);
     expect(
       tester.getRect(find.byKey(const Key('guide-changelog'))).top,
       greaterThan(tester.getRect(find.byKey(const Key('guide-privacy-notice'))).bottom),
@@ -583,23 +624,25 @@ void main() {
     // 기본 접힘 — 목록이 보이지 않는다
     expect(find.byKey(const Key('guide-changelog-list')), findsNothing);
     expect(find.text('v1.0'), findsNothing);
-    expect(find.text('v1.0 ~ v2.16 주요 변경사항'), findsOneWidget);
-    expect(find.text('13개 버전 · 눌러서 펼치기'), findsOneWidget);
+    expect(find.text('v1.0 ~ v2.17 주요 변경사항'), findsOneWidget);
+    expect(find.text('28개 버전 · 눌러서 펼치기'), findsOneWidget);
     _expectNoEmoji(tester, '업데이트 이력 접힘');
 
-    // 탭하면 펼쳐져 13개 버전이 모두 보인다
+    // 탭하면 펼쳐져 28개 버전이 모두 보인다
     await _tapVisible(tester, find.byKey(const Key('guide-changelog-toggle')));
     expect(find.byKey(const Key('guide-changelog-list')), findsOneWidget);
     for (final v in [
-      'v2.16', 'v2.15', 'v2.14', 'v2.13', 'v2.12', 'v2.11', 'v2.10',
-      'v2.0~v2.9', 'v1.4', 'v1.3', 'v1.2', 'v1.1', 'v1.0',
+      'v2.17', 'v2.16', 'v2.15', 'v2.14', 'v2.13', 'v2.12', 'v2.11', 'v2.10',
+      'v2.0~v2.9', 'v1.4-T', 'v1.4', 'v1.32', 'v1.31', 'v1.3',
+      'v1.22', 'v1.21', 'v1.2', 'v1.12', 'v1.11', 'v1.1',
+      'v1.07', 'v1.06', 'v1.05', 'v1.04', 'v1.03', 'v1.02', 'v1.01', 'v1.0',
     ]) {
       expect(find.byKey(Key('changelog-version-$v')), findsOneWidget, reason: '$v 항목이 표시되어야 한다');
     }
-    expect(find.textContaining('C안 통합 카드 스플래시(2초 고정·페이드 전환)'), findsOneWidget);
-    expect(find.textContaining('Gmarket Sans 폰트 적용'), findsOneWidget);
+    expect(find.textContaining('초기 프로토타입(v1.0)부터 v1.4-T, 네이티브 전 버전까지 세분화 수록'), findsOneWidget);
+    expect(find.textContaining('고정 서명 키 적용'), findsOneWidget);
     expect(find.textContaining('약포지 낱알 총 개수 1줄 스테퍼'), findsOneWidget);
-    expect(find.textContaining('(웹앱) Gemini 비전 + 식약처 공공 API 연동 Streamlit 웹앱 최초 구축'), findsOneWidget);
+    expect(find.textContaining('(제미나이 웹앱) Gemini 비전 + 식약처 e약은요 API 연동 Streamlit 최초 프로토타입'), findsOneWidget);
     expect(tester.takeException(), isNull);
     _expectNoEmoji(tester, '업데이트 이력 펼침');
 
@@ -609,7 +652,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('v2.16 320×568 — 부록 업데이트 이력 라이트/다크 펼침 오버플로 없음', (tester) async {
+  testWidgets('v2.17 320×568 — 부록 업데이트 이력 라이트/다크 펼침 오버플로 없음', (tester) async {
     for (final dark in [false, true]) {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1.0;

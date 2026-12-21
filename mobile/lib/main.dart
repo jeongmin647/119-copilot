@@ -1,6 +1,7 @@
-// 119 약물스캔 — Flutter 네이티브 앱 (v2.16 · C안 통합 카드 스플래시 2초 · Gmarket Sans · 전체 이력)
+// 119 약물스캔 — Flutter 네이티브 앱 (v2.17 · C안 통합 카드 스플래시 2초 · Gmarket Sans · 전체 이력)
+// · v2.17: 부록 업데이트 이력을 초기 프로토타입(v1.0)부터 v1.4-T, 네이티브 전 버전까지 28개 버전으로 세분화
 // · v2.16: C안 스플래시 — 로고 + '119 약물스캔' 통합 무테두리 카드(radius 28) + 화면 맨 아래
-//   '오프라인 DB 25,551건 · v2.16' 분리 표기 · 2초(2000ms) 고정 · 350ms 페이드 전환(AnimatedSwitcher)
+//   '오프라인 DB 25,551건 · v2.17'(appVersion 자동 반영) 분리 표기 · 2초(2000ms) 고정 · 350ms 페이드 전환(AnimatedSwitcher)
 // · v2.16: Gmarket Sans(Medium 500 · Bold 700) 번들 폰트를 앱 전체 테마(fontFamily)에 적용
 // · v2.15: ThemeStore — 마지막 다크/라이트 모드(pillscan_theme_settings.json)를 저장하고 앱 시작 시
 //   스플래시부터 그 테마로 바로 시작 · 테마를 바꿀 때마다 즉시 저장
@@ -12,7 +13,7 @@
 // · v2.10~2.13: 2단계 하이브리드 AI(외부망 Gemini / 내부망 OpenAI 호환) · 사진 미리보기 · 중계 서버 502/503 재시도
 //
 // 구성
-//  · core/guidelines_data.dart : 5대 고위험 약물군 · 증상별 현장처치 · 정적 상수 (appVersion v2.16)
+//  · core/guidelines_data.dart : 5대 고위험 약물군 · 증상별 현장처치 · 정적 상수 (appVersion v2.17)
 //  · core/pill_engine.dart     : 식약처 낱알 DB 검색 · 유사문자 보정 · v2.0 확신도 판정
 //  · core/pill_repository.dart : assets/pills_db.json.gz → Isolate에서 gzip/JSON 로드
 //  · core/bookmark_store.dart  : 출동 세션 약물 북마크(메모리 전용 · 재구동 시 초기화) + BookmarkScope
@@ -254,7 +255,7 @@ class _DbBootstrapState extends State<DbBootstrap> {
 ///  · 카드: 무테두리 둥근 카드(radius 28 · 다크 #1E293B / 라이트 #FFFFFF + 은은한 그림자)
 ///  · 카드 내부 상단: 흰색 둥근 패드(radius 18) 안에 공식 풀 로고(gg_fire_logo_full.png)
 ///  · 카드 내부 하단: '119 약물스캔' (Bold 29px) — 카드 안에는 다른 문구 없이 로고와 제목만
-///  · 화면 맨 아래(카드 밖 · SafeArea bottom 24px): '오프라인 DB 25,551건 · v2.16' (12.5px · p.ink2)
+///  · 화면 맨 아래(카드 밖 · SafeArea bottom 24px): '오프라인 DB 25,551건 · v2.17' (12.5px · p.ink2)
 class _SplashScreen extends StatelessWidget {
   final bool showSpinner;
 
