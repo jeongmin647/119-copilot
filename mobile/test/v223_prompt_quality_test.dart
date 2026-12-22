@@ -685,7 +685,7 @@ void main() {
 
       await _tap(tester, find.byKey(const Key('tab-multi')));
       expect(find.byKey(const Key('multi-ai-photo-tip')), findsOneWidget);
-      expect(find.text(aiPhotoTipLine), findsOneWidget);
+      expect(find.text(aiMultiPhotoTipLine), findsOneWidget);
     });
   });
 

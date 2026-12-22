@@ -1,4 +1,6 @@
 // 119 약물스캔 — AI 사진 스캔 카드 공용 위젯 (v2.21: AI 오인식 자동 보정 배지 · v2.20: 낱알 1정 뒷면 사진 선택 첨부 · 다중 스캔 앞면/뒷면 2슬롯 카드)
+// · v2.26 촬영 가이드: prefix별 문구·아이콘 분리(낱알 1정=약 아이콘·약 문구 / 다중 스캔=약포지 문구 / 처방전=영수증 아이콘·처방전 문구) 및
+//   헤더 Row 바깥(카드 전체 너비)으로 꺼내 가운데 정렬(좌측 헤더 아이콘만큼 오른쪽으로 밀리던 문제 수정).
 // · v2.25 촬영 가이드: 4모서리 뷰파인더 괄호 + 가운데 약 아이콘 + 아래 1줄 안내를 가로 전체 너비에서 가운데 정렬(v2.24 점선 프레임의 좌측 찌그러짐 수정).
 // · v2.21: AiAutoCorrectionBanner — AI가 읽은 각인으로 DB 0건 → 혼동 문자 1글자 치환 자동 재검색으로 찾은 경우,
 //   결과 카드 상단에 '오인식 자동 보정: NVR → HVR' 배지 표시(이모지 대신 벡터 아이콘).
@@ -46,7 +48,26 @@ const List<String> aiScanStages = [
 const List<int> aiScanStageStartMs = [0, 1500, 3500];
 
 /// v2.24 — 촬영 안내 1줄 (문구 다이어트: 알약을 화면 가로 절반 이상 + 각인에 초점)
+/// v2.26 — prefix별 문구·아이콘 분리: 낱알 1정(search) · 다중 스캔(multi) · 처방전(rx)
 const String aiPhotoTipLine = '알약을 가로 절반 이상 차게 · 각인에 초점';
+const String aiMultiPhotoTipLine = '약포지·알약이 잘 보이게 정면 촬영 · 겹치지 않게';
+const String aiRxPhotoTipLine = '처방전·약봉투 글씨가 또렷하게 · 상단 자동 가림';
+
+/// v2.26 — prefix별 촬영 안내 1줄 문구
+String aiCaptureTipLine(String prefix) {
+  switch (prefix) {
+    case 'rx':
+      return aiRxPhotoTipLine;
+    case 'multi':
+      return aiMultiPhotoTipLine;
+    default:
+      return aiPhotoTipLine;
+  }
+}
+
+/// v2.26 — prefix별 촬영 가이드 가운데 아이콘 (처방전은 영수증 아이콘)
+IconData aiCaptureGuideIcon(String prefix) =>
+    prefix == 'rx' ? Icons.receipt_long_rounded : Icons.medication_rounded;
 
 class AiScanCard extends StatelessWidget {
   /// 'search' | 'multi' | 'rx' — 위젯 키 접두어
@@ -173,13 +194,13 @@ class AiScanCard extends StatelessWidget {
                         height: 1.45,
                       ),
                     ),
-                    const SizedBox(height: 5),
-                    _CaptureGuideOverlay(prefix: prefix, compact: previewBytes != null),
                   ],
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          _CaptureGuideOverlay(prefix: prefix, compact: previewBytes != null),
           const SizedBox(height: 13),
           Row(
             children: [
@@ -477,7 +498,8 @@ class AiScanCard extends StatelessWidget {
   }
 }
 
-/// v2.25 — 촬영 가이드 (사진 선택/촬영 전): 가운데 정렬 4모서리 뷰파인더 괄호 + 가운데 약 아이콘 + 아래 1줄 안내
+/// v2.25 — 촬영 가이드 (사진 선택/촬영 전): 가운데 정렬 4모서리 뷰파인더 괄호 + 가운데 아이콘 + 아래 1줄 안내
+/// · v2.26: prefix별 문구·아이콘(처방전은 영수증 아이콘·처방전 문구) · 카드 전체 너비 가운데 정렬.
 /// · v2.11 처방전 탭의 뷰파인더 스타일을 낱알 1정 · 다중 스캔 공용 카드에 맞게 가운데 정렬로 적용.
 /// · 기기 기본 카메라를 쓰므로 앱 안 미리보기 대신 안내 영역에 뷰파인더 픽토그램을 그린다 (camera 패키지 미도입).
 class _CaptureGuideOverlay extends StatelessWidget {
@@ -489,6 +511,8 @@ class _CaptureGuideOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    final tip = aiCaptureTipLine(prefix);
+    final guideIcon = aiCaptureGuideIcon(prefix);
     if (compact) {
       return SizedBox(
         key: Key('$prefix-ai-photo-tip'),
@@ -496,14 +520,14 @@ class _CaptureGuideOverlay extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.center_focus_strong_outlined, size: 13, color: p.navy),
+            Icon(guideIcon, size: 13, color: p.navy),
             const SizedBox(width: 4),
             Flexible(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.center,
                 child: Text(
-                  aiPhotoTipLine,
+                  tip,
                   maxLines: 1,
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: p.navy, height: 1.35),
@@ -549,7 +573,7 @@ class _CaptureGuideOverlay extends StatelessWidget {
                       color: p.navy.withValues(alpha: p.isDark ? 0.16 : 0.12),
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(Icons.medication_rounded, size: 20, color: p.navy),
+                    child: Icon(guideIcon, size: 20, color: p.navy),
                   ),
                 ],
               ),
@@ -567,7 +591,7 @@ class _CaptureGuideOverlay extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.center,
                   child: Text(
-                    aiPhotoTipLine,
+                    tip,
                     maxLines: 1,
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: p.navy, height: 1.2),
@@ -1069,13 +1093,13 @@ class AiMultiSlotScanCard extends StatelessWidget {
                         height: 1.45,
                       ),
                     ),
-                    const SizedBox(height: 5),
-                    _CaptureGuideOverlay(prefix: prefix, compact: hasFront || hasBack),
                   ],
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          _CaptureGuideOverlay(prefix: prefix, compact: hasFront || hasBack),
           const SizedBox(height: 12),
           _MultiPhotoSlot(
             prefix: prefix,

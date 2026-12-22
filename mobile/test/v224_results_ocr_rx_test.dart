@@ -801,6 +801,89 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('v2.26 360×800 다크 — prefix별 촬영 가이드 문구·아이콘 · 카드 전체 너비 가운데 정렬', (tester) async {
+      final client = _FakeClient();
+      final picker = _FakePicker()..galleryImage = ScanImage(bytes: _whitePng16(), mimeType: 'image/png');
+      await _pumpShell(tester, db: _rxDb(), client: client, picker: picker, size: const Size(360, 800), dark: true);
+      expect(tester.takeException(), isNull);
+
+      // 낱알 1정 — 알약 아이콘 · 알약 문구 · 가운데 정렬
+      expect(find.byKey(const Key('search-ai-guide')), findsOneWidget);
+      expect(find.text(aiPhotoTipLine), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('search-ai-guide-circle')),
+          matching: find.byIcon(Icons.medication_rounded),
+        ),
+        findsOneWidget,
+      );
+      double dx(String cardKey, String innerKey) =>
+          (tester.getCenter(find.byKey(Key(innerKey))).dx - tester.getCenter(find.byKey(Key(cardKey))).dx).abs();
+      expect(dx('search-ai-scan-card', 'search-ai-guide-circle'), lessThan(1.0));
+      expect(dx('search-ai-scan-card', 'search-ai-guide'), lessThan(1.0));
+
+      // 다중 스캔 — 알약 아이콘 · 약포지 문구 · 가운데 정렬
+      await _tap(tester, find.byKey(const Key('tab-multi')));
+      expect(find.byKey(const Key('multi-ai-guide')), findsOneWidget);
+      expect(find.text(aiMultiPhotoTipLine), findsOneWidget);
+      expect(find.text(aiPhotoTipLine), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('multi-ai-guide-circle')),
+          matching: find.byIcon(Icons.medication_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(dx('multi-ai-scan-card', 'multi-ai-guide-circle'), lessThan(1.0));
+      expect(dx('multi-ai-scan-card', 'multi-ai-guide'), lessThan(1.0));
+
+      // 처방전 — 영수증 아이콘 · 처방전 문구 · 가운데 정렬
+      await _tap(tester, find.byKey(const Key('tab-rx')));
+      expect(find.byKey(const Key('rx-ai-guide')), findsOneWidget);
+      expect(find.byKey(const Key('rx-ai-guide-frame')), findsOneWidget);
+      expect(find.byKey(const Key('rx-ai-guide-circle')), findsOneWidget);
+      expect(find.text(aiRxPhotoTipLine), findsOneWidget);
+      expect(find.text(aiPhotoTipLine), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('rx-ai-guide-circle')),
+          matching: find.byIcon(Icons.receipt_long_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(dx('rx-ai-scan-card', 'rx-ai-guide-circle'), lessThan(1.0));
+      expect(dx('rx-ai-scan-card', 'rx-ai-guide'), lessThan(1.0));
+
+      // AI 스캔을 실행해 전송 사진 미리보기가 생기면 compact 안내도 처방전 문구 유지 · 가운데 정렬
+      await _tap(tester, find.byKey(const Key('rx-ai-gallery')));
+      await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview')).evaluate().isNotEmpty);
+      await _tap(tester, find.byKey(const Key('rx-ai-run')));
+      await _pumpUntil(tester, () => find.byKey(const Key('rx-ai-photo-tip')).evaluate().isNotEmpty);
+      await _settle(tester);
+      expect(find.byKey(const Key('rx-ai-guide')), findsNothing);
+      expect(find.byKey(const Key('rx-ai-photo-tip')), findsOneWidget);
+      expect(find.text(aiRxPhotoTipLine), findsOneWidget);
+      expect(find.text(aiPhotoTipLine), findsNothing);
+      expect(dx('rx-ai-scan-card', 'rx-ai-photo-tip'), lessThan(1.0));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('v2.26 320×568 — 3개 탭 촬영 가이드 1줄 · 오버플로 없음', (tester) async {
+      final client = _FakeClient();
+      final picker = _FakePicker();
+      await _pumpShell(tester, db: _rxDb(), client: client, picker: picker, size: const Size(320, 568), dark: true);
+      expect(find.text(aiPhotoTipLine), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await _tap(tester, find.byKey(const Key('tab-multi')));
+      expect(find.text(aiMultiPhotoTipLine), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await _tap(tester, find.byKey(const Key('tab-rx')));
+      expect(find.text(aiRxPhotoTipLine), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     test('resultDisclaimer — 하단 1줄 회색 고지로 축약', () {
       expect(resultDisclaimer, '참고용 · 최종 확인은 포장·처방전·성분 표기로');
     });

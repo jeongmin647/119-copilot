@@ -1576,7 +1576,7 @@ void main() {
       expect(find.text('처방전 · 약봉투 AI 판독'), findsNothing, reason: 'v2.12: 큰 파란 히어로 박스 텍스트 제거');
       expect(find.text('약품명을 읽어 오프라인 DB 25,551건과 일괄 대조합니다'), findsNothing, reason: 'v2.12: 히어로 박스 부제 제거');
       expect(find.text('AI 스캔'), findsNothing, reason: 'v2.12: 히어로 박스의 AI 스캔 배지 제거');
-      expect(find.byIcon(Icons.receipt_long_rounded), findsNothing, reason: 'v2.12: 히어로 박스 아이콘 제거');
+      expect(find.byIcon(Icons.receipt_long_rounded), findsOneWidget, reason: 'v2.26: 히어로 박스는 제거되고 아이콘은 촬영 가이드(처방전)에만 남는다');
 
       // ScreenHeader 바로 아래에 AI 처방전 판독 카드 (중간에 히어로 박스 없음)
       final header = find.byType(ScreenHeader);
