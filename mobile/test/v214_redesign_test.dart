@@ -300,7 +300,7 @@ void main() {
     expect(find.byKey(const Key('splash-logo')), findsOneWidget);
     expect(find.byKey(const Key('splash-title')), findsOneWidget);
     expect(find.text('119 약물스캔'), findsOneWidget);
-    expect(find.textContaining('v2.25'), findsOneWidget);
+    expect(find.textContaining('v2.26'), findsOneWidget);
     expect(find.byType(HomeScreen), findsNothing, reason: '스플래시 동안에는 홈이 아직 보이지 않는다');
 
     // 700ms 경과 → 스플래시 종료 (v2.16 — AnimatedSwitcher 350ms 페이드 후 완전히 사라진다)

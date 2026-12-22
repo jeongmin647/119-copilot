@@ -406,10 +406,14 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
     final unknownCount = matches.where((m) => m.isUnknownRow).length;
     final dangerWarning = _rxRules.where((r) => r.severity != 'info').toList();
     final infoRules = _rxRules.where((r) => r.severity == 'info').toList();
+    // v2.26 — 유사 이름(1글자 오독 보정)으로 맞은 행은 '일치'가 아니라 '유사'로 따로 센다.
+    final similarCount = matches.where((m) => m.similarNameUsed).length;
+    final exactMatchedCount = matchedCount - similarCount;
     final titleParts = <String>[
       '약봉투 판독',
       '${rows.length}줄',
-      '일치 $matchedCount',
+      '일치 $exactMatchedCount',
+      if (similarCount > 0) '유사 $similarCount',
       if (unknownCount > 0) '모름 $unknownCount',
       if (_aiMaskedPct > 0) '위쪽 ${_aiMaskedPct.round()}% 가림',
     ];
@@ -589,6 +593,30 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
             ],
           ),
         ],
+        // v2.26 — 유사 이름 보정 결과는 주황/경고 배지로 명확히 알린다 (절대 '이름 일치'로 표시하지 않음)
+        if (m.similarNameUsed) ...[
+          const SizedBox(height: 6),
+          Row(
+            key: Key('rx-similar-warning-$i'),
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(color: p.amberSoft, borderRadius: BorderRadius.circular(6)),
+                child: Text(
+                  rxPathSimilarName,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: p.amberFg),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '1글자 오독 보정 후보 · 실물 각인·포장으로 직접 확인',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.amberFg),
+                ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 6),
         if (cands.isEmpty) ...[
           Container(
@@ -605,9 +633,18 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
           ),
         ] else ...[
           Text(
-            'DB 일치 ${m.result.totalCount}건 · ${cands.first.paths.join(' + ')}',
+            m.similarNameUsed
+                ? '유사 이름 후보 ${m.result.totalCount}건 · 확인 필요'
+                    '${cands.first.doseLabel == null ? '' : ' · ${cands.first.doseLabel}'}'
+                : 'DB 일치 ${m.result.totalCount}건 · ${cands.first.paths.join(' + ')}'
+                    '${cands.first.doseLabel == null ? '' : ' · ${cands.first.doseLabel}'}',
             key: Key('rx-match-status-$i'),
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: p.greenFg, height: 1.3),
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: m.similarNameUsed ? p.amberFg : p.greenFg,
+              height: 1.3,
+            ),
           ),
           const SizedBox(height: 6),
           GridView.builder(
@@ -630,6 +667,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
                 item: c.item,
                 grid: true,
                 pathLabels: c.paths,
+                doseLabel: c.doseLabel,
                 riskRule: rules.isEmpty ? null : rules.first,
                 onTap: () => showPillDetailSheet(context, c.item, rules: rules),
               );

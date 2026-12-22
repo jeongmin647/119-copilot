@@ -9,22 +9,23 @@ import '../lib/core/imprint_ocr.dart';
 
 void main() {
   group('v2.25 버전 · 의존성 · 릴리스 노트', () {
-    test('pubspec.yaml — version 2.25.0+225 · google_mlkit_text_recognition ^1.0.3', () {
+    test('pubspec.yaml — version 2.26.0+226 · google_mlkit_text_recognition ^1.0.3', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.25.0+225'));
-      expect(pubspec, contains('(v2.25)'));
+      expect(pubspec, contains('version: 2.26.0+226'));
+      expect(pubspec, contains('(v2.26)'));
       expect(pubspec, contains('google_mlkit_text_recognition: ^1.0.3'));
     });
 
-    test('appVersion v2.25 · changelog 최상단 v2.25 · v2.24는 OCR을 주장하지 않는다', () {
-      expect(appVersion, 'v2.25');
-      expect(appChangelog.length, 36);
-      expect(appChangelog.first.version, 'v2.25');
-      expect(appChangelog.first.summary, contains('온디바이스 OCR 교차검증'));
-      expect(appChangelog.first.summary, contains('주황 경고'));
-      expect(appChangelog.first.summary, contains('기기 밖으로 보내지 않음'));
+    test('appVersion v2.26 · changelog 최상단 v2.26 · v2.25 항목에 OCR 내용 유지 · v2.24는 OCR을 주장하지 않는다', () {
+      expect(appVersion, 'v2.26');
+      expect(appChangelog.length, 37);
+      expect(appChangelog.first.version, 'v2.26');
+      expect(appChangelog.first.summary, contains('보안성검토 조치'));
 
       final byVersion = {for (final e in appChangelog) e.version: e.summary};
+      expect(byVersion['v2.25'], contains('온디바이스 OCR 교차검증'));
+      expect(byVersion['v2.25'], contains('주황 경고'));
+      expect(byVersion['v2.25'], contains('기기 밖으로 보내지 않음'));
       expect(byVersion['v2.24'], isNot(contains('OCR')));
       expect(byVersion['v2.24'], contains('후보 2열 그리드·상태 라벨 3종'));
     });

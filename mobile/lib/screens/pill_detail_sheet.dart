@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vibration/vibration.dart';
 
+import '../core/ai_db_match.dart';
 import '../core/app_theme.dart';
 import '../core/confirmed_pill_store.dart';
 import '../core/guidelines_data.dart';
@@ -37,8 +38,11 @@ class PillResultCard extends StatelessWidget {
   /// v2.24 — 2열 그리드용 컴팩트 카드
   final bool grid;
 
-  /// v2.24 — 처방전 4중 대조 경로 칩 (예: '이름 일치' · '성분 일치')
+  /// v2.24 — 처방전 4중 대조 경로 칩 (예: '이름 일치' · '성분 일치' · v2.26 '유사 이름 · 확인 필요')
   final List<String> pathLabels;
+
+  /// v2.26 — 용량 비교 배지 ('용량 일치' · '용량 불일치' · 비교 안 함이면 null)
+  final String? doseLabel;
 
   const PillResultCard({
     super.key,
@@ -49,6 +53,7 @@ class PillResultCard extends StatelessWidget {
     this.semanticsPrefix,
     this.grid = false,
     this.pathLabels = const [],
+    this.doseLabel,
   });
 
   @override
@@ -224,23 +229,22 @@ class PillResultCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          if (pathLabels.isNotEmpty) ...[
+          if (pathLabels.isNotEmpty || doseLabel != null) ...[
             Wrap(
               spacing: 4,
               runSpacing: 4,
               children: [
                 for (final path in pathLabels)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: p.navySoft,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      path,
-                      maxLines: 1,
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: p.navy),
-                    ),
+                  _RxLabelChip(
+                    label: path,
+                    // v2.26 — 유사 이름 보정 결과는 주황/경고 배지로 확실히 구분한다
+                    warning: path == rxPathSimilarName || path.contains('확인 필요'),
+                  ),
+                if (doseLabel != null)
+                  _RxLabelChip(
+                    label: doseLabel!,
+                    warning: doseLabel == rxDoseMismatch,
+                    positive: doseLabel == rxDoseMatch,
                   ),
               ],
             ),
@@ -286,6 +290,31 @@ class PillResultCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// v2.26 — 처방전 대조 결과 배지 칩 (경로 · 용량). 경고(유사 이름·용량 불일치)는 주황, 용량 일치는 초록.
+class _RxLabelChip extends StatelessWidget {
+  final String label;
+  final bool warning;
+  final bool positive;
+
+  const _RxLabelChip({required this.label, this.warning = false, this.positive = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final bg = warning ? p.amberSoft : (positive ? p.greenSoft : p.navySoft);
+    final fg = warning ? p.amberFg : (positive ? p.greenFg : p.navy);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+      child: Text(
+        label,
+        maxLines: 1,
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: fg),
       ),
     );
   }

@@ -1019,7 +1019,11 @@ class NameSearchResult {
   final List<PillItem> items;
   final int totalCount;
 
-  const NameSearchResult({required this.items, required this.totalCount});
+  /// v2.26 — 정확(정규화) 일치 0건 뒤 유사 이름 1글자 오독 보정으로 찾은 결과인지
+  /// (호출부는 이 값이 true면 절대 '이름 일치'로 표시하지 않고 '유사 이름 · 확인 필요'로 표시한다)
+  final bool similarName;
+
+  const NameSearchResult({required this.items, required this.totalCount, this.similarName = false});
 }
 
 class _NameScored {

@@ -784,7 +784,7 @@ void main() {
       final picker = _FakePicker();
       await _pumpShell(tester, client: client, picker: picker, size: const Size(320, 568), dark: true);
       expect(tester.takeException(), isNull);
-      expect(appVersion, 'v2.25');
+      expect(appVersion, 'v2.26');
       expect(find.byType(AppShell), findsOneWidget);
 
       // v2.19: 낱알 1정 카드의 [AI 설정] 링크는 숨김

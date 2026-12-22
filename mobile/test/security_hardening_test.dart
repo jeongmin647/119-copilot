@@ -1,4 +1,4 @@
-// 119 약물스캔 — 보안성검토 조치 회귀 테스트 (버전 유지 · v2.25 위 보안 패치)
+// 119 약물스캔 — 보안성검토 조치 회귀 테스트 (v2.26에 포함 · 이전 v2.25 위 보안 패치)
 // · AndroidManifest 최소권한 · allowBackup 차단 · network_security_config 외부 HTTPS 강제
 // · Streamlit CORS/XSRF · 에러 상세 숨김 · 사용 통계 전송 차단 · 외부 CDN 제거
 // · API 키 · 토큰 마스킹 · 외부 http 주소 차단 · 식약처 이미지 도메인 제한 · AI 응답 크기/길이 제한
