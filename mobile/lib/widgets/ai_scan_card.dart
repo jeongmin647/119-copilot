@@ -1,4 +1,5 @@
 // 119 약물스캔 — AI 사진 스캔 카드 공용 위젯 (v2.21: AI 오인식 자동 보정 배지 · v2.20: 낱알 1정 뒷면 사진 선택 첨부 · 다중 스캔 앞면/뒷면 2슬롯 카드)
+// · v2.25 촬영 가이드: 4모서리 뷰파인더 괄호 + 가운데 약 아이콘 + 아래 1줄 안내를 가로 전체 너비에서 가운데 정렬(v2.24 점선 프레임의 좌측 찌그러짐 수정).
 // · v2.21: AiAutoCorrectionBanner — AI가 읽은 각인으로 DB 0건 → 혼동 문자 1글자 치환 자동 재검색으로 찾은 경우,
 //   결과 카드 상단에 '오인식 자동 보정: NVR → HVR' 배지 표시(이모지 대신 벡터 아이콘).
 // · 낱알 1정 · 다중 스캔 · 처방전 탭이 함께 쓰는 [카메라 찍기] · [사진첩] 카드.
@@ -476,8 +477,9 @@ class AiScanCard extends StatelessWidget {
   }
 }
 
-/// v2.24 — 촬영 가이드 오버레이 (사진 선택/촬영 전): 점선 가이드 원+사각 프레임 + `각인에 초점` 1줄
-/// · 기기 기본 카메라를 쓰므로 앱 안 미리보기 대신 안내 영역에 점선 가이드를 그린다 (camera 패키지 미도입).
+/// v2.25 — 촬영 가이드 (사진 선택/촬영 전): 가운데 정렬 4모서리 뷰파인더 괄호 + 가운데 약 아이콘 + 아래 1줄 안내
+/// · v2.11 처방전 탭의 뷰파인더 스타일을 낱알 1정 · 다중 스캔 공용 카드에 맞게 가운데 정렬로 적용.
+/// · 기기 기본 카메라를 쓰므로 앱 안 미리보기 대신 안내 영역에 뷰파인더 픽토그램을 그린다 (camera 패키지 미도입).
 class _CaptureGuideOverlay extends StatelessWidget {
   final String prefix;
   final bool compact;
@@ -488,67 +490,91 @@ class _CaptureGuideOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     if (compact) {
-      return Row(
+      return SizedBox(
         key: Key('$prefix-ai-photo-tip'),
-        children: [
-          Icon(Icons.center_focus_strong_outlined, size: 13, color: p.navy),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(
-              aiPhotoTipLine,
-              style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: p.navy, height: 1.35),
+        width: double.infinity,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.center_focus_strong_outlined, size: 13, color: p.navy),
+            const SizedBox(width: 4),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.center,
+                child: Text(
+                  aiPhotoTipLine,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: p.navy, height: 1.35),
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
-    final lineColor = p.navy.withValues(alpha: p.isDark ? 0.75 : 0.55);
+    final bracketColor = p.navy.withValues(alpha: p.isDark ? 0.88 : 0.68);
     return Container(
       key: Key('$prefix-ai-guide'),
-      height: 78,
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
       decoration: BoxDecoration(
         color: p.navySoft,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Positioned.fill(
-            child: CustomPaint(
-              key: Key('$prefix-ai-guide-frame'),
-              painter: _DashedGuidePainter(color: lineColor, circle: false),
-            ),
-          ),
-          SizedBox(
-            width: 46,
-            height: 46,
-            child: CustomPaint(
+          Center(
+            child: SizedBox(
               key: Key('$prefix-ai-guide-circle'),
-              painter: _DashedGuidePainter(color: p.navy, circle: true),
-              child: Center(child: Icon(Icons.medication_rounded, size: 19, color: p.navy)),
+              width: 64,
+              height: 64,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      key: Key('$prefix-ai-guide-frame'),
+                      painter: _ViewfinderGuidePainter(color: bracketColor),
+                    ),
+                  ),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: p.navy.withValues(alpha: p.isDark ? 0.16 : 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.medication_rounded, size: 20, color: p.navy),
+                  ),
+                ],
+              ),
             ),
           ),
-          Positioned(
-            left: 8,
-            right: 8,
-            bottom: 5,
-            child: Row(
-              key: Key('$prefix-ai-photo-tip'),
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.center_focus_strong_outlined, size: 12, color: p.navy),
-                const SizedBox(width: 4),
-                Flexible(
+          const SizedBox(height: 6),
+          Row(
+            key: Key('$prefix-ai-photo-tip'),
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.center_focus_strong_outlined, size: 12, color: p.navy),
+              const SizedBox(width: 4),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
                   child: Text(
                     aiPhotoTipLine,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: p.navy, height: 1.2),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -556,56 +582,69 @@ class _CaptureGuideOverlay extends StatelessWidget {
   }
 }
 
-class _DashedGuidePainter extends CustomPainter {
+/// v2.25 — 가운데 정렬 뷰파인더 4모서리 괄호 (둥근 모서리 · 가로/세로 정사각형 프레임)
+class _ViewfinderGuidePainter extends CustomPainter {
   final Color color;
-  final bool circle;
 
-  const _DashedGuidePainter({required this.color, required this.circle});
+  const _ViewfinderGuidePainter({required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    if (circle) {
-      final r = (size.shortestSide / 2) - 2;
-      final c = Offset(size.width / 2, size.height / 2);
-      const dash = 4.5;
-      const gap = 3.5;
-      final circumference = 2 * 3.141592653589793 * r;
-      final count = (circumference / (dash + gap)).floor();
-      if (count > 0) {
-        final step = circumference / count;
-        final rect = Rect.fromCircle(center: c, radius: r);
-        for (var i = 0; i < count; i++) {
-          final start = i * step;
-          canvas.drawArc(rect, start / r, dash / r, false, paint);
-        }
-      }
-      return;
-    }
-    final rr = RRect.fromRectAndRadius(
-      Rect.fromLTWH(8, 6, size.width - 16, size.height - 12),
-      const Radius.circular(10),
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final side = size.shortestSide;
+    final inset = side * 0.045;
+    final arm = side * 0.27;
+    final radius = arm * 0.42;
+    final l = inset;
+    final t = inset;
+    final r = size.width - inset;
+    final b = size.height - inset;
+
+    // 좌상단
+    canvas.drawPath(
+      Path()
+        ..moveTo(l, t + arm)
+        ..lineTo(l, t + radius)
+        ..arcToPoint(Offset(l + radius, t), radius: Radius.circular(radius))
+        ..lineTo(l + arm, t),
+      paint,
     );
-    final path = Path()..addRRect(rr);
-    const dash = 5.0;
-    const gap = 3.5;
-    for (final metric in path.computeMetrics()) {
-      var d = 0.0;
-      while (d < metric.length) {
-        final end = (d + dash).clamp(0.0, metric.length).toDouble();
-        canvas.drawPath(metric.extractPath(d, end), paint);
-        d += dash + gap;
-      }
-    }
+    // 우상단
+    canvas.drawPath(
+      Path()
+        ..moveTo(r - arm, t)
+        ..lineTo(r - radius, t)
+        ..arcToPoint(Offset(r, t + radius), radius: Radius.circular(radius))
+        ..lineTo(r, t + arm),
+      paint,
+    );
+    // 좌하단
+    canvas.drawPath(
+      Path()
+        ..moveTo(l, b - arm)
+        ..lineTo(l, b - radius)
+        ..arcToPoint(Offset(l + radius, b), radius: Radius.circular(radius), clockwise: false)
+        ..lineTo(l + arm, b),
+      paint,
+    );
+    // 우하단
+    canvas.drawPath(
+      Path()
+        ..moveTo(r - arm, b)
+        ..lineTo(r - radius, b)
+        ..arcToPoint(Offset(r, b - radius), radius: Radius.circular(radius), clockwise: false)
+        ..lineTo(r, b - arm),
+      paint,
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _DashedGuidePainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.circle != circle;
+  bool shouldRepaint(covariant _ViewfinderGuidePainter oldDelegate) => oldDelegate.color != color;
 }
 
 /// v2.25 — 온디바이스 OCR 교차검증 불일치 주황(amber) 경고
