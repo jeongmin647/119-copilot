@@ -27,6 +27,11 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // v2.26 — arm64-v8a 전용 경량 빌드: 최신 64비트 기기용 네이티브 라이브러리만 APK에 포함한다
+        // (armeabi-v7a·x86_64 제외로 용량 절감, 기능은 v2.25와 동일).
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     signingConfigs {

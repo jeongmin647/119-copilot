@@ -1,0 +1,50 @@
+// 119 약물스캔 — v2.25 arm64-v8a 전용 경량 빌드 · 버전 · 릴리스 노트 · ABI 필터 단위 테스트
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import '../lib/core/guidelines_data.dart';
+
+void main() {
+  group('v2.25 arm64-v8a 경량 빌드 · 버전 · 릴리스 노트', () {
+    test('pubspec.yaml — version 2.25.0+225 · description (v2.25) 유지', () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      expect(pubspec, contains('version: 2.25.0+225'));
+      expect(pubspec, contains('(v2.25)'));
+    });
+
+    test('appVersion v2.25 · changelog 36개 · 최상단 v2.25에 arm64-v8a 용량 최적화 문구 포함', () {
+      expect(appVersion, 'v2.25');
+      expect(appChangelog.length, 36);
+      expect(appChangelog.first.version, 'v2.25');
+      expect(appChangelog.first.summary, contains('온디바이스 OCR 교차검증'));
+      expect(appChangelog.first.summary, contains('arm64-v8a 전용 빌드로 APK 용량 최적화'));
+    });
+  });
+
+  group('v2.25 Android arm64-v8a 전용 ABI 필터', () {
+    test('build.gradle.kts defaultConfig — arm64-v8a만 abiFilters로 지정', () {
+      final gradle = File('android/app/build.gradle.kts').readAsStringSync();
+      expect(gradle, contains('ndk {'));
+      expect(gradle, contains('abiFilters += listOf("arm64-v8a")'));
+      expect(gradle, isNot(contains('armeabi-v7a"')), reason: 'armeabi-v7a는 abiFilters에 넣지 않는다');
+      expect(gradle, isNot(contains('x86_64"')), reason: 'x86_64는 abiFilters에 넣지 않는다');
+      final start = gradle.indexOf('ndk {');
+      final ndkBlock = gradle.substring(start, gradle.indexOf('}', start));
+      expect(ndkBlock, contains('abiFilters += listOf("arm64-v8a")'));
+    });
+
+    test('고정 서명 키·R8 proguard 규칙 유지', () {
+      final gradle = File('android/app/build.gradle.kts').readAsStringSync();
+      expect(gradle, contains('pillscan-debug.keystore'));
+      expect(gradle, contains('signingConfigs.getByName("fixedDebug")'));
+      expect(
+        gradle,
+        contains('proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")'),
+      );
+      expect(File('android/app/proguard-rules.pro').existsSync(), isTrue);
+      expect(File('android/app/pillscan-debug.keystore').existsSync(), isTrue);
+    });
+  });
+}

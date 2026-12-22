@@ -271,7 +271,7 @@ const List<AppChangelogEntry> appChangelog = [
   AppChangelogEntry(
     version: 'v2.25',
     summary:
-        '온디바이스 OCR 교차검증 추가(기기 내 ML Kit 라틴 문자 OCR · 사진은 기기 밖으로 보내지 않음)·AI 판독 각인과 기기 판독이 다르면 주황 경고(기기 판독: NVR / AI 판독: HVR)',
+        '온디바이스 OCR 교차검증 추가(기기 내 ML Kit 라틴 문자 OCR · 사진은 기기 밖으로 보내지 않음)·AI 판독 각인과 기기 판독이 다르면 주황 경고(기기 판독: NVR / AI 판독: HVR)·arm64-v8a 전용 빌드로 APK 용량 최적화',
   ),
   AppChangelogEntry(
     version: 'v2.24',
