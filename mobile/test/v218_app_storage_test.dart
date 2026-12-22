@@ -59,23 +59,28 @@ void main() {
     debugSetAppStorageDir(null);
   });
 
-  test('pubspec.yaml — version 2.24.0+224 · path_provider: ^2.1.5 · image: ^4.3.0 의존성', () {
+  test('pubspec.yaml — version 2.25.0+225 · path_provider: ^2.1.5 · image: ^4.3.0 · google_mlkit_text_recognition 의존성', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 2.24.0+224'));
+    expect(pubspec, contains('version: 2.25.0+225'));
     expect(pubspec, contains('path_provider: ^2.1.5'));
     expect(pubspec, contains('image: ^4.3.0'));
+    expect(pubspec, contains('google_mlkit_text_recognition: ^1.0.3'));
   });
 
-  test('appVersion v2.24 · appChangelog 35개 버전 최상단 v2.24 · v2.23·v2.22·v2.21·v2.20·v2.19·v2.18 항목 유지', () {
-    expect(appVersion, 'v2.24');
-    expect(appChangelog.length, 35);
-    expect(appChangelog.first.version, 'v2.24');
+  test('appVersion v2.25 · appChangelog 36개 버전 최상단 v2.25 · v2.24·v2.23·v2.22·v2.21·v2.20·v2.19·v2.18 항목 유지', () {
+    expect(appVersion, 'v2.25');
+    expect(appChangelog.length, 36);
+    expect(appChangelog.first.version, 'v2.25');
     expect(
       appChangelog.first.summary,
-      contains('후보 2열 그리드·상태 라벨 3종'),
+      contains('온디바이스 OCR 교차검증'),
     );
     expect(
       appChangelog[1].summary,
+      contains('후보 2열 그리드·상태 라벨 3종'),
+    );
+    expect(
+      appChangelog[2].summary,
       contains('AI 판독 프롬프트 안전 규칙(분할선·두 줄·곡선·회전 자동 판독)'),
     );
     final byVer0 = {for (final e in appChangelog) e.version: e.summary};

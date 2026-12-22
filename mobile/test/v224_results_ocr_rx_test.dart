@@ -1,5 +1,5 @@
 // 119 약물스캔 — v2.24 후보 2열 그리드·상태 라벨 3종·촬영 가이드·각인 없음 amber·모름 행·
-//   부분점수 소프트 매칭·동점 정렬 보정·처방전 4중 대조·문구 다이어트 테스트
+//   부분점수 소프트 매칭·동점 정렬 보정·온디바이스 OCR 교차검증·처방전 4중 대조·문구 다이어트 테스트
 
 import 'dart:async';
 import 'dart:convert';
@@ -17,6 +17,7 @@ import '../lib/core/app_theme.dart';
 import '../lib/core/bookmark_store.dart';
 import '../lib/core/confirmed_pill_store.dart';
 import '../lib/core/guidelines_data.dart';
+import '../lib/core/imprint_ocr.dart';
 import '../lib/core/pill_engine.dart';
 import '../lib/core/recent_pills_store.dart';
 import '../lib/core/theme_store.dart';
@@ -124,6 +125,18 @@ class _FakePicker implements ScanImagePicker {
   Future<ScanImage?> pickFromGallery() async => galleryImage;
 }
 
+class _FakeOcrReader implements ImprintOcrReader {
+  String text;
+  int calls = 0;
+  _FakeOcrReader(this.text);
+
+  @override
+  Future<ImprintOcrResult?> readImprint(Uint8List imageBytes) async {
+    calls++;
+    return ImprintOcrResult(text: text, imprint: ocrImprintTokens(text).join(' '));
+  }
+}
+
 final List<File> _tmpFiles = [];
 
 File _tmpFile(String tag) {
@@ -176,6 +189,7 @@ Future<ConfirmedPillStore> _pumpShell(
   required List<PillItem> db,
   required AiVisionClient client,
   required ScanImagePicker picker,
+  ImprintOcrReader? ocrReader,
   AppTab tab = AppTab.singlePill,
   Size size = const Size(412, 1800),
   bool dark = false,
@@ -194,6 +208,7 @@ Future<ConfirmedPillStore> _pumpShell(
       store: store,
       client: client,
       picker: picker,
+      ocrReader: ocrReader,
       child: BookmarkScope(
         store: BookmarkStore(backupFile: backup),
         child: ConfirmedPillsScope(
@@ -530,6 +545,84 @@ void main() {
       await _pumpUntil(tester, () => find.byKey(const Key('search-ai-result')).evaluate().isNotEmpty);
       await _settle(tester);
       expect(find.byKey(const Key('search-ai-guide')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  // ───────────────────────────── 온디바이스 OCR 교차검증 ─────────────────────────────
+
+  group('v2.25 온디바이스 OCR 교차검증', () {
+    test('crossCheckImprintOcr — 다르면 경고 문구 · 같으면 통과 · 비면 null', () {
+      final mismatch = crossCheckImprintOcr(ocrText: 'NVR', aiFrontImprint: 'HVR');
+      expect(mismatch, isNotNull);
+      expect(mismatch!.mismatch, isTrue);
+      expect(mismatch.warning, '기기 판독: NVR / AI 판독: HVR');
+
+      final same = crossCheckImprintOcr(ocrText: 'HVR', aiFrontImprint: 'HVR');
+      expect(same, isNotNull);
+      expect(same!.mismatch, isFalse);
+
+      final backMatch = crossCheckImprintOcr(ocrText: '1171', aiFrontImprint: '75', aiBackImprint: '1171');
+      expect(backMatch!.mismatch, isFalse);
+
+      expect(crossCheckImprintOcr(ocrText: 'HVR', aiFrontImprint: ''), isNull);
+      expect(crossCheckImprintOcr(ocrText: '', aiFrontImprint: 'HVR'), isNull);
+      expect(ocrImprintTokens('119 약물 HVR 1171'), containsAll(['HVR', '1171']));
+    });
+
+    testWidgets('AI 판독과 기기 판독이 다르면 amber 경고(기기 판독: NVR / AI 판독: HVR) · 검색 조건은 AI 값 유지', (tester) async {
+      final db = [
+        _pill(name: '에이치브이알정', front: 'HVR', back: '10', color: '하양', shape: '원형', form: '정제'),
+        _pill(name: '엔브이알정', front: 'NVR', back: '10', color: '하양', shape: '원형', form: '정제'),
+      ];
+      final client = _FakeClient()
+        ..singleResult = const AiSinglePillResult(
+          frontImprint: 'HVR',
+          backImprint: '10',
+          shape: '원형',
+          color: '하양',
+          form: '정제',
+          line: '없음',
+          confidence: 0.9,
+        );
+      final picker = _FakePicker()..cameraImage = ScanImage(bytes: _whitePng16(), mimeType: 'image/png');
+      final ocr = _FakeOcrReader('NVR');
+      await _pumpShell(tester, db: db, client: client, picker: picker, ocrReader: ocr);
+
+      await _tap(tester, find.byKey(const Key('search-ai-camera')));
+      await _pumpUntil(tester, () => find.byKey(const Key('search-ai-result')).evaluate().isNotEmpty);
+      await _settle(tester);
+
+      expect(ocr.calls, 1);
+      expect(find.byKey(const Key('search-ai-ocr-warning')), findsOneWidget);
+      expect(find.text('기기 판독: NVR / AI 판독: HVR'), findsOneWidget);
+      // OCR 결과로 후보를 좁히지 않는다 — AI가 읽은 HVR 후보가 그대로 나온다
+      final card = tester.widget<PillResultCard>(find.byKey(const Key('imprint-result-0')));
+      expect(card.item.itemName, '에이치브이알정');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AI 판독과 기기 판독이 같으면 경고 표시 없음', (tester) async {
+      final db = [_pill(name: '에이치브이알정', front: 'HVR', back: '10', color: '하양', shape: '원형', form: '정제')];
+      final client = _FakeClient()
+        ..singleResult = const AiSinglePillResult(
+          frontImprint: 'HVR',
+          backImprint: '10',
+          shape: '원형',
+          color: '하양',
+          form: '정제',
+          line: '없음',
+        );
+      final picker = _FakePicker()..cameraImage = ScanImage(bytes: _whitePng16(), mimeType: 'image/png');
+      final ocr = _FakeOcrReader('HVR');
+      await _pumpShell(tester, db: db, client: client, picker: picker, ocrReader: ocr);
+
+      await _tap(tester, find.byKey(const Key('search-ai-camera')));
+      await _pumpUntil(tester, () => find.byKey(const Key('search-ai-result')).evaluate().isNotEmpty);
+      await _settle(tester);
+
+      expect(ocr.calls, 1);
+      expect(find.byKey(const Key('search-ai-ocr-warning')), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

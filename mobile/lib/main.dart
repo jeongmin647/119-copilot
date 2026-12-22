@@ -50,6 +50,7 @@ import 'core/app_theme.dart';
 import 'core/bookmark_store.dart';
 import 'core/confirmed_pill_store.dart';
 import 'core/guidelines_data.dart';
+import 'core/imprint_ocr.dart';
 import 'core/misread_report_store.dart';
 import 'core/pill_engine.dart';
 import 'core/pill_repository.dart';
@@ -218,6 +219,7 @@ class _PillScanAppState extends State<PillScanApp> {
       store: _aiSettings,
       client: _aiClient,
       picker: _aiPicker,
+      ocrReader: defaultImprintOcrReader,
       child: BookmarkScope(
         store: _bookmarks,
         child: RecentPillsScope(
