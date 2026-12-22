@@ -398,22 +398,25 @@ void main() {
   });
 
   group('v2.26 버전 · 릴리스 노트', () {
-    test('pubspec.yaml — version 2.26.0+226 · description (v2.26)', () {
+    test('pubspec.yaml — version 2.27.0+227 · description (v2.27)', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.26.0+226'));
-      expect(pubspec, contains('(v2.26)'));
+      expect(pubspec, contains('version: 2.27.0+227'));
+      expect(pubspec, contains('(v2.27)'));
     });
 
-    test('appVersion v2.26 · changelog 37개 · 최상단 v2.26 요약', () {
-      expect(appVersion, 'v2.26');
-      expect(appChangelog.length, 37);
-      expect(appChangelog.first.version, 'v2.26');
+    test('appVersion v2.27 · changelog 38개 · 최상단 v2.27 요약 (v2.26 요약 유지)', () {
+      expect(appVersion, 'v2.27');
+      expect(appChangelog.length, 38);
+      expect(appChangelog.first.version, 'v2.27');
       final s = appChangelog.first.summary;
-      expect(s, contains('보안성검토 조치'));
-      expect(s, contains('처방전 영문 약자↔한글 표기 자동 변환'));
-      expect(s, contains('유사 이름 1글자 오독 보정'));
-      expect(s, contains('유사 이름 · 확인 필요'));
-      expect(s, contains('용량(mg) 우선 정렬'));
+      expect(s, contains('약품명 검색 탭에도 영문 약자(A~Z)·한글 표기 자동 변환 적용 — pms 검색 시 피엠에스 조회'));
+      final byVersion = {for (final e in appChangelog) e.version: e.summary};
+      final s26 = byVersion['v2.26']!;
+      expect(s26, contains('보안성검토 조치'));
+      expect(s26, contains('처방전 영문 약자↔한글 표기 자동 변환'));
+      expect(s26, contains('유사 이름 1글자 오독 보정'));
+      expect(s26, contains('유사 이름 · 확인 필요'));
+      expect(s26, contains('용량(mg) 우선 정렬'));
     });
   });
 }

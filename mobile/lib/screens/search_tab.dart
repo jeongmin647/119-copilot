@@ -124,7 +124,8 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     final q = v.trim();
     setState(() {
       _nameQuery = q;
-      _nameResult = q.isEmpty ? null : searchDrugByName(widget.db, q, limit: 40);
+      // v2.27 — 처방전과 같은 매칭 규칙(영문 약자↔한글·용량 우선 정렬·유사 이름 보정)의 통합 검색
+      _nameResult = q.isEmpty ? null : searchDrugNameMatch(widget.db, q, limit: 40);
     });
   }
 
@@ -898,12 +899,67 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       return widgets;
     }
 
-    final countText = res.totalCount > res.items.length
-        ? '‘$_nameQuery’ 이름 일치 ${res.totalCount}건 · 상위 ${res.items.length}건 표시'
-        : '‘$_nameQuery’ 이름 일치 ${res.totalCount}건';
-    widgets.add(ResultCountLine(text: countText));
+    final countText = res.similarName
+        ? (res.totalCount > res.items.length
+            ? '‘$_nameQuery’ 유사 이름 후보 ${res.totalCount}건 · 확인 필요 · 상위 ${res.items.length}건 표시'
+            : '‘$_nameQuery’ 유사 이름 후보 ${res.totalCount}건 · 확인 필요')
+        : (res.totalCount > res.items.length
+            ? '‘$_nameQuery’ 이름 일치 ${res.totalCount}건 · 상위 ${res.items.length}건 표시'
+            : '‘$_nameQuery’ 이름 일치 ${res.totalCount}건');
+    if (res.similarName) {
+      // v2.27 — 유사 이름 1글자 오독 보정 결과는 절대 '이름 일치'로 표시하지 않고 주황 경고로 알린다 (처방전과 같은 안전 원칙)
+      widgets.add(
+        Row(
+          key: const Key('name-similar-warning'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(color: p.amberSoft, borderRadius: BorderRadius.circular(6)),
+              child: Text(
+                rxPathSimilarName,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: p.amberFg),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                '1글자 오독 보정 후보 · 실물 각인·포장으로 직접 확인',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.amberFg, height: 1.35),
+              ),
+            ),
+          ],
+        ),
+      );
+      widgets.add(const SizedBox(height: 8));
+      widgets.add(
+        Row(
+          key: const Key('name-similar-count'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(Icons.search_rounded, size: 15, color: p.amberFg),
+            ),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                countText,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: p.amberFg),
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      widgets.add(ResultCountLine(text: countText));
+    }
     widgets.add(const SizedBox(height: 8));
-    widgets.add(PillResultGrid(keyPrefix: 'name-result', items: res.items));
+    widgets.add(PillResultGrid(
+      keyPrefix: 'name-result',
+      items: res.items,
+      pathLabels: res.similarName ? const [rxPathSimilarName] : const [],
+    ));
     return widgets;
   }
 

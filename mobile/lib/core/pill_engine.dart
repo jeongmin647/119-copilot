@@ -1069,9 +1069,580 @@ NameSearchResult searchDrugByName(List<PillItem> db, String drugQuery, {int limi
   );
 }
 
+/// v2.27 — 수동 '약품명 검색' 탭 통합 검색.
+///   처방전 [searchDrugNameByRules] 와 같은 매칭 규칙(영문 약자 ↔ 한글 발음 표기 · 용량 단위 통일 ·
+///   용량 우선 정렬 · 정확 일치 0건일 때만 유사 이름 1글자 보정)을 쓰면서,
+///   기존 일반 부분 일치(검색어 그대로 + 제형·용량을 뗀 키워드) 결과도 합집합으로 유지한다.
+///   · similarName=true 면 호출부는 절대 '이름 일치'로 표시하지 않고 '유사 이름 · 확인 필요'(주황)로 표시한다.
+NameSearchResult searchDrugNameMatch(List<PillItem> db, String query, {int limit = 40}) {
+  final raw = query.trim();
+  if (raw.isEmpty || db.isEmpty) return const NameSearchResult(items: [], totalCount: 0);
+  // 합집합·건수 계산을 정확히 하기 위해 내부 스캔 상한은 DB 전체 크기로 둔다(25,551건 · contains 스캔 수준).
+  final scanLimit = db.length < 40 ? 40 : db.length;
+  final exact = _searchDrugNameExact(db, raw, scanLimit: scanLimit);
+  if (exact == null) {
+    // v2.26 — 정확(정규화) 일치가 0건일 때만 유사 이름 1글자 오독 보정 (항상 similarName=true)
+    return _searchRxDrugNameFuzzy(db, raw, limit: limit);
+  }
+  var merged = exact.result.items;
+  if (exact.query != raw) {
+    // v2.27 — 기존 일반 검색(검색어 그대로 + 제형/용량을 뗀 키워드) 결과를 합집합으로 유지
+    final plain = searchDrugByName(db, raw, limit: scanLimit);
+    if (plain.items.isNotEmpty) {
+      final seen = Set<PillItem>.identity()..addAll(exact.result.items);
+      final union = <PillItem>[...exact.result.items];
+      for (final it in plain.items) {
+        if (seen.add(it)) union.add(it);
+      }
+      merged = union;
+    }
+  }
+  return _rerankRxCandidates(raw, NameSearchResult(items: merged, totalCount: merged.length), limit);
+}
+
 /// Python search_local_drug_by_name과 동일한 기본 4건 반환 래퍼.
+/// (하위 호환 시그니처 유지 · v2.27 내부는 처방전과 같은 규칙의 통합 검색 [searchDrugNameMatch])
 List<PillItem> searchLocalDrugByName(List<PillItem> db, String drugQuery) =>
-    searchDrugByName(db, drugQuery, limit: 4).items;
+    searchDrugNameMatch(db, drugQuery, limit: 4).items;
+
+// ───────────────────────── v2.26 처방전 약품명 정규화 · 영문 약자 · 유사 이름 보정 ─────────────────────────
+// v2.27 — ai_db_match.dart 에서 이 파일(pill_engine.dart)로 이전해 처방전·약품명 검색 탭이 같은 규칙을 공유한다.
+//         (ai_db_match.dart → pill_engine.dart 단방향 import 유지 · 순환 import 없음)
+
+/// v2.26 — 영문 알파벳 한 글자 → 한글 발음 표기
+/// (PMS→피엠에스 · SK→에스케이 · JW→제이더블유 · HK→에이치케이 · LG→엘지 · GC→지씨 · CJ→씨제이 ·
+///  GS→지에스 · KR→케이알 · DR→디알 · CKD→씨케이디 · HD→에이치디 · DB→디비 · BN→비엔 · MS→엠에스 · CM→씨엠 등)
+const Map<String, String> rxLatinLetterToKorean = {
+  'a': '에이', 'b': '비', 'c': '씨', 'd': '디', 'e': '이', 'f': '에프',
+  'g': '지', 'h': '에이치', 'i': '아이', 'j': '제이', 'k': '케이', 'l': '엘',
+  'm': '엠', 'n': '엔', 'o': '오', 'p': '피', 'q': '큐', 'r': '알', 's': '에스',
+  't': '티', 'u': '유', 'v': '브이', 'w': '더블유', 'x': '엑스', 'y': '와이', 'z': '제트',
+};
+
+/// v2.26 — 한글 발음 표기 → 영문 알파벳 한 글자 (역변환 · 긴 표기부터 검사)
+const Map<String, String> rxKoreanLetterToLatin = {
+  '에이': 'a', '비': 'b', '씨': 'c', '디': 'd', '이': 'e', '에프': 'f',
+  '지': 'g', '에이치': 'h', '아이': 'i', '제이': 'j', '케이': 'k', '엘': 'l',
+  '엠': 'm', '엔': 'n', '오': 'o', '피': 'p', '큐': 'q', '알': 'r', '에스': 's',
+  '티': 't', '유': 'u', '브이': 'v', '더블유': 'w', '엑스': 'x', '와이': 'y', '제트': 'z',
+};
+
+/// 긴 한글 표기부터 매칭하기 위한 정렬 목록 (에이치 > 에이 > 이)
+final List<String> _rxKoreanLetterKeys = rxKoreanLetterToLatin.keys.toList()
+  ..sort((a, b) => b.length.compareTo(a.length));
+
+/// v2.26 — 일반 글자 변환으로 표현되지 않는 영문 약자 ↔ 한글 표기 예외
+const Map<String, String> _rxSpecialLatinAbbrevToKorean = {
+  'ktg': '케이티앤지',
+};
+const Map<String, String> _rxSpecialKoreanAbbrevToLatin = {
+  '케이티앤지': 'ktg',
+  '케이티지': 'ktg',
+};
+
+/// v2.26 — 괄호 성분명 제거 · 공백 제거 · 소문자 · 기호 제거 · 용량 단위 통일(밀리그람→밀리그램, mg→밀리그램)
+String _normalizeRxBase(String s) {
+  var x = s.split('(').first.trim().toLowerCase();
+  x = x.replaceAll(RegExp(r'\s+'), '');
+  x = x.replaceAll('&', ''); // KT&G → ktg
+  x = x.replaceAll('밀리그람', '밀리그램');
+  x = x.replaceAll('마이크로그람', '마이크로그램');
+  // dart의 replaceAll은 $1 그룹 치환을 하지 않으므로 replaceAllMapped로 바꾼다.
+  x = x.replaceAllMapped(RegExp(r'([0-9.]+)(mg|㎎)'), (m) => '${m[1]}밀리그램');
+  x = x.replaceAllMapped(RegExp(r'([0-9.]+)(mcg|㎍)'), (m) => '${m[1]}마이크로그램');
+  x = x.replaceAllMapped(RegExp(r'([0-9.]+)(ml|㎖)'), (m) => '${m[1]}밀리리터');
+  x = x.replaceAllMapped(RegExp(r'([0-9.]+)g'), (m) => '${m[1]}그램');
+  return x;
+}
+
+/// 약품명 비교용 정규화: 괄호 성분명 제거 · 공백 제거 · 소문자 · 용량 단위 통일(밀리그람→밀리그램, mg→밀리그램)
+/// v2.26 — 영문 약자(알파벳 연속)를 한글 발음 표기로 자동 변환 (PMS→피엠에스, pms→피엠에스, KT&G→케이티앤지).
+String normalizeRxDrugName(String s) {
+  var x = _normalizeRxBase(s);
+  x = x.replaceAllMapped(RegExp(r'[a-z]+'), (m) {
+    final run = m.group(0)!;
+    final special = _rxSpecialLatinAbbrevToKorean[run];
+    if (special != null) return special;
+    final buf = StringBuffer();
+    for (var i = 0; i < run.length; i++) {
+      final c = run[i];
+      buf.write(rxLatinLetterToKorean[c] ?? c);
+    }
+    return buf.toString();
+  });
+  return x;
+}
+
+/// v2.26 — 영문 약자 ↔ 한글 표기를 같은 기준으로 비교하기 위한 정규 키
+/// · 한글 발음 표기 연속 2글자 이상(피엠에스·에스케이·엘지 등)을 영문으로 되돌리고 영문은 소문자로 유지한다.
+///   'PMS리스페리돈정 0.5mg' · 'pms 리스페리돈정 0.5mg' · '피엠에스리스페리돈정0.5밀리그램' → 같은 키
+String rxCanonicalNameKey(String s) {
+  var x = _normalizeRxBase(s);
+  _rxSpecialKoreanAbbrevToLatin.forEach((ko, en) {
+    if (x.contains(ko)) x = x.replaceAll(ko, en);
+  });
+  final out = StringBuffer();
+  var i = 0;
+  while (i < x.length) {
+    var j = i;
+    final latin = StringBuffer();
+    while (j < x.length) {
+      String? matched;
+      for (final k in _rxKoreanLetterKeys) {
+        if (x.startsWith(k, j)) {
+          matched = k;
+          break;
+        }
+      }
+      if (matched == null) break;
+      latin.write(rxKoreanLetterToLatin[matched]);
+      j += matched.length;
+    }
+    if (latin.length >= 2) {
+      out.write(latin.toString());
+      i = j;
+    } else if (j > i) {
+      // 1글자짜리 발음 표기는 원문 유지 (에이·에이치 같은 표기를 쪼개지 않는다)
+      out.write(x.substring(i, j));
+      i = j;
+    } else {
+      out.write(x[i]);
+      i += 1;
+    }
+  }
+  return out.toString();
+}
+
+/// v2.27 — 정규 키에서 용량 표기(예: 0.5밀리그램 · 16/12.5밀리그램 · 5%)와 제형 접미사(정·캡슐 등)를 뗀 핵심 키
+/// (용량 없이 약품명만 적은 검색어도 유사 이름 보정에서 비교하기 위해)
+String _rxCoreMatchKey(String canonicalKey) {
+  var x = canonicalKey.replaceAll(
+    RegExp(r'\d+(?:\.\d+)?(?:/\d+(?:\.\d+)?)?(?:밀리그램|마이크로그램|밀리리터|그램|%)'),
+    '',
+  );
+  x = _stripFormWords(x);
+  return x;
+}
+
+/// v2.27 — DB 목록별 정규 키 캐시 (25,551건을 매번 변환하지 않는다)
+class _RxNameKeySet {
+  final List<String> canonical;
+  final List<String> canonicalStripped;
+  final List<String> canonicalCore;
+  const _RxNameKeySet(this.canonical, this.canonicalStripped, this.canonicalCore);
+}
+
+final Expando<_RxNameKeySet> _rxNameKeyCache = Expando<_RxNameKeySet>('rxNameKeys');
+
+_RxNameKeySet _rxNameKeysOf(List<PillItem> db) {
+  final cached = _rxNameKeyCache[db];
+  if (cached != null) return cached;
+  final canonical = <String>[];
+  final stripped = <String>[];
+  final core = <String>[];
+  for (final it in db) {
+    final k = rxCanonicalNameKey(it.itemName);
+    canonical.add(k);
+    stripped.add(_stripFormWords(k));
+    core.add(_rxCoreMatchKey(k));
+  }
+  final set = _RxNameKeySet(canonical, stripped, core);
+  _rxNameKeyCache[db] = set;
+  return set;
+}
+
+/// v2.27 — 후보 재정렬에서 같은 약의 정규화 이름을 반복 계산하지 않도록 항목별 1회 캐시
+final Expando<String> _rxNormNameCache = Expando<String>('rxNormName');
+final Expando<String> _rxNormStrippedCache = Expando<String>('rxNormStripped');
+
+String _rxNormNameOf(PillItem item) {
+  final cached = _rxNormNameCache[item];
+  if (cached != null) return cached;
+  final v = normalizeRxDrugName(item.itemName);
+  _rxNormNameCache[item] = v;
+  return v;
+}
+
+String _rxNormStrippedOf(PillItem item) {
+  final cached = _rxNormStrippedCache[item];
+  if (cached != null) return cached;
+  final v = _stripFormWords(_rxNormNameOf(item));
+  _rxNormStrippedCache[item] = v;
+  return v;
+}
+
+class _RxCanonicalHit {
+  final PillItem item;
+  final int rank;
+  final int nameLen;
+  final int order;
+  const _RxCanonicalHit(this.item, this.rank, this.nameLen, this.order);
+}
+
+class _RxFuzzyHit {
+  final PillItem item;
+  final int tier;
+  final int lengthPenalty;
+  final int order;
+  const _RxFuzzyHit(this.item, this.tier, this.lengthPenalty, this.order);
+}
+
+/// v2.26 — 영문↔한글 약자·용량 단위·괄호 차이까지 정규 키로 맞추는 이름 대조
+NameSearchResult _searchRxByNameCanonical(List<PillItem> db, String query, {int limit = 40}) {
+  final qKey = rxCanonicalNameKey(query);
+  if (qKey.isEmpty) return const NameSearchResult(items: [], totalCount: 0);
+  final keys = _rxNameKeysOf(db).canonical;
+  final matched = <_RxCanonicalHit>[];
+  for (var i = 0; i < db.length; i++) {
+    final k = keys[i];
+    if (!k.contains(qKey)) continue;
+    matched.add(_RxCanonicalHit(db[i], k.startsWith(qKey) ? 0 : 1, k.length, i));
+  }
+  matched.sort((a, b) {
+    if (a.rank != b.rank) return a.rank.compareTo(b.rank);
+    if (a.nameLen != b.nameLen) return a.nameLen.compareTo(b.nameLen);
+    return a.order.compareTo(b.order);
+  });
+  return NameSearchResult(
+    items: matched.take(limit).map((e) => e.item).toList(),
+    totalCount: matched.length,
+  );
+}
+
+// ───────────────────────── v2.27 한글 음절 분해(초성·중성·종성) 모음 오독 보정 ─────────────────────────
+
+const int _hangulSyllableBase = 0xAC00;
+const int _hangulSyllableLast = 0xD7A3;
+
+/// 한글 음절인지 (한글 1자 오독만 보정하기 위한 검사)
+bool _isHangulSyllable(String ch) {
+  if (ch.length != 1) return false;
+  final c = ch.codeUnitAt(0);
+  return c >= _hangulSyllableBase && c <= _hangulSyllableLast;
+}
+
+/// 한글 음절을 초성(0~18) · 중성(0~20) · 종성(0~27)으로 분해한다.
+class _HangulParts {
+  final int initial;
+  final int medial;
+  final int finalConsonant;
+  const _HangulParts(this.initial, this.medial, this.finalConsonant);
+}
+
+_HangulParts? _hangulPartsOf(String ch) {
+  if (ch.length != 1) return null;
+  final c = ch.codeUnitAt(0);
+  if (c < _hangulSyllableBase || c > _hangulSyllableLast) return null;
+  final idx = c - _hangulSyllableBase;
+  return _HangulParts(idx ~/ 588, (idx % 588) ~/ 28, idx % 28);
+}
+
+/// v2.27 — 혼동 모음(중성) 그룹 (ㅣ↔ㅏ↔ㅓ↔ㅕ↔ㅑ · ㅗ↔ㅜ↔ㅛ↔ㅠ · ㅐ↔ㅔ↔ㅒ↔ㅖ · ㅚ↔ㅙ↔ㅞ 등)
+/// 중성 인덱스: 0:ㅏ 1:ㅐ 2:ㅑ 3:ㅒ 4:ㅓ 5:ㅔ 6:ㅕ 7:ㅖ 8:ㅗ 9:ㅘ 10:ㅙ 11:ㅚ 12:ㅛ
+///              13:ㅜ 14:ㅝ 15:ㅞ 16:ㅟ 17:ㅠ 18:ㅡ 19:ㅢ 20:ㅣ
+const List<List<int>> _rxVowelConfusionGroups = [
+  [20, 0, 4, 6, 2], // ㅣ ↔ ㅏ ↔ ㅓ ↔ ㅕ ↔ ㅑ
+  [8, 13, 12, 17], // ㅗ ↔ ㅜ ↔ ㅛ ↔ ㅠ
+  [1, 5, 3, 7], // ㅐ ↔ ㅔ ↔ ㅒ ↔ ㅖ
+  [18, 4, 20], // ㅡ ↔ ㅓ ↔ ㅣ
+  [11, 10, 15], // ㅚ ↔ ㅙ ↔ ㅞ
+  [9, 10, 14, 15], // ㅘ ↔ ㅙ ↔ ㅝ ↔ ㅞ
+  [16, 20], // ㅟ ↔ ㅣ
+  [19, 20, 1, 5], // ㅢ ↔ ㅣ ↔ ㅐ ↔ ㅔ
+];
+
+bool _rxIsConfusedVowelPair(int a, int b) {
+  if (a == b) return false;
+  for (final g in _rxVowelConfusionGroups) {
+    if (g.contains(a) && g.contains(b)) return true;
+  }
+  return false;
+}
+
+/// v2.27 — 유사 이름 보정 티어. 0 = 같은 초성·종성에서 혼동 모음(중성)만 1자 다름(모든 자음 일괄),
+/// 1 = 기존 편집거리 1(한글 1글자 치환·삽입·삭제), -1 = 보정 대상 아님.
+int _rxFuzzyTier(String a, String b) {
+  if (a == b) return -1; // 정확 일치는 정확 일치 단계에서 찾는다
+  final la = a.length;
+  final lb = b.length;
+  if ((la - lb).abs() > 1) return -1;
+  if (la == lb) {
+    var diff = -1;
+    for (var i = 0; i < la; i++) {
+      if (a[i] != b[i]) {
+        if (diff >= 0) return -1;
+        diff = i;
+      }
+    }
+    if (diff < 0) return -1;
+    final pa = _hangulPartsOf(a[diff]);
+    final pb = _hangulPartsOf(b[diff]);
+    if (pa == null || pb == null) return -1;
+    if (pa.initial == pb.initial &&
+        pa.finalConsonant == pb.finalConsonant &&
+        pa.medial != pb.medial) {
+      // 같은 초성·종성 · 중성(모음)만 다르면 모든 자음에서 허용 (혼동 모음 그룹은 최우선)
+      return _rxIsConfusedVowelPair(pa.medial, pb.medial) ? 0 : 1;
+    }
+    return 1; // 기존 편집거리 1 (한글 1글자 치환 · 자음/종성 차이 포함)
+  }
+  final short = la < lb ? a : b;
+  final long = la < lb ? b : a;
+  var i = 0;
+  var j = 0;
+  var skipped = false;
+  while (i < short.length && j < long.length) {
+    if (short[i] == long[j]) {
+      i += 1;
+      j += 1;
+      continue;
+    }
+    if (skipped) return -1;
+    if (!_isHangulSyllable(long[j])) return -1;
+    skipped = true;
+    j += 1;
+  }
+  if (!skipped && j < long.length) {
+    if (!_isHangulSyllable(long[j])) return -1;
+  }
+  return 1;
+}
+
+/// v2.26 — 유사 이름 보정에서 처방전 약품명 용량과 DB 품목 용량이 맞는지
+bool _rxDoseMatchesForFuzzy(String queryRaw, PillItem item) {
+  final qDoses = doseTokensOf(queryRaw);
+  if (qDoses.isEmpty) return true;
+  final itemDoses = doseTokensOf(item.itemName);
+  return qDoses.every(itemDoses.contains);
+}
+
+/// v2.26 — 정확(정규화) 일치 0건일 때만 실행하는 유사 이름 1글자 오독 보정 (Fuzzy fallback)
+/// · 보수적 조건: 약품명 핵심 길이 4자 이상, 편집거리 1 이하(한글 1자 · v2.27 모든 자음의 중성 모음 오독 포함),
+///   용량 토큰 일치, 괄호 성분명 제외.
+/// · 결과는 항상 similarName=true → 호출부에서 '유사 이름 · 확인 필요'로 표시(절대 '이름 일치'로 표시하지 않음).
+NameSearchResult _searchRxDrugNameFuzzy(List<PillItem> db, String raw, {int limit = 5}) {
+  final qFullKey = rxCanonicalNameKey(raw);
+  final qStrippedKey = _stripFormWords(qFullKey);
+  final qCoreKey = _rxCoreMatchKey(qFullKey);
+  // 보수적 조건 — 용량·제형을 뗀 제품명 핵심이 4자 이상이어야 한다.
+  if (qCoreKey.length < 4 || qFullKey.length < 4) return const NameSearchResult(items: [], totalCount: 0);
+  final keys = _rxNameKeysOf(db);
+  final hits = <_RxFuzzyHit>[];
+  for (var i = 0; i < db.length; i++) {
+    final item = db[i];
+    if (!_rxDoseMatchesForFuzzy(raw, item)) continue;
+    final k = keys.canonical[i];
+    if (k.length < 4) continue;
+    var tier = _rxFuzzyTier(qFullKey, k);
+    if (tier < 0 && qStrippedKey.length >= 4) {
+      // 제형 접미사(정 등)가 빠진 검색어 보정 (예: 'PMS리스페라돈 0.5mg' → '...리스페리돈정0.5밀리그램')
+      tier = _rxFuzzyTier(qStrippedKey, keys.canonicalStripped[i]);
+    }
+    if (tier < 0) {
+      // 용량 표기가 없는 검색어도 핵심 이름으로 비교 (예: '피엠에스리스페라돈' → '피엠에스리스페리돈정...')
+      final kCore = keys.canonicalCore[i];
+      if (kCore.length >= 4) tier = _rxFuzzyTier(qCoreKey, kCore);
+    }
+    if (tier < 0) continue;
+    hits.add(_RxFuzzyHit(item, tier, k.length == qFullKey.length ? 0 : 1, i));
+  }
+  if (hits.isEmpty) return const NameSearchResult(items: [], totalCount: 0);
+  hits.sort((a, b) {
+    if (a.tier != b.tier) return a.tier.compareTo(b.tier);
+    if (a.lengthPenalty != b.lengthPenalty) return a.lengthPenalty.compareTo(b.lengthPenalty);
+    return a.order.compareTo(b.order);
+  });
+  return NameSearchResult(
+    items: hits.take(limit).map((e) => e.item).toList(),
+    totalCount: hits.length,
+    similarName: true,
+  );
+}
+
+/// 제형 접미사(정 · 캡슐 등)를 떼어 비교하기 위한 정규화: 피임약 '정'이 숫자 앞/끝에 붙은 경우만 제거
+String _stripFormWords(String normalized) {
+  return normalized.replaceAll(
+    RegExp(r'(필름코팅정|당의정|나정|서방정|장용정|구강붕해정|츄어블정|연질캡슐|경질캡슐|정|캡슐|시럽|산|액)(?=[0-9]|$)'),
+    '',
+  );
+}
+
+/// 용량 표기(숫자 + 단위)를 떼어 낸 이름. 예: '타이레놀정500밀리그램' → '타이레놀정', '타이레놀 500mg' → '타이레놀'
+String stripRxDose(String raw) {
+  final s = raw
+      .split('(')
+      .first
+      .trim()
+      .replaceAll(
+        RegExp(
+          r'\s*[0-9.]+\s*(밀리그램|밀리그람|그램|그람|밀리리터|마이크로그램|마이크로그람|mg|㎎|mcg|㎍|ml|㎖|g)\b.*$',
+          caseSensitive: false,
+        ),
+        '',
+      )
+      .trim();
+  return s;
+}
+
+String _doseUnitClass(String unit) {
+  final u = unit.toLowerCase();
+  if (u == 'mg' || u == '밀리그램' || u == '밀리그람' || u == '㎎') return 'mg';
+  if (u == 'mcg' || u == '마이크로그램' || u == '마이크로그람' || u == '㎍') return 'mcg';
+  if (u == 'g' || u == '그램' || u == '그람') return 'g';
+  if (u == 'ml' || u == '밀리리터' || u == '㎖') return 'ml';
+  if (u == '%') return '%';
+  return u;
+}
+
+String _canonicalNum(String raw) {
+  final v = double.tryParse(raw);
+  if (v == null) return raw;
+  if (v == v.roundToDouble()) return v.round().toString();
+  return v.toString();
+}
+
+/// 문자열에 적힌 함량 토큰을 정규화한다 (예: '500mg' → '500mg', '16/12.5밀리그램' → ['16mg','12.5mg'])
+List<String> doseTokensOf(String text) {
+  final out = <String>[];
+  final re = RegExp(
+    r'(\d+(?:\.\d+)?)\s*(?:/\s*)?(\d+(?:\.\d+)?)?\s*(밀리그램|밀리그람|마이크로그램|마이크로그람|그램|그람|밀리리터|mg|mcg|㎍|㎎|㎖|g|ml|%)',
+    caseSensitive: false,
+  );
+  for (final m in re.allMatches(text)) {
+    final unit = _doseUnitClass(m.group(3) ?? '');
+    final n1 = _canonicalNum(m.group(1)!);
+    final tok1 = '$n1$unit';
+    if (!out.contains(tok1)) out.add(tok1);
+    final g2 = m.group(2);
+    if (g2 != null && g2.isNotEmpty) {
+      final n2 = _canonicalNum(g2);
+      final tok2 = '$n2$unit';
+      if (!out.contains(tok2)) out.add(tok2);
+    }
+  }
+  return out;
+}
+
+/// 후보 목록을 AI가 읽은 이름과의 유사도 순으로 다시 정렬한다.
+/// (예: '타이레놀정500밀리그램' → '타이레놀정500밀리그람(아세트아미노펜)'이 '타이레놀콜드-에스정'보다 앞서게)
+NameSearchResult _rerankRxCandidates(String raw, NameSearchResult res, int limit) {
+  if (res.items.length <= 1) {
+    return NameSearchResult(
+      items: res.items.take(limit).toList(),
+      totalCount: res.totalCount,
+      similarName: res.similarName,
+    );
+  }
+  final target = normalizeRxDrugName(raw);
+  final targetStripped = _stripFormWords(target);
+  // v2.26 — 처방전 약품명에 용량이 적혀 있으면 DB 품목 용량과 일치하는 후보를 먼저 놓는다.
+  final qDoses = doseTokensOf(raw);
+  final scored = <List<Object>>[];
+  for (var i = 0; i < res.items.length; i++) {
+    final it = res.items[i];
+    final name = _rxNormNameOf(it);
+    final nameStripped = _rxNormStrippedOf(it);
+    int score;
+    if (name == target) {
+      score = 0;
+    } else if (nameStripped == targetStripped) {
+      score = 1;
+    } else if (name.startsWith(target) || nameStripped.startsWith(targetStripped)) {
+      score = 2;
+    } else if (name.contains(target) || nameStripped.contains(targetStripped)) {
+      score = 3;
+    } else if (targetStripped.isNotEmpty && (name.contains(targetStripped) || nameStripped.contains(targetStripped))) {
+      score = 4;
+    } else {
+      score = 5;
+    }
+    var dosePenalty = 0;
+    if (qDoses.isNotEmpty) {
+      final itemDoses = doseTokensOf(it.itemName);
+      if (!qDoses.every(itemDoses.contains)) dosePenalty = 1;
+    }
+    scored.add([it, dosePenalty, score, i]);
+  }
+  scored.sort((a, b) {
+    final ad = a[1] as int;
+    final bd = b[1] as int;
+    if (ad != bd) return ad.compareTo(bd);
+    final as = a[2] as int;
+    final bs = b[2] as int;
+    if (as != bs) return as.compareTo(bs);
+    return (a[3] as int).compareTo(b[3] as int);
+  });
+  return NameSearchResult(
+    items: scored.take(limit).map((e) => e[0] as PillItem).toList(),
+    totalCount: res.totalCount,
+    similarName: res.similarName,
+  );
+}
+
+/// v2.26 — 한 가지 검색어로 이름 검색(빠른 nameNorm 부분 일치) → 없으면 정규 키(영문↔한글 약자·용량 단위) 대조
+NameSearchResult? _rxSearchOne(List<PillItem> db, String query, int scanLimit) {
+  if (query.isEmpty) return null;
+  var res = searchDrugByName(db, query, limit: scanLimit);
+  if (res.totalCount > 0) return res;
+  res = _searchRxByNameCanonical(db, query, limit: scanLimit);
+  if (res.totalCount > 0) return res;
+  return null;
+}
+
+class _DrugNameExactHit {
+  final String query;
+  final NameSearchResult result;
+  const _DrugNameExactHit(this.query, this.result);
+}
+
+/// v2.26 — 처방전 약품명 검색의 정확(정규화) 일치 단계: 후보 검색어를 순서대로 줄여 가며 첫 매칭을 돌려준다.
+_DrugNameExactHit? _searchDrugNameExact(List<PillItem> db, String raw, {int scanLimit = 40}) {
+  final norm = normalizeRxDrugName(raw);
+  final noSpace = raw.replaceAll(RegExp(r'\s+'), '');
+  final doseStrippedNorm = stripRxDose(norm);
+  final doseStrippedRaw = stripRxDose(raw);
+  final shortRaw = simplifyDrugKeyword(raw);
+  final shortNorm = normalizeRxDrugName(shortRaw);
+  final firstToken = raw.split(RegExp(r'\s+')).first;
+  final beforeParen = raw.split('(').first.trim();
+
+  // v2.26 — 정규화(용량 단위 통일 + 영문 약자→한글 표기)를 먼저 시도해
+  //   'PMS리스페리돈정 0.5mg' / 'pms 리스페리돈정 0.5mg' → '피엠에스리스페리돈정0.5밀리그램' 정확 일치를 잡는다.
+  final queries = <String>[
+    norm,
+    raw,
+    noSpace,
+    doseStrippedNorm,
+    doseStrippedRaw,
+    shortNorm,
+    shortRaw,
+    firstToken,
+    beforeParen,
+  ];
+  final seen = <String>{};
+  for (final q in queries) {
+    final qq = q.trim();
+    if (qq.isEmpty || !seen.add(qq)) continue;
+    final res = _rxSearchOne(db, qq, scanLimit);
+    if (res != null && res.totalCount > 0) {
+      return _DrugNameExactHit(qq, res);
+    }
+  }
+  return null;
+}
+
+/// 처방전 약품명 1개를 오프라인 DB에서 찾는다 (v2.27 — 공용 이름 매칭 핵심).
+/// AI가 용량 표기를 다르게 적거나(500mg ↔ 500밀리그램 ↔ 500밀리그람) 제형 접미사가 붙어도 찾도록
+/// 단계적으로 줄여 재시도하고, 후보는 AI가 읽은 이름과 가장 비슷한 순으로 고른다.
+/// v2.26 — ① 영문 약자 ↔ 한글 발음 표기 정규화(PMS↔피엠에스) ② 용량 우선 정렬
+///        ③ 정확 일치 0건일 때만 한글 1글자 오독 유사 이름 보정(similarName=true → '유사 이름 · 확인 필요')
+NameSearchResult searchDrugNameByRules(List<PillItem> db, String query, {int limit = 5, int scanLimit = 40}) {
+  final raw = query.trim();
+  if (raw.isEmpty || db.isEmpty) return const NameSearchResult(items: [], totalCount: 0);
+  final exact = _searchDrugNameExact(db, raw, scanLimit: scanLimit);
+  if (exact != null) return _rerankRxCandidates(raw, exact.result, limit);
+  return _searchRxDrugNameFuzzy(db, raw, limit: limit);
+}
 
 List<String> _pillNotes(List<PillItem>? items, {int limit = 50}) {
   if (items == null) return const [];

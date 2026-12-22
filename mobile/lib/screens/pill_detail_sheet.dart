@@ -329,12 +329,16 @@ class PillResultGrid extends StatelessWidget {
   final int startIndex;
   final String? semanticsPrefix;
 
+  /// v2.27 — 카드별 대조 경로 칩 (예: 유사 이름 검색 결과에 '유사 이름 · 확인 필요' 주황 배지)
+  final List<String> pathLabels;
+
   const PillResultGrid({
     super.key,
     required this.items,
     required this.keyPrefix,
     this.startIndex = 0,
     this.semanticsPrefix,
+    this.pathLabels = const [],
   });
 
   @override
@@ -360,6 +364,7 @@ class PillResultGrid extends StatelessWidget {
           grid: true,
           riskRule: rules.isEmpty ? null : rules.first,
           semanticsPrefix: semanticsPrefix,
+          pathLabels: pathLabels,
           onTap: () => showPillDetailSheet(context, item, rules: rules),
         );
       },

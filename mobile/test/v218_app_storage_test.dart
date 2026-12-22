@@ -59,32 +59,36 @@ void main() {
     debugSetAppStorageDir(null);
   });
 
-  test('pubspec.yaml — version 2.26.0+226 · path_provider: ^2.1.5 · image: ^4.3.0 · google_mlkit_text_recognition 의존성', () {
+  test('pubspec.yaml — version 2.27.0+227 · path_provider: ^2.1.5 · image: ^4.3.0 · google_mlkit_text_recognition 의존성', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 2.26.0+226'));
+    expect(pubspec, contains('version: 2.27.0+227'));
     expect(pubspec, contains('path_provider: ^2.1.5'));
     expect(pubspec, contains('image: ^4.3.0'));
     expect(pubspec, contains('google_mlkit_text_recognition: ^1.0.3'));
   });
 
-  test('appVersion v2.26 · appChangelog 37개 버전 최상단 v2.26 · v2.25·v2.24·v2.23·v2.22·v2.21·v2.20·v2.19·v2.18 항목 유지', () {
-    expect(appVersion, 'v2.26');
-    expect(appChangelog.length, 37);
-    expect(appChangelog.first.version, 'v2.26');
+  test('appVersion v2.27 · appChangelog 38개 버전 최상단 v2.27 · v2.26·v2.25·v2.24·v2.23·v2.22·v2.21·v2.20·v2.19·v2.18 항목 유지', () {
+    expect(appVersion, 'v2.27');
+    expect(appChangelog.length, 38);
+    expect(appChangelog.first.version, 'v2.27');
     expect(
       appChangelog.first.summary,
-      contains('보안성검토 조치'),
+      contains('약품명 검색 탭에도 영문 약자(A~Z)·한글 표기 자동 변환 적용 — pms 검색 시 피엠에스 조회'),
     );
     expect(
       appChangelog[1].summary,
-      contains('온디바이스 OCR 교차검증'),
+      contains('보안성검토 조치'),
     );
     expect(
       appChangelog[2].summary,
-      contains('후보 2열 그리드·상태 라벨 3종'),
+      contains('온디바이스 OCR 교차검증'),
     );
     expect(
       appChangelog[3].summary,
+      contains('후보 2열 그리드·상태 라벨 3종'),
+    );
+    expect(
+      appChangelog[4].summary,
       contains('AI 판독 프롬프트 안전 규칙(분할선·두 줄·곡선·회전 자동 판독)'),
     );
     final byVer0 = {for (final e in appChangelog) e.version: e.summary};

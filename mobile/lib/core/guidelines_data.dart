@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.26';
+const String appVersion = 'v2.27';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer = '참고용 · 최종 확인은 포장·처방전·성분 표기로';
 
@@ -259,7 +259,7 @@ const List<SymptomTreatment> symptomTreatments = [
   ),
 ];
 
-/// v2.26 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.26 전체 37개 버전)
+/// v2.27 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.27 전체 38개 버전)
 class AppChangelogEntry {
   final String version;
   final String summary;
@@ -268,6 +268,11 @@ class AppChangelogEntry {
 }
 
 const List<AppChangelogEntry> appChangelog = [
+  AppChangelogEntry(
+    version: 'v2.27',
+    summary:
+        '약품명 검색 탭에도 영문 약자(A~Z)·한글 표기 자동 변환 적용 — pms 검색 시 피엠에스 조회·처방전과 같은 용량(mg/mcg/g/%) 우선 정렬·유사 이름 1글자 보정(모든 한글 모음 오독·정·용량 누락 포함 · 유사 이름 · 확인 필요 주황 표시)',
+  ),
   AppChangelogEntry(
     version: 'v2.26',
     summary:

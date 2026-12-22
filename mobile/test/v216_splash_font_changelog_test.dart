@@ -133,7 +133,7 @@ void _expectSplashC(WidgetTester tester, {required bool dark}) {
   expect(find.descendant(of: cardFinder, matching: footerFinder), findsNothing,
       reason: '하단 표기는 카드 밖에 분리되어 있다');
   final footer = tester.widget<Text>(footerFinder);
-  expect(footer.data, '오프라인 DB 25,551건 · v2.26');
+  expect(footer.data, '오프라인 DB 25,551건 · v2.27');
   expect(footer.style?.fontSize, 12.5);
   expect(footer.style?.color, p.ink2);
 
@@ -232,9 +232,9 @@ void main() {
   // ───────────────────────────── Gmarket Sans 번들 폰트 ─────────────────────────────
 
   group('v2.16 Gmarket Sans 폰트 번들 적용', () {
-    test('pubspec.yaml — GmarketSans(Medium 500 · Bold 700) 등록 · 버전 2.26.0+226 · 폰트 파일 존재', () {
+    test('pubspec.yaml — GmarketSans(Medium 500 · Bold 700) 등록 · 버전 2.27.0+227 · 폰트 파일 존재', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.26.0+226'));
+      expect(pubspec, contains('version: 2.27.0+227'));
       expect(pubspec, contains('family: GmarketSans'));
       expect(pubspec, contains('asset: assets/fonts/GmarketSansMedium.ttf'));
       expect(pubspec, contains('asset: assets/fonts/GmarketSansBold.ttf'));
@@ -478,16 +478,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // ───────────────────────────── 부록 업데이트 이력 (v1.0 ~ v2.26) ─────────────────────────────
+  // ───────────────────────────── 부록 업데이트 이력 (v1.0 ~ v2.27) ─────────────────────────────
 
-  test('v2.26 appChangelog — v2.26부터 v1.0까지 37개 버전 · 최신순 · 실제 개발 흐름 세분화 요약', () {
-    expect(appVersion, 'v2.26');
-    expect(appChangelog.length, 37);
-    expect(appChangelog.first.version, 'v2.26');
+  test('v2.27 appChangelog — v2.27부터 v1.0까지 38개 버전 · 최신순 · 실제 개발 흐름 세분화 요약', () {
+    expect(appVersion, 'v2.27');
+    expect(appChangelog.length, 38);
+    expect(appChangelog.first.version, 'v2.27');
     expect(appChangelog.last.version, 'v1.0');
     final versions = appChangelog.map((e) => e.version).toList();
     expect(versions, [
-      'v2.26', 'v2.25', 'v2.24', 'v2.23', 'v2.22', 'v2.21', 'v2.20', 'v2.19', 'v2.18', 'v2.17', 'v2.16', 'v2.15', 'v2.14', 'v2.13', 'v2.12', 'v2.11', 'v2.10',
+      'v2.27', 'v2.26', 'v2.25', 'v2.24', 'v2.23', 'v2.22', 'v2.21', 'v2.20', 'v2.19', 'v2.18', 'v2.17', 'v2.16', 'v2.15', 'v2.14', 'v2.13', 'v2.12', 'v2.11', 'v2.10',
       'v2.0 ~ v2.9', 'v1.4-T', 'v1.4', 'v1.32', 'v1.31', 'v1.3',
       'v1.22', 'v1.21', 'v1.2', 'v1.12', 'v1.11', 'v1.1',
       'v1.07', 'v1.06', 'v1.05', 'v1.04', 'v1.03', 'v1.02', 'v1.01', 'v1.0',
@@ -498,6 +498,9 @@ void main() {
     }
 
     final byVersion = {for (final e in appChangelog) e.version: e.summary};
+    // v2.27
+    expect(byVersion['v2.27'], contains('약품명 검색 탭에도 영문 약자(A~Z)·한글 표기 자동 변환 적용 — pms 검색 시 피엠에스 조회'));
+    expect(byVersion['v2.27'], contains('유사 이름 · 확인 필요'));
     // v2.26
     expect(byVersion['v2.26'], contains('보안성검토 조치'));
     expect(byVersion['v2.26'], contains('처방전 영문 약자↔한글 표기 자동 변환'));
@@ -625,7 +628,7 @@ void main() {
     expect(byVersion['v1.0'], contains('Gemini 비전 + 식약처 e약은요 API 연동 Streamlit 최초 프로토타입'));
   });
 
-  testWidgets('v2.26 부록 사용법 · 안내 — 업데이트 이력 카드 기본 접힘 · 탭하면 v1.0 ~ v2.26 37개 전체 표시', (tester) async {
+  testWidgets('v2.27 부록 사용법 · 안내 — 업데이트 이력 카드 기본 접힘 · 탭하면 v1.0 ~ v2.27 38개 전체 표시', (tester) async {
     tester.view.physicalSize = const Size(412, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -647,7 +650,7 @@ void main() {
 
     // 카드가 기존 안내 카드들 아래(맨 아래)에 있다
     expect(find.byKey(const Key('guide-changelog')), findsOneWidget);
-    expect(find.text('업데이트 이력 (v1.0 ~ v2.26)'), findsOneWidget);
+    expect(find.text('업데이트 이력 (v1.0 ~ v2.27)'), findsOneWidget);
     expect(
       tester.getRect(find.byKey(const Key('guide-changelog'))).top,
       greaterThan(tester.getRect(find.byKey(const Key('guide-privacy-notice'))).bottom),
@@ -657,15 +660,15 @@ void main() {
     // 기본 접힘 — 목록이 보이지 않는다
     expect(find.byKey(const Key('guide-changelog-list')), findsNothing);
     expect(find.text('v1.0'), findsNothing);
-    expect(find.text('v1.0 ~ v2.26 주요 변경사항'), findsOneWidget);
-    expect(find.text('37개 버전 · 눌러서 펼치기'), findsOneWidget);
+    expect(find.text('v1.0 ~ v2.27 주요 변경사항'), findsOneWidget);
+    expect(find.text('38개 버전 · 눌러서 펼치기'), findsOneWidget);
     _expectNoEmoji(tester, '업데이트 이력 접힘');
 
-    // 탭하면 펼쳐져 37개 버전이 모두 보인다
+    // 탭하면 펼쳐져 38개 버전이 모두 보인다
     await _tapVisible(tester, find.byKey(const Key('guide-changelog-toggle')));
     expect(find.byKey(const Key('guide-changelog-list')), findsOneWidget);
     for (final v in [
-      'v2.26', 'v2.25', 'v2.24', 'v2.23', 'v2.22', 'v2.21', 'v2.20', 'v2.19', 'v2.18', 'v2.17', 'v2.16', 'v2.15', 'v2.14', 'v2.13', 'v2.12', 'v2.11', 'v2.10',
+      'v2.27', 'v2.26', 'v2.25', 'v2.24', 'v2.23', 'v2.22', 'v2.21', 'v2.20', 'v2.19', 'v2.18', 'v2.17', 'v2.16', 'v2.15', 'v2.14', 'v2.13', 'v2.12', 'v2.11', 'v2.10',
       'v2.0~v2.9', 'v1.4-T', 'v1.4', 'v1.32', 'v1.31', 'v1.3',
       'v1.22', 'v1.21', 'v1.2', 'v1.12', 'v1.11', 'v1.1',
       'v1.07', 'v1.06', 'v1.05', 'v1.04', 'v1.03', 'v1.02', 'v1.01', 'v1.0',
