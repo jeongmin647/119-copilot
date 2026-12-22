@@ -35,6 +35,13 @@ import 'package:image_picker/image_picker.dart';
 import 'ai_settings_store.dart';
 import 'guidelines_data.dart';
 import 'imprint_ocr.dart';
+import 'security_utils.dart';
+
+/// 외부 AI 서버 응답 최대 크기 (보안성검토: 비정상 · 과대 응답 차단)
+const int maxAiResponseBytes = 2 * 1024 * 1024;
+
+/// AI 응답에서 꺼낸 텍스트 조각의 최대 길이
+const int maxAiTextChars = 256 * 1024;
 
 /// AI 판독 실패(설정 미비 · 네트워크 · 응답 해석 실패)를 화면에 그대로 보여 줄 수 있는 예외
 class AiVisionException implements Exception {
@@ -465,6 +472,9 @@ String extractAiJsonPayload(String raw) {
 
 /// JSON 본문을 디코딩한다 (객체 또는 배열). 실패하면 AiVisionException.
 dynamic decodeAiJsonPayload(String raw) {
+  if (raw.length > maxAiResponseBytes) {
+    throw const AiVisionException('AI 응답이 너무 커서 처리할 수 없습니다. 다시 시도해 주세요.');
+  }
   final payload = extractAiJsonPayload(raw);
   if (payload.isEmpty) {
     throw const AiVisionException('AI가 빈 응답을 보냈습니다. 다시 시도해 주세요.');
@@ -476,11 +486,20 @@ dynamic decodeAiJsonPayload(String raw) {
   }
 }
 
-String _aiStr(dynamic v) {
+String _aiStr(dynamic v, {int max = 200}) {
   if (v == null) return '';
-  if (v is String) return v.trim();
-  if (v is num || v is bool) return '$v';
-  return '';
+  String s;
+  if (v is String) {
+    s = v;
+  } else if (v is num || v is bool) {
+    s = '$v';
+  } else {
+    return '';
+  }
+  // 제어문자(줄바꿈 · 널문자 등) 제거 후 최대 길이 제한 — 비정상 응답 방어
+  s = s.replaceAll(RegExp(r'[\x00-\x1F\x7F]'), ' ').trim();
+  if (s.length > max) s = s.substring(0, max);
+  return s;
 }
 
 double? _aiConfidence(dynamic v) {
@@ -498,9 +517,9 @@ double? _aiConfidence(dynamic v) {
   return d;
 }
 
-String _firstStr(Map<String, dynamic> m, List<String> keys) {
+String _firstStr(Map<String, dynamic> m, List<String> keys, {int max = 200}) {
   for (final k in keys) {
-    final s = _aiStr(m[k]);
+    final s = _aiStr(m[k], max: max);
     if (s.isNotEmpty) return s;
   }
   return '';
@@ -638,7 +657,7 @@ AiRxResult parseRxAiResponse(String raw) {
   } else if (decoded is Map) {
     final m = _asMap(decoded);
     note = _firstStr(m, ['note', 'memo', 'message']);
-    barcode = _firstStr(m, ['barcode', 'barcode_value', 'qr', 'qr_value', 'code']);
+    barcode = _firstStr(m, ['barcode', 'barcode_value', 'qr', 'qr_value', 'code'], max: 512);
     final r = m['rows'] ?? m['lines'] ?? m['drug_rows'] ?? m['items'];
     if (r is List) rowsRaw = r;
     final d = m['drug_names'] ?? m['drugNames'] ?? m['drugs'] ?? m['medications'] ?? m['medicines'];
@@ -703,9 +722,9 @@ AiRxResult parseRxAiResponse(String raw) {
 // ────────────────────────────── 요청 조립 · 응답 추출 (순수 함수) ──────────────────────────────
 
 /// 모드 1 Gemini 엔드포인트 URL
+/// · 모델명은 안전한 형식(영문·숫자·._-)만 허용하고, 아니면 기본 모델로 대체한다 (URL 경로 조작 방지).
 Uri buildGeminiEndpoint(AiSettings settings) {
-  var model = settings.effectiveGeminiModel.trim();
-  if (model.startsWith('models/')) model = model.substring('models/'.length);
+  final model = validGeminiModelName(settings.effectiveGeminiModel) ?? AiSettings.geminiDefaultModel;
   final key = Uri.encodeQueryComponent(settings.geminiApiKey.trim());
   return Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key');
 }
@@ -754,7 +773,8 @@ String normalizeLocalChatUrl(String raw) {
   var u = raw.trim();
   if (u.isEmpty) return '';
   if (!u.toLowerCase().startsWith('http://') && !u.toLowerCase().startsWith('https://')) {
-    u = 'http://$u';
+    // 스킴을 생략한 외부 도메인은 HTTPS로, 사설/로컬 IP만 HTTP로 보정한다.
+    u = '${inferSchemeForLocalHost(u)}://$u';
   }
   while (u.endsWith('/')) {
     u = u.substring(0, u.length - 1);
@@ -777,7 +797,7 @@ String buildLocalHealthUrl(String raw) {
   var u = raw.trim();
   if (u.isEmpty) return '';
   if (!u.toLowerCase().startsWith('http://') && !u.toLowerCase().startsWith('https://')) {
-    u = 'http://$u';
+    u = '${inferSchemeForLocalHost(u)}://$u';
   }
   var stripped = true;
   while (stripped) {
@@ -841,8 +861,18 @@ Map<String, dynamic> buildLocalChatRequestBody(
   };
 }
 
+/// 서버가 돌려준 상태 코드 · 사유 문자열을 오류 메시지에 넣기 전에 안전하게 정제한다.
+String _safeServerCode(dynamic v) {
+  final s = '${v ?? ''}'.replaceAll(RegExp(r'[^A-Za-z0-9_\-]'), '');
+  if (s.length <= 40) return s;
+  return s.substring(0, 40);
+}
+
 /// 모드 1 Gemini 응답에서 텍스트 조각을 꺼낸다.
 String extractGeminiText(String responseBody) {
+  if (responseBody.length > maxAiResponseBytes) {
+    throw const AiVisionException('AI 응답이 너무 커서 처리할 수 없습니다. 다시 시도해 주세요.');
+  }
   dynamic decoded;
   try {
     decoded = jsonDecode(responseBody);
@@ -852,7 +882,7 @@ String extractGeminiText(String responseBody) {
   final root = _asMap(decoded);
   final feedback = _asMap(root['promptFeedback']);
   if (feedback['blockReason'] != null) {
-    throw AiVisionException('AI가 이 사진을 차단했습니다 (${feedback['blockReason']}). 다른 사진으로 시도해 주세요.');
+    throw AiVisionException('AI가 이 사진을 차단했습니다 (${_safeServerCode(feedback['blockReason'])}). 다른 사진으로 시도해 주세요.');
   }
   final candidates = root['candidates'];
   if (candidates is List && candidates.isNotEmpty) {
@@ -862,13 +892,19 @@ String extractGeminiText(String responseBody) {
     if (parts is List) {
       final buf = StringBuffer();
       for (final p in parts) {
-        if (p is Map && p['text'] != null) buf.write('${p['text']}');
+        if (p is Map && p['text'] != null) {
+          final t = '${p['text']}';
+          if (buf.length + t.length > maxAiTextChars) {
+            throw const AiVisionException('AI 응답이 너무 커서 처리할 수 없습니다. 다시 시도해 주세요.');
+          }
+          buf.write(t);
+        }
       }
       if (buf.isNotEmpty) return buf.toString();
     }
     final finish = first['finishReason'];
     if (finish != null && finish != 'STOP' && finish != 'MAX_TOKENS') {
-      throw AiVisionException('AI가 판독을 마치지 못했습니다 ($finish). 다시 시도해 주세요.');
+      throw AiVisionException('AI가 판독을 마치지 못했습니다 (${_safeServerCode(finish)}). 다시 시도해 주세요.');
     }
   }
   throw const AiVisionException('AI 응답이 비어 있습니다. 다시 시도해 주세요.');
@@ -876,6 +912,9 @@ String extractGeminiText(String responseBody) {
 
 /// 모드 2 OpenAI 호환 응답에서 텍스트를 꺼낸다 (choices[0].message.content).
 String extractLocalChatText(String responseBody) {
+  if (responseBody.length > maxAiResponseBytes) {
+    throw const AiVisionException('AI 응답이 너무 커서 처리할 수 없습니다. 다시 시도해 주세요.');
+  }
   dynamic decoded;
   try {
     decoded = jsonDecode(responseBody);
@@ -888,11 +927,22 @@ String extractLocalChatText(String responseBody) {
     final first = _asMap(choices.first);
     final message = _asMap(first['message']);
     final content = message['content'];
-    if (content is String && content.trim().isNotEmpty) return content;
+    if (content is String && content.trim().isNotEmpty) {
+      if (content.length > maxAiTextChars) {
+        throw const AiVisionException('AI 응답이 너무 커서 처리할 수 없습니다. 다시 시도해 주세요.');
+      }
+      return content;
+    }
     if (content is List) {
       final buf = StringBuffer();
       for (final p in content) {
-        if (p is Map && p['text'] != null) buf.write('${p['text']}');
+        if (p is Map && p['text'] != null) {
+          final t = '${p['text']}';
+          if (buf.length + t.length > maxAiTextChars) {
+            throw const AiVisionException('AI 응답이 너무 커서 처리할 수 없습니다. 다시 시도해 주세요.');
+          }
+          buf.write(t);
+        }
       }
       if (buf.isNotEmpty) return buf.toString();
     }
@@ -901,7 +951,7 @@ String extractLocalChatText(String responseBody) {
   }
   final err = root['error'];
   if (err is Map && err['message'] != null) {
-    throw AiVisionException('AI 서버 오류: ${_shorten('${err['message']}')}');
+    throw AiVisionException('AI 서버 오류: ${redactSecrets('${err['message']}', max: 180)}');
   }
   throw const AiVisionException('AI 응답이 비어 있습니다. 다시 시도해 주세요.');
 }
@@ -1071,7 +1121,7 @@ class HttpAiVisionClient implements AiVisionClient {
       final raw = settings.localUrl.trim();
       if (raw.isEmpty) return;
       final uri = Uri.tryParse(buildLocalHealthUrl(raw));
-      if (uri == null || !(uri.isScheme('http') || uri.isScheme('https')) || uri.host.isEmpty) return;
+      if (uri == null || !isAllowedHttpEndpoint(uri)) return;
       final headers = <String, String>{HttpHeaders.acceptHeader: 'application/json'};
       final getSender = _httpGetSender;
       if (getSender != null) {
@@ -1101,9 +1151,28 @@ class HttpAiVisionClient implements AiVisionClient {
       request.headers.set(e.key, e.value);
     }
     final response = await request.close();
-    final text = await utf8.decoder.bind(response).join();
+    final text = await _readBodyLimited(response);
     return AiHttpReply(response.statusCode, text);
   }
+
+  /// 응답 본문을 최대 [maxAiResponseBytes]까지만 읽는다 (과대 응답으로 인한 메모리 소진 방지).
+  Future<String> _readBodyLimited(Stream<List<int>> stream) async {
+    final builder = BytesBuilder(copy: false);
+    var total = 0;
+    await for (final chunk in stream) {
+      total += chunk.length;
+      if (total > maxAiResponseBytes) {
+        throw const AiVisionException('AI 응답이 너무 커서 처리할 수 없습니다. 다시 시도해 주세요.');
+      }
+      builder.add(chunk);
+    }
+    return utf8.decode(builder.takeBytes(), allowMalformed: true);
+  }
+
+  List<String> _secretValues(AiSettings settings) => <String>[
+        if (settings.geminiApiKey.trim().isNotEmpty) settings.geminiApiKey.trim(),
+        if (settings.localApiKey.trim().isNotEmpty) settings.localApiKey.trim(),
+      ];
 
   Future<String> _complete(
     AiSettings settings,
@@ -1141,19 +1210,32 @@ class HttpAiVisionClient implements AiVisionClient {
         secondImageBytes: secondImageBytes,
         secondMimeType: secondMimeType,
       );
-    } on AiVisionException {
-      rethrow;
+    } on AiVisionException catch (e) {
+      // 오류 메시지에 API 키 · 토큰이 섞여 나가지 않도록 한 번 더 가린다.
+      throw AiVisionException(
+        redactSecrets(e.message, explicitSecrets: _secretValues(settings)),
+        needsSettings: e.needsSettings,
+      );
     } on TimeoutException {
       throw const AiVisionException('AI 서버 응답이 없습니다(시간 초과). 네트워크와 서버 상태를 확인해 주세요.');
     } on HandshakeException {
       throw const AiVisionException('AI 서버와 보안 연결(HTTPS)에 실패했습니다. 주소를 확인해 주세요.', needsSettings: true);
     } on SocketException catch (e) {
       final mode = settings.isGemini ? '인터넷 연결' : '내부망 연결과 서버 주소';
-      throw AiVisionException('AI 서버에 연결하지 못했습니다. $mode를 확인해 주세요. (${e.osError?.message ?? e.message})');
+      throw AiVisionException(
+        redactSecrets(
+          'AI 서버에 연결하지 못했습니다. $mode를 확인해 주세요. (${e.osError?.message ?? e.message})',
+          explicitSecrets: _secretValues(settings),
+        ),
+      );
     } on HttpException catch (e) {
-      throw AiVisionException('AI 서버 통신 오류: ${_shorten(e.message)}');
+      throw AiVisionException(
+        redactSecrets('AI 서버 통신 오류: ${_shorten(e.message)}', explicitSecrets: _secretValues(settings)),
+      );
     } catch (e) {
-      throw AiVisionException('AI 판독 중 오류가 발생했습니다: ${_shorten('$e')}');
+      throw AiVisionException(
+        redactSecrets('AI 판독 중 오류가 발생했습니다: ${_shorten('$e')}', explicitSecrets: _secretValues(settings)),
+      );
     } finally {
       client.close(force: true);
     }
@@ -1197,7 +1279,13 @@ class HttpAiVisionClient implements AiVisionClient {
   }) async {
     final url = normalizeLocalChatUrl(settings.effectiveLocalUrl);
     final uri = Uri.tryParse(url);
-    if (uri == null || !(uri.isScheme('http') || uri.isScheme('https')) || uri.host.isEmpty) {
+    if (uri == null || !isAllowedHttpEndpoint(uri)) {
+      if (uri != null && uri.isScheme('http') && uri.host.isNotEmpty) {
+        throw const AiVisionException(
+          '외부 AI 서버는 HTTPS(https://) 주소만 허용합니다. 내부망 · 로컬 AI 서버(사설 IP)만 http://를 쓸 수 있습니다.',
+          needsSettings: true,
+        );
+      }
       throw const AiVisionException('로컬 AI 서버 주소가 올바르지 않습니다. 예: http://192.168.0.10:11434/v1/chat/completions', needsSettings: true);
     }
     final body = jsonEncode(buildLocalChatRequestBody(
@@ -1245,6 +1333,9 @@ class HttpAiVisionClient implements AiVisionClient {
         needsSettings: authIssue,
       );
     }
+    if (reply.body.length > maxAiResponseBytes) {
+      throw const AiVisionException('AI 응답이 너무 커서 처리할 수 없습니다. 다시 시도해 주세요.');
+    }
     return reply.body;
   }
 
@@ -1273,7 +1364,7 @@ class HttpAiVisionClient implements AiVisionClient {
     }
     request.add(utf8.encode(body));
     final response = await request.close().timeout(timeout);
-    final text = await utf8.decoder.bind(response).join().timeout(timeout);
+    final text = await _readBodyLimited(response).timeout(timeout);
     return AiHttpReply(response.statusCode, text);
   }
 
@@ -1283,12 +1374,12 @@ class HttpAiVisionClient implements AiVisionClient {
       final decoded = jsonDecode(body);
       final root = _asMap(decoded);
       final err = root['error'];
-      if (err is Map && err['message'] != null) return _shorten('${err['message']}');
-      if (err is String) return _shorten(err);
-      if (root['detail'] != null) return _shorten('${root['detail']}');
-      if (root['message'] != null) return _shorten('${root['message']}');
+      if (err is Map && err['message'] != null) return redactSecrets('${err['message']}', max: 180);
+      if (err is String) return redactSecrets(err, max: 180);
+      if (root['detail'] != null) return redactSecrets('${root['detail']}', max: 180);
+      if (root['message'] != null) return redactSecrets('${root['message']}', max: 180);
     } catch (_) {}
-    return _shorten(body);
+    return redactSecrets(body, max: 180);
   }
 }
 

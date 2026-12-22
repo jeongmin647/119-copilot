@@ -1,0 +1,22 @@
+# ── 비밀값 · 로컬 설정 (커밋 금지) ──
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+**/key.properties
+*.jks
+**/*.keystore
+# 공개 테스트용 고정 디버그 서명 키만 예외 (배포용 릴리즈 키는 반드시 별도 보관)
+!mobile/android/app/pillscan-debug.keystore
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# ── OS · IDE ──
+.DS_Store
+.idea/
+.vscode/

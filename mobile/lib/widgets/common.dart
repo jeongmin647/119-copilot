@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../core/app_theme.dart';
 import '../core/guidelines_data.dart';
 import '../core/pill_engine.dart';
+import '../core/security_utils.dart';
 
 /// 고위험 경고의 대표색 (배너 배경 · 흰 글씨와 함께 쓰는 진한 색)
 Color severityColor(String severity, AppPalette p) {
@@ -257,6 +258,8 @@ class PillThumb extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
     final url = imageUrl.trim();
+    // 보안성검토: 식약처 공식 도메인(HTTPS) 이미지만 불러온다 (임의 외부 서버 요청 차단).
+    final allowedUrl = isAllowedPillImageUrl(url);
     final tileBg = p.isDark ? Colors.white : const Color(0xFFF2F4F7);
     final placeholderColor = p.ink3;
 
@@ -279,7 +282,7 @@ class PillThumb extends StatelessWidget {
       );
     }
 
-    final Widget content = url.isEmpty
+    final Widget content = url.isEmpty || !allowedUrl
         ? placeholder()
         : Container(
             width: size,

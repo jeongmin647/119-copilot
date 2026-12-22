@@ -17,6 +17,7 @@ import '../core/confirmed_pill_store.dart';
 import '../core/guidelines_data.dart';
 import '../core/pill_engine.dart';
 import '../core/recent_pills_store.dart';
+import '../core/security_utils.dart';
 import '../widgets/bookmark_button.dart';
 import '../widgets/common.dart';
 import '../widgets/image_zoom_viewer.dart';
@@ -508,9 +509,20 @@ class _PillDetailSheetState extends State<PillDetailSheet> {
                                   ),
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(12),
-                                    child: Image.network(
-                                      item.itemImage,
-                                      height: 150,
+                                    // 보안성검토: 식약처 공식 도메인(HTTPS) 이미지만 불러온다.
+                                    child: !isAllowedPillImageUrl(item.itemImage)
+                                        ? SizedBox(
+                                            height: 54,
+                                            child: Center(
+                                              child: Text(
+                                                '식약처 낱알 사진은 인터넷 연결 시 표시됩니다',
+                                                style: TextStyle(fontSize: 12, color: p.ink3),
+                                              ),
+                                            ),
+                                          )
+                                        : Image.network(
+                                            item.itemImage,
+                                            height: 150,
                                       fit: BoxFit.contain,
                                       errorBuilder: (context, error, stackTrace) => SizedBox(
                                         height: 54,
@@ -521,16 +533,16 @@ class _PillDetailSheetState extends State<PillDetailSheet> {
                                           ),
                                         ),
                                       ),
-                                      loadingBuilder: (context, child, progress) {
-                                        if (progress == null) return child;
-                                        return SizedBox(
-                                          height: 150,
-                                          child: Center(
-                                            child: CircularProgressIndicator(strokeWidth: 2.5, color: p.primary),
+                                            loadingBuilder: (context, child, progress) {
+                                              if (progress == null) return child;
+                                              return SizedBox(
+                                                height: 150,
+                                                child: Center(
+                                                  child: CircularProgressIndicator(strokeWidth: 2.5, color: p.primary),
+                                                ),
+                                              );
+                                            },
                                           ),
-                                        );
-                                      },
-                                    ),
                                   ),
                                 ),
                                 const SizedBox(height: 6),

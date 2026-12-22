@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
+import '../core/security_utils.dart';
 
 /// 약 사진 확대 다이얼로그를 연다.
 /// [bytes]가 있으면 메모리 이미지, 없으면 [imageUrl] 네트워크 이미지를 보여 준다.
@@ -185,7 +186,13 @@ class _PillImageZoomDialogState extends State<PillImageZoomDialog> {
     }
     final url = (widget.imageUrl ?? '').trim();
     if (url.isEmpty) {
-      return _fallback('사진 정보가 없습니다');
+      return KeyedSubtree(key: const Key('zoom-image'), child: _fallback('사진 정보가 없습니다'));
+    }
+    if (!isAllowedPillImageUrl(url)) {
+      return KeyedSubtree(
+        key: const Key('zoom-image'),
+        child: _fallback('식약처 공식 낱알 사진만 표시할 수 있습니다'),
+      );
     }
     return Image.network(
       url,

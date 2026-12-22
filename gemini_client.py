@@ -7,6 +7,7 @@ import io
 import json
 import re
 import time
+import urllib.parse
 
 import streamlit as st
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
@@ -21,6 +22,56 @@ from guidelines_data import (
 from pill_db import normalize_line_value, normalize_visual_condition, simplify_drug_keyword
 
 client = None
+
+# ── 보안성검토: 비밀값 마스킹 · 안전한 오류 안내 ──
+_MASK_PATTERNS = (
+    (re.compile(r"AIza[0-9A-Za-z_\-]{8,}"), "***"),
+    (re.compile(r"Bearer\s+[^\s,;\"'<>]{4,}", re.IGNORECASE), "Bearer ***"),
+    (re.compile(r"([?&](?:key|api_key|apikey|access_token|token)=)[^&\s\"'<>]+", re.IGNORECASE), r"\1***"),
+    (
+        re.compile(
+            r"((?:api[_-]?key|key|token|secret|password|passwd|authorization)\b\s*[:=]\s*[\"']?)[^\s\"',;}{]+",
+            re.IGNORECASE,
+        ),
+        r"\1***",
+    ),
+    (re.compile(r"\b(?:sk|pk|ghp|gho|ghu|ghs|ghr|glpat|xoxb|xoxp)[-_][A-Za-z0-9_\-]{8,}\b"), "***"),
+)
+
+
+def mask_secrets(text, max_len: int = 300) -> str:
+    """오류 메시지 · 로그에 섞일 수 있는 API 키 · 토큰을 가리고 한 줄로 정리한다."""
+    s = str(text or "")
+    try:
+        secret = str(st.secrets.get("GEMINI_API_KEY", "") or "")
+    except Exception:
+        secret = ""
+    if secret:
+        s = s.replace(secret, "***")
+        encoded = urllib.parse.quote(secret, safe="")
+        if encoded and encoded != secret:
+            s = s.replace(encoded, "***")
+    for pat, rep in _MASK_PATTERNS:
+        s = pat.sub(rep, s)
+    s = re.sub(r"[\x00-\x1f\x7f]+", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    if len(s) > max_len:
+        s = s[:max_len] + "…"
+    return s
+
+
+def describe_ai_error(exc) -> str:
+    """사용자 화면에는 예외 원문(스택트레이스 · 응답 본문 · 내부 경로 · 키) 대신 안전한 안내만 돌려준다."""
+    low = str(exc or "").lower()
+    if any(k in low for k in ("429", "resource_exhausted", "quota", "rate limit")):
+        return "AI 사용량 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."
+    if any(k in low for k in ("401", "403", "api key not valid", "invalid api key", "permission denied", "unauthenticated")):
+        return "AI API 키 또는 권한을 확인해 주세요. 관리자에게 문의해 주세요."
+    if any(k in low for k in ("503", "unavailable", "overload", "high demand")):
+        return "AI 서버가 일시적으로 혼잡합니다. 잠시 후 다시 시도해 주세요."
+    if any(k in low for k in ("timeout", "timed out", "deadline", "시간 초과")):
+        return "AI 서버 응답이 없습니다(시간 초과). 네트워크 상태를 확인한 뒤 다시 시도해 주세요."
+    return "AI 판독 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
 
 
 def init_gemini_client():

@@ -1,4 +1,13 @@
 [server]
-enableCORS = false
-enableXsrfProtection = false
+# 보안성검토 조치: CORS · XSRF 보호를 모두 활성화한다 (Streamlit 기본값 true).
+enableCORS = true
+enableXsrfProtection = true
 maxUploadSize = 50
+
+[browser]
+# 업무 무관 외부 통신(Streamlit 사용 통계 전송) 차단
+gatherUsageStats = false
+
+[client]
+# 운영 화면에 스택트레이스 · 예외 원문 · 내부 경로를 노출하지 않는다
+showErrorDetails = "none"

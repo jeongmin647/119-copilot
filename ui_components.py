@@ -50,8 +50,7 @@ GLOBAL_CSS_HTML = """
          캔버스 #F5F7FB · 카드 #FFFFFF + 14px 라운드 · 소프트 그림자
          메인: 차분한 네이비 #1E3A8A → 블루 #2563EB · 고위험 경고: 119 레드 #DC2626
          ===================================================================== */
-      @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css');
-
+      /* 보안성검토: 외부 CDN 폰트(@import jsdelivr) 제거 — 업무 무관 외부 통신 0건. 시스템 폰트로 대체 */
       :root {
         --navy: #1E3A8A;
         --navy-dark: #1D4ED8;

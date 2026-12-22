@@ -861,7 +861,8 @@ if selected_tab == TAB_PILL:
                         st.rerun()
                     except Exception as e:
                         status.update(label="❌ 알약 자동 판독 오류", state="error", expanded=True)
-                        st.error(f"알약 자동 판독 오류: {e}")
+                        logger.warning("[AI_ERROR] pill_read %s", mask_secrets(e, 200))
+                        st.error(f"알약 자동 판독 오류: {describe_ai_error(e)}")
 
             render_rotation_controls("pill_rotate_deg", "last_pill_file_id", "pill")
             if pill_back_file is not None:
@@ -1030,7 +1031,8 @@ if selected_tab == TAB_PILL:
                         st.rerun()
                     except Exception as e:
                         status.update(label="❌ 약포지 · 여러 알 분리 분석 오류", state="error", expanded=True)
-                        st.error(f"약포지 · 여러 알 분리 분석 오류: {e}")
+                        logger.warning("[AI_ERROR] pouch_read %s", mask_secrets(e, 200))
+                        st.error(f"약포지 · 여러 알 분리 분석 오류: {describe_ai_error(e)}")
 
             render_rotation_controls("pouch_rotate_deg", "last_pouch_file_id", "pouch")
             if pouch_back_file is not None:
@@ -1347,7 +1349,8 @@ if selected_tab == TAB_PILL:
                     st.rerun()
                 except Exception as e:
                     status.update(label="❌ 후보 약품 판별 오류", state="error", expanded=True)
-                    st.error(f"후보 약품 판별 오류: {e}")
+                    logger.warning("[AI_ERROR] pill_criteria %s", mask_secrets(e, 200))
+                    st.error(f"후보 약품 판별 오류: {describe_ai_error(e)}")
         else:
             st.warning("앞·뒤 각인이나 모양·색상·제형·분할선 중 하나 이상을 먼저 입력/선택해 주세요.")
 
@@ -1608,7 +1611,8 @@ elif selected_tab == TAB_RX:
                         st.rerun()
                     except Exception as e:
                         status.update(label="❌ 처방전 자동 분석 오류", state="error", expanded=True)
-                        st.error(f"처방전 자동 분석 오류: {e}")
+                        logger.warning("[AI_ERROR] rx_read %s", mask_secrets(e, 200))
+                        st.error(f"처방전 자동 분석 오류: {describe_ai_error(e)}")
 
         render_rotation_controls("rx_rotate_deg", "last_rx_file_id", "rx")
 

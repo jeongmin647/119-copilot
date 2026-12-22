@@ -29,6 +29,7 @@ import '../core/guidelines_data.dart';
 import '../core/imprint_ocr.dart';
 import '../core/pill_engine.dart';
 import '../core/recent_pills_store.dart';
+import '../core/security_utils.dart';
 import '../widgets/ai_scan_card.dart';
 import '../widgets/common.dart';
 import '../widgets/misread_report_sheet.dart';
@@ -1208,7 +1209,7 @@ class _RecentPillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
-    final hasImg = item.itemImage.trim().isNotEmpty;
+    final hasImg = isAllowedPillImageUrl(item.itemImage);
     return Material(
       color: p.track,
       borderRadius: BorderRadius.circular(20),
