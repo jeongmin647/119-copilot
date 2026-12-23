@@ -271,7 +271,7 @@ const List<AppChangelogEntry> appChangelog = [
   AppChangelogEntry(
     version: 'v2.30',
     summary:
-        '안드로이드 네이티브 보안 강화 — 평문 HTTP 기본 차단(network_security_config base-config false · 상위 도메인에 포함된 중복 하위 도메인 정리) · 외부 브라우저 링크 호환(https VIEW queries) · R8 코드 축소·난독화 및 리소스 축소(isMinifyEnabled·isShrinkResources)와 ML Kit·vibration·image_picker·url_launcher·Flutter embedding keep 규칙 정리 · 릴리스 전용 서명 키(key.properties·GitHub Secrets) 연동 구조 구축(미설정 시 고정 디버그 키 폴백 경고) · CI에 Dart 난독화(--obfuscate --split-debug-info) 및 디버그 심볼 아티팩트 보관 추가 · 로컬 AI 서버 추론(thinking) 끄기 기본 적용(chat_template_kwargs enable_thinking false · vLLM/SGLang/Qwen 호환) · 릴리스 서명 키 발급 가이드 문서화',
+        '안드로이드 네이티브 보안 강화 — 평문 HTTP 기본 차단(network_security_config base-config false · 상위 도메인에 포함된 중복 하위 도메인 정리) · 외부 브라우저 링크 호환(https VIEW queries) · R8 코드 축소·난독화 및 리소스 축소(isMinifyEnabled·isShrinkResources)와 ML Kit·vibration·image_picker·url_launcher·Flutter embedding keep 규칙 정리 · 릴리스 전용 서명 키(key.properties·환경변수) 연동 구조 구축(미설정 시 고정 디버그 키 폴백 경고) · 로컬 AI 서버 추론(thinking) 끄기 기본 적용(chat_template_kwargs enable_thinking false · vLLM/SGLang/Qwen 호환) · 릴리스 서명 키 발급 가이드 문서화',
   ),
   AppChangelogEntry(
     version: 'v2.29.1',

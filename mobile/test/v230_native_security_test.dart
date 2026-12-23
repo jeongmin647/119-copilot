@@ -3,7 +3,7 @@
 // · AndroidManifest: https VIEW queries · 기존 백업 차단·최소 권한 유지
 // · build.gradle.kts: R8 코드 축소·리소스 축소 · 릴리스 서명 키(key.properties/환경변수) 연동·폴백 경고
 // · proguard-rules.pro: ML Kit·vibration·image_picker·url_launcher·Flutter embedding keep 규칙
-// · build-apk.yml: Secrets base64 디코딩·정리 · Dart 난독화(--obfuscate --split-debug-info) · debug-info 아티팩트
+// · 로컬 AI 서버 추론(thinking) 끄기: chat_template_kwargs.enable_thinking = false
 // · 버전 2.30.0+231 · appVersion v2.30 · changelog 42개 · .gitignore 비밀값 차단
 
 import 'dart:convert';
@@ -140,36 +140,15 @@ void main() {
     });
   });
 
-  group('v2.30 build-apk.yml — Secrets 주입 · Dart 난독화 · debug-info 아티팩트', () {
+  group('v2.30 build-apk.yml — 현재 CI 빌드 경로 유지', () {
     final workflow = File('../.github/workflows/build-apk.yml').readAsStringSync();
 
-    test('릴리즈 서명 Secrets 4종과 base64 디코딩 · 빌드 후 정리', () {
-      for (final secret in [
-        'secrets.RELEASE_KEYSTORE_BASE64',
-        'secrets.RELEASE_KEYSTORE_PASSWORD',
-        'secrets.RELEASE_KEY_ALIAS',
-        'secrets.RELEASE_KEY_PASSWORD',
-      ]) {
-        expect(workflow, contains(secret), reason: '$secret 주입');
-      }
-      expect(workflow, contains('base64 --decode'));
-      expect(workflow, contains('RELEASE_KEYSTORE_PATH'));
-      expect(workflow, contains(r'rm -f "$RUNNER_TEMP/release-keystore.jks"'));
-      // Secrets 미등록 시에도 통과해야 한다(조건부 실행)
-      expect(workflow, contains("if: env.RELEASE_KEYSTORE_BASE64 != ''"));
-    });
-
-    test('flutter build apk --release --obfuscate --split-debug-info=build/debug-info', () {
-      expect(
-        workflow,
-        contains('flutter build apk --release --obfuscate --split-debug-info=build/debug-info'),
-      );
-    });
-
-    test('debug-info 심볼을 아티팩트로 보관 (git 제외 경로)', () {
-      expect(workflow, contains('name: 119-drugscan-debug-info'));
-      expect(workflow, contains('path: mobile/build/debug-info'));
+    test('analyze lib · flutter test · release APK 빌드 · APK 아티팩트 업로드 유지', () {
+      expect(workflow, contains('flutter analyze lib'));
+      expect(workflow, contains('flutter test --concurrency=1'));
+      expect(workflow, contains('flutter build apk --release'));
       expect(workflow, contains('name: 119-drugscan-apk'));
+      expect(workflow, contains('path: mobile/build/app/outputs/flutter-apk/app-release.apk'));
     });
   });
 
@@ -242,10 +221,9 @@ void main() {
       expect(appChangelog.first.summary, contains('안드로이드 네이티브 보안 강화'));
       expect(appChangelog.first.summary, contains('평문 HTTP 기본 차단'));
       expect(appChangelog.first.summary, contains('R8 코드 축소'));
-      expect(appChangelog.first.summary, contains('릴리스 전용 서명 키'));
-      expect(appChangelog.first.summary, contains('--obfuscate'));
       expect(appChangelog.first.summary, contains('chat_template_kwargs'));
       expect(appChangelog.first.summary, contains('enable_thinking false'));
+      expect(appChangelog.first.summary, contains('릴리스 전용 서명 키'));
       expect(appChangelog[1].version, 'v2.29.1');
       expect(appChangelog.last.version, 'v1.0');
       for (final e in appChangelog) {
