@@ -1,10 +1,11 @@
-// 119 약물스캔 — v2.30 안드로이드 네이티브 보안 완성 테스트
+// 119 약물스캔 — v2.30 안드로이드 네이티브 보안 완성 + v2.30.1 R8 실행 크래시 긴급 복구 테스트
 // · network_security_config: base-config 평문 HTTP 기본 차단 · 중복 하위 도메인 정리
 // · AndroidManifest: https VIEW queries · 기존 백업 차단·최소 권한 유지
-// · build.gradle.kts: R8 코드 축소·리소스 축소 · 릴리스 서명 키(key.properties/환경변수) 연동·폴백 경고
-// · proguard-rules.pro: ML Kit·vibration·image_picker·url_launcher·Flutter embedding keep 규칙
+// · build.gradle.kts: v2.30.1 R8 비활성화(isMinifyEnabled=false · isShrinkResources=false ·
+//   R8 disabled due to startup crash on device in v2.30) · 릴리스 서명 키(key.properties/환경변수) 연동·폴백 경고
+// · proguard-rules.pro: ML Kit·vibration·image_picker·url_launcher·Flutter embedding keep 규칙(향후 R8 재도전용 보관)
 // · 로컬 AI 서버 추론(thinking) 끄기: chat_template_kwargs.enable_thinking = false
-// · 버전 2.30.0+231 · appVersion v2.30 · changelog 42개 · .gitignore 비밀값 차단
+// · 버전 2.30.1+232 · appVersion v2.30.1 · changelog 43개 · .gitignore 비밀값 차단
 
 import 'dart:convert';
 import 'dart:io';
@@ -91,15 +92,21 @@ void main() {
     });
   });
 
-  group('v2.30 build.gradle.kts — R8 활성화 · 릴리스 서명 키 연동/폴백', () {
+  group('v2.30 build.gradle.kts — v2.30.1 R8 비활성화 · 릴리스 서명 키 연동/폴백', () {
     final gradle = File('android/app/build.gradle.kts').readAsStringSync();
 
-    test('buildTypes.release — isMinifyEnabled = true · isShrinkResources = true', () {
+    test('buildTypes.release — v2.30.1 크래시 복구: isMinifyEnabled = false · isShrinkResources = false', () {
       final releaseStart = gradle.indexOf('release {');
       expect(releaseStart, greaterThanOrEqualTo(0));
       final releaseBlock = gradle.substring(releaseStart, gradle.indexOf('proguardFiles', releaseStart));
-      expect(releaseBlock, contains('isMinifyEnabled = true'));
-      expect(releaseBlock, contains('isShrinkResources = true'));
+      expect(releaseBlock, contains('isMinifyEnabled = false'));
+      expect(releaseBlock, contains('isShrinkResources = false'));
+      expect(releaseBlock, isNot(contains('isMinifyEnabled = true')));
+      expect(releaseBlock, isNot(contains('isShrinkResources = true')));
+      expect(releaseBlock, contains('R8 disabled due to startup crash on device in v2.30'));
+      // 향후 R8 재도전용 proguard 규칙 파일 참조는 그대로 보관
+      expect(releaseBlock, contains('proguard-rules.pro'));
+      expect(File('android/app/proguard-rules.pro').existsSync(), isTrue);
     });
 
     test('key.properties 또는 환경변수 4종으로 release 서명 설정 구성', () {
@@ -208,25 +215,30 @@ void main() {
     });
   });
 
-  group('v2.30 버전 · 릴리스 노트', () {
-    test('pubspec.yaml — version 2.30.0+231 · description (v2.30)', () {
+  group('v2.30 버전 · 릴리스 노트 · v2.30.1 핫픽스', () {
+    test('pubspec.yaml — version 2.30.1+232 · description (v2.30.1)', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.30.0+231'));
-      expect(pubspec, contains('(v2.30)'));
-      expect(pubspec, contains('version: 2.30.0+231'));
+      expect(pubspec, contains('version: 2.30.1+232'));
+      expect(pubspec, contains('(v2.30.1)'));
+      expect(pubspec, contains('version: 2.30.1+232'));
     });
 
-    test('appVersion v2.30 · appChangelog 42개 · 최상단 v2.30 요약', () {
-      expect(appVersion, 'v2.30');
-      expect(appChangelog.length, 42);
-      expect(appChangelog.first.version, 'v2.30');
+    test('appVersion v2.30.1 · appChangelog 43개 · 최상단 v2.30.1 핫픽스 요약 · [1] v2.30 요약', () {
+      expect(appVersion, 'v2.30.1');
+      expect(appChangelog.length, 43);
+      expect(appChangelog.first.version, 'v2.30.1');
+      expect(appChangelog.first.summary, contains('v2.30 실행 크래시 긴급 복구'));
+      expect(appChangelog.first.summary, contains('isMinifyEnabled·isShrinkResources'));
       expect(appChangelog.first.summary, contains('안드로이드 네이티브 보안 강화'));
-      expect(appChangelog.first.summary, contains('평문 HTTP 기본 차단'));
-      expect(appChangelog.first.summary, contains('R8 코드 축소'));
-      expect(appChangelog.first.summary, contains('chat_template_kwargs'));
       expect(appChangelog.first.summary, contains('enable_thinking false'));
-      expect(appChangelog.first.summary, contains('릴리스 전용 서명 키'));
-      expect(appChangelog[1].version, 'v2.29.1');
+      expect(appChangelog[1].version, 'v2.30');
+      expect(appChangelog[1].summary, contains('안드로이드 네이티브 보안 강화'));
+      expect(appChangelog[1].summary, contains('평문 HTTP 기본 차단'));
+      expect(appChangelog[1].summary, contains('R8 코드 축소'));
+      expect(appChangelog[1].summary, contains('chat_template_kwargs'));
+      expect(appChangelog[1].summary, contains('enable_thinking false'));
+      expect(appChangelog[1].summary, contains('릴리스 전용 서명 키'));
+      expect(appChangelog[2].version, 'v2.29.1');
       expect(appChangelog.last.version, 'v1.0');
       for (final e in appChangelog) {
         expect(e.summary.contains('`'), isFalse, reason: '${e.version} 요약에 백틱 금지');

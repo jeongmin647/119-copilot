@@ -9,17 +9,17 @@ import '../lib/core/imprint_ocr.dart';
 
 void main() {
   group('v2.25 버전 · 의존성 · 릴리스 노트', () {
-    test('pubspec.yaml — version 2.30.0+231 · google_mlkit_text_recognition ^1.0.3', () {
+    test('pubspec.yaml — version 2.30.1+232 · google_mlkit_text_recognition ^1.0.3', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.30.0+231'));
-      expect(pubspec, contains('(v2.30)'));
+      expect(pubspec, contains('version: 2.30.1+232'));
+      expect(pubspec, contains('(v2.30.1)'));
       expect(pubspec, contains('google_mlkit_text_recognition: ^1.0.3'));
     });
 
-    test('appVersion v2.30 · changelog 최상단 v2.30 · v2.25 항목에 OCR 내용 유지 · v2.24는 OCR을 주장하지 않는다', () {
-      expect(appVersion, 'v2.30');
-      expect(appChangelog.length, 42);
-      expect(appChangelog.first.version, 'v2.30');
+    test('appVersion v2.30.1 · changelog 최상단 v2.30.1 · v2.25 항목에 OCR 내용 유지 · v2.24는 OCR을 주장하지 않는다', () {
+      expect(appVersion, 'v2.30.1');
+      expect(appChangelog.length, 43);
+      expect(appChangelog.first.version, 'v2.30.1');
       expect(appChangelog.first.summary, contains('안드로이드 네이티브 보안 강화'));
 
       final byVersion = {for (final e in appChangelog) e.version: e.summary};

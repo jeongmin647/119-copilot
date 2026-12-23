@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.30';
+const String appVersion = 'v2.30.1';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer = '참고용 · 최종 확인은 포장·처방전·성분 표기로';
 
@@ -268,6 +268,11 @@ class AppChangelogEntry {
 }
 
 const List<AppChangelogEntry> appChangelog = [
+  AppChangelogEntry(
+    version: 'v2.30.1',
+    summary:
+        'v2.30 실행 크래시 긴급 복구 — v2.30에서 켠 R8 코드 축소·리소스 축소(isMinifyEnabled·isShrinkResources)를 꺼서 설치 직후 앱이 켜지지 않던 문제 해결 · 안드로이드 네이티브 보안 강화는 그대로 유지(평문 HTTP 기본 차단 · https VIEW queries · 로컬 AI chat_template_kwargs enable_thinking false · 릴리스 전용 서명 키 연동과 고정 디버그 키 폴백 경고) · proguard-rules.pro는 향후 R8 재도전 참고용으로 보관 · 버전 2.30.1',
+  ),
   AppChangelogEntry(
     version: 'v2.30',
     summary:

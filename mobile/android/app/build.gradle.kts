@@ -99,9 +99,12 @@ android {
 
     buildTypes {
         release {
-            // v2.30 — R8 코드 축소·난독화 + 사용하지 않는 리소스 제거
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // v2.30.1 긴급 수정 — R8 disabled due to startup crash on device in v2.30
+            // v2.30에서 켠 R8 코드 축소·리소스 축소가 실기기 첫 실행 크래시의 원인이 되어
+            // v2.29.1까지와 같은 안전한 상태(축소 끔)로 되돌린다.
+            // proguard-rules.pro는 향후 R8 재도전 시 참고용으로 그대로 보관한다.
+            isMinifyEnabled = false
+            isShrinkResources = false
             // v2.30 — 릴리즈 전용 서명 키가 모두 설정되면 그 키를 사용하고,
             // 아직 Secrets/ key.properties 등록 전이면 기존 fixedDebug로 폴백한다
             // (로컬·CI 어느 곳에서 빌드해도 같은 서명으로 만들어져 기존 설치본 위에 덮어쓰기 업데이트가 되게 한다).
