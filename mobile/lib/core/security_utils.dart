@@ -54,12 +54,17 @@ String redactSecrets(String text,
   return sanitizeInline(s, max: max);
 }
 
-/// 사설 · 로컬 호스트인지 판정한다 (RFC1918 사설 IPv4 · 루프백 · 링크로컬 · IPv6 ULA/링크로컬 · localhost).
+/// 사설 · 로컬 호스트인지 판정한다 (RFC1918 사설 IPv4 · 루프백 · IPv6 ULA/링크로컬 · localhost).
 /// · 사용자가 직접 입력하는 내부망 · 로컬 AI 서버만 평문 HTTP를 허용하기 위한 기준.
+/// · v2.29: 클라우드 메타데이터 대역(169.254.0.0/16) · 0.0.0.0 · 끝점 호스트(127.0.0.1. 등)를 안전하게 처리.
 bool isPrivateOrLocalHost(String rawHost) {
   var host = rawHost.trim().toLowerCase();
   if (host.startsWith('[') && host.endsWith(']')) {
     host = host.substring(1, host.length - 1);
+  }
+  // 끝점(FQDN) 표기 — '127.0.0.1.'·'localhost.' 같은 형태도 같은 호스트로 정규화한다.
+  while (host.endsWith('.')) {
+    host = host.substring(0, host.length - 1);
   }
   if (host.isEmpty) return false;
   if (host == 'localhost' ||
@@ -70,6 +75,7 @@ bool isPrivateOrLocalHost(String rawHost) {
   if (host.contains(':')) {
     // IPv6
     if (host == '::1') return true;
+    if (host == '::') return false;
     if (host.startsWith('::ffff:')) {
       return isPrivateOrLocalHost(host.substring(7));
     }
@@ -92,13 +98,16 @@ bool isPrivateOrLocalHost(String rawHost) {
     if (n < 0 || n > 255) return false;
     octets.add(n);
   }
+  // v2.29 — 0.0.0.0/8은 로컬 서버 주소로 보지 않는다.
+  if (octets[0] == 0) return false;
+  // v2.29 — 169.254.0.0/16(클라우드 메타데이터 대역)은 내부망 AI 서버로 허용하지 않는다.
+  if (octets[0] == 169 && octets[1] == 254) return false;
   if (octets[0] == 127) return true; // 127.0.0.0/8 루프백
   if (octets[0] == 10) return true; // 10.0.0.0/8
   if (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31) {
     return true; // 172.16.0.0/12
   }
   if (octets[0] == 192 && octets[1] == 168) return true; // 192.168.0.0/16
-  if (octets[0] == 169 && octets[1] == 254) return true; // 169.254.0.0/16 링크로컬
   return false;
 }
 

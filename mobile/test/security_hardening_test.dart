@@ -148,7 +148,8 @@ void main() {
         '172.16.0.1',
         '172.31.255.254',
         '127.0.0.1',
-        '169.254.1.2',
+        '127.0.0.1.',
+        'localhost.',
         'localhost',
         'printer.local',
         '::1',
@@ -161,6 +162,9 @@ void main() {
         '8.8.8.8',
         '172.32.0.1',
         '192.169.0.1',
+        '169.254.1.2',
+        '169.254.169.254',
+        '0.0.0.0',
         'nedrug.mfds.go.kr',
         ''
       ]) {
@@ -234,7 +238,8 @@ void main() {
         const AiSettings(geminiApiKey: 'K', geminiModel: '../../evil?x=1'),
       );
       expect(evil.toString(),
-          contains('/models/gemini-3.5-flash-lite:generateContent?key=K'));
+          contains('/models/gemini-3.5-flash-lite:generateContent'));
+      expect(evil.toString(), isNot(contains('key=')));
       expect(evil.toString(), isNot(contains('evil')));
       expect(validGeminiModelName('gemini-2.5-pro'), 'gemini-2.5-pro');
       expect(validGeminiModelName('models/gemini-2.5-pro'), 'gemini-2.5-pro');

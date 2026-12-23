@@ -44,8 +44,10 @@ class PillItem {
   final bool pfLineWord;
   final bool pbLineWord;
 
-  // 검색 결과마다 채워지는 대조 조건 메모 (예: '식약처 조건 일치 (분홍) · 분할선 일치')
-  String matchedNote = '';
+  // v2.29 — 대조 조건 메모 (예: '식약처 조건 일치 (분홍) · 분할선 일치')
+  // · 예전에는 공유 DB 항목에 직접 덮어써 다른 탭·다중 스캔 결과가 섞였다.
+  //   v2.29부터는 final + [withMatchedNote] 복사본으로 결과마다 격리한다.
+  final String matchedNote;
 
   PillItem._({
     required this.itemSeq,
@@ -73,7 +75,38 @@ class PillItem {
     required this.lineAll,
     required this.pfLineWord,
     required this.pbLineWord,
+    this.matchedNote = '',
   });
+
+  /// v2.29 — 검색 결과 항목마다 대조 메모를 따로 가진 방어 복사본 (원본 DB 항목은 건드리지 않는다).
+  PillItem withMatchedNote(String note) => PillItem._(
+        itemSeq: itemSeq,
+        itemName: itemName,
+        colorClass1: colorClass1,
+        colorClass2: colorClass2,
+        printFront: printFront,
+        printBack: printBack,
+        className: className,
+        drugShape: drugShape,
+        chart: chart,
+        formCodeName: formCodeName,
+        itemImage: itemImage,
+        lineFront: lineFront,
+        lineBack: lineBack,
+        pfNorm: pfNorm,
+        pbNorm: pbNorm,
+        pfSim: pfSim,
+        pbSim: pbSim,
+        nameNorm: nameNorm,
+        c1: c1,
+        c2: c2,
+        colorAll: colorAll,
+        formAll: formAll,
+        lineAll: lineAll,
+        pfLineWord: pfLineWord,
+        pbLineWord: pbLineWord,
+        matchedNote: note,
+      );
 
   factory PillItem.fromJson(Map<String, dynamic> j) {
     final itemName = _asString(j['ITEM_NAME']);
@@ -526,22 +559,36 @@ bool nameHintMatchesItem(PillItem item, String nameHint) {
 }
 
 /// v2.23 — AI 1차 판독 필드별 다수결 (웹앱 majority_pick 이식 · 최대 3회 재판독 결과 합치기)
+/// · v2.29: 빈 문자열·공백만 있는 값은 투표에서 제외해 실제 판독값을 덮어쓰지 못하게 한다.
+///   비교는 앞뒤 공백 제거 + 영문 소문자 정규화 기준으로 하고, 표시는 원래 표기를 돌려준다.
 /// · 과반(2표 이상)이 있으면 그 값, 과반이 없으면 [tieFallback]을 돌려준다.
+///   단, tieFallback이 빈 문자열이고 실제 값이 있으면 실제 값을 돌려준다.
 T majorityPick<T>(List<T> values, T tieFallback) {
-  if (values.isEmpty) return tieFallback;
-  final counts = <T, int>{};
+  final valid = <T>[];
   for (final v in values) {
-    counts[v] = (counts[v] ?? 0) + 1;
+    if (v == null) continue;
+    if (v is String && v.trim().isEmpty) continue;
+    valid.add(v);
+  }
+  if (valid.isEmpty) return tieFallback;
+  final counts = <String, int>{};
+  final canonical = <String, T>{};
+  for (final v in valid) {
+    final k = v is String ? v.trim().toLowerCase() : '$v';
+    counts[k] = (counts[k] ?? 0) + 1;
+    canonical.putIfAbsent(k, () => (v is String ? v.trim() : v) as T);
   }
   var best = 0;
   for (final c in counts.values) {
     if (c > best) best = c;
   }
   if (best >= 2) {
-    for (final v in values) {
-      if (counts[v] == best) return v;
+    for (final v in valid) {
+      final k = v is String ? v.trim().toLowerCase() : '$v';
+      if (counts[k] == best) return canonical[k] as T;
     }
   }
+  if (tieFallback is String && tieFallback.trim().isEmpty) return valid.first;
   return tieFallback;
 }
 
@@ -789,9 +836,11 @@ class _Scored {
   final int softScore; // v2.24 — 부분점수 (외형 일치 항목 수 + AI 확신도 가산)
   final int linePenalty;
   final int order;
+  // v2.29 — 대조 조건 메모. 공유 PillItem을 건드리지 않고 반환 시점에 복사본에만 채운다.
+  final String note;
 
   const _Scored(this.item, this.nameBoost, this.rank, this.lineWordPenalty, this.softScore,
-      this.linePenalty, this.order);
+      this.linePenalty, this.order, this.note);
 }
 
 /// v2.24 — 동점 정렬 보정.
@@ -900,7 +949,6 @@ PillSearchResult searchLocalPillDb(
   }
 
   for (final item in db) {
-    item.matchedNote = '';
     final idx = order++;
     final pf = item.pfNorm;
     final pb = item.pbNorm;
@@ -963,7 +1011,7 @@ PillSearchResult searchLocalPillDb(
       if (hits.isNotEmpty) notes.add('식약처 조건 일치 (${hits.join(', ')})');
       if (lineHit == true) notes.add('분할선 일치');
       if (nameBoost == 0) notes.add('추정 약품명 일치');
-      if (notes.isNotEmpty) item.matchedNote = notes.join(' · ');
+      final noteStr = notes.join(' · ');
 
       final scored = _Scored(
         item,
@@ -973,6 +1021,7 @@ PillSearchResult searchLocalPillDb(
         calcSoftMatchScore(visualHits: hits.length, aiConfidence: aiConfidence),
         linePenalty,
         idx,
+        noteStr,
       );
       if (selectedVisCount > 0 && hits.length == selectedVisCount) {
         strictMatches.add(scored);
@@ -988,7 +1037,6 @@ PillSearchResult searchLocalPillDb(
         final parts = <String>['식약처 조건 일치 (${hits.join(', ')})'];
         if (lineHit == true) parts.add('분할선 일치');
         if (nameBoost == 0) parts.add('추정 약품명 일치');
-        item.matchedNote = parts.join(' · ');
         strictMatches.add(_Scored(
           item,
           nameBoost,
@@ -997,6 +1045,7 @@ PillSearchResult searchLocalPillDb(
           calcSoftMatchScore(visualHits: hits.length, aiConfidence: aiConfidence),
           linePenalty,
           idx,
+          parts.join(' · '),
         ));
       }
     }
@@ -1005,13 +1054,19 @@ PillSearchResult searchLocalPillDb(
   if (strictMatches.isNotEmpty) {
     strictMatches.sort(_cmpScored);
     final total = strictMatches.length;
-    final items = strictMatches.take(pillDbResultMax).map((e) => e.item).toList();
+    final items = strictMatches
+        .take(pillDbResultMax)
+        .map((e) => e.item.withMatchedNote(e.note))
+        .toList();
     return PillSearchResult(items: items, isStrictMatch: true, totalCount: total);
   }
 
   fallbackMatches.sort(_cmpScored);
   final total = fallbackMatches.length;
-  final items = fallbackMatches.take(pillDbResultMax).map((e) => e.item).toList();
+  final items = fallbackMatches
+      .take(pillDbResultMax)
+      .map((e) => e.item.withMatchedNote(e.note))
+      .toList();
   return PillSearchResult(items: items, isStrictMatch: false, totalCount: total);
 }
 
@@ -1229,7 +1284,16 @@ class _RxNameKeySet {
   final List<String> canonical;
   final List<String> canonicalStripped;
   final List<String> canonicalCore;
-  const _RxNameKeySet(this.canonical, this.canonicalStripped, this.canonicalCore);
+
+  /// v2.29 — 정확 일치 O(1) 조회용: 정규 키 → DB 인덱스 목록
+  final Map<String, List<int>> exactByCanonical;
+
+  const _RxNameKeySet(
+    this.canonical,
+    this.canonicalStripped,
+    this.canonicalCore,
+    this.exactByCanonical,
+  );
 }
 
 final Expando<_RxNameKeySet> _rxNameKeyCache = Expando<_RxNameKeySet>('rxNameKeys');
@@ -1240,15 +1304,28 @@ _RxNameKeySet _rxNameKeysOf(List<PillItem> db) {
   final canonical = <String>[];
   final stripped = <String>[];
   final core = <String>[];
-  for (final it in db) {
-    final k = rxCanonicalNameKey(it.itemName);
+  final exactByCanonical = <String, List<int>>{};
+  for (var i = 0; i < db.length; i++) {
+    final k = rxCanonicalNameKey(db[i].itemName);
     canonical.add(k);
     stripped.add(_stripFormWords(k));
     core.add(_rxCoreMatchKey(k));
+    if (k.isNotEmpty) {
+      exactByCanonical.putIfAbsent(k, () => <int>[]).add(i);
+    }
   }
-  final set = _RxNameKeySet(canonical, stripped, core);
+  final set = _RxNameKeySet(canonical, stripped, core, exactByCanonical);
   _rxNameKeyCache[db] = set;
   return set;
+}
+
+/// v2.29 — 정규 키가 정확히 같은 약을 전체 스캔 없이 O(1)로 찾는다 (정확 일치 시 불필요한 풀스캔 방지).
+List<PillItem> _exactRxCanonicalHits(List<PillItem> db, String query) {
+  final qKey = rxCanonicalNameKey(query);
+  if (qKey.isEmpty) return const [];
+  final idx = _rxNameKeysOf(db).exactByCanonical[qKey];
+  if (idx == null || idx.isEmpty) return const [];
+  return [for (final i in idx) db[i]];
 }
 
 /// v2.27 — 후보 재정렬에서 같은 약의 정규화 이름을 반복 계산하지 않도록 항목별 1회 캐시
@@ -1501,7 +1578,33 @@ String _canonicalNum(String raw) {
   return v.toString();
 }
 
-/// 문자열에 적힌 함량 토큰을 정규화한다 (예: '500mg' → '500mg', '16/12.5밀리그램' → ['16mg','12.5mg'])
+/// v2.29 — 용량 토큰을 기본 단위(mg)로 환산해 정규화한다.
+/// · 0.5mg ↔ 500mcg ↔ 0.0005g, 1g ↔ 1000mg 이 같은 토큰이 된다.
+String _canonicalDoseToken(String numRaw, String unit) {
+  final cls = _doseUnitClass(unit);
+  final v = double.tryParse(numRaw);
+  if (v == null) return '$numRaw$cls';
+  double? mg;
+  if (cls == 'mg') {
+    mg = v;
+  } else if (cls == 'g') {
+    mg = v * 1000;
+  } else if (cls == 'mcg') {
+    mg = v / 1000;
+  }
+  if (mg != null) {
+    var s = mg.toStringAsFixed(4);
+    if (s.contains('.')) {
+      s = s.replaceFirst(RegExp(r'0+$'), '');
+      s = s.replaceFirst(RegExp(r'\.$'), '');
+    }
+    if (s == '-0') s = '0';
+    return '${s}mg';
+  }
+  return '${_canonicalNum(numRaw)}$cls';
+}
+
+/// 문자열에 적힌 함량 토큰을 정규화한다 (예: '500mg' → '500mg', '500mcg' → '0.5mg', '16/12.5밀리그램' → ['16mg','12.5mg'])
 List<String> doseTokensOf(String text) {
   final out = <String>[];
   final re = RegExp(
@@ -1509,14 +1612,12 @@ List<String> doseTokensOf(String text) {
     caseSensitive: false,
   );
   for (final m in re.allMatches(text)) {
-    final unit = _doseUnitClass(m.group(3) ?? '');
-    final n1 = _canonicalNum(m.group(1)!);
-    final tok1 = '$n1$unit';
+    final unit = m.group(3) ?? '';
+    final tok1 = _canonicalDoseToken(m.group(1)!, unit);
     if (!out.contains(tok1)) out.add(tok1);
     final g2 = m.group(2);
     if (g2 != null && g2.isNotEmpty) {
-      final n2 = _canonicalNum(g2);
-      final tok2 = '$n2$unit';
+      final tok2 = _canonicalDoseToken(g2, unit);
       if (!out.contains(tok2)) out.add(tok2);
     }
   }
@@ -1580,8 +1681,16 @@ NameSearchResult _rerankRxCandidates(String raw, NameSearchResult res, int limit
 }
 
 /// v2.26 — 한 가지 검색어로 이름 검색(빠른 nameNorm 부분 일치) → 없으면 정규 키(영문↔한글 약자·용량 단위) 대조
+/// · v2.29: 정규 키가 정확히 같은 약은 인덱스로 바로 찾아 풀스캔을 생략한다.
 NameSearchResult? _rxSearchOne(List<PillItem> db, String query, int scanLimit) {
   if (query.isEmpty) return null;
+  final exactKeyHits = _exactRxCanonicalHits(db, query);
+  if (exactKeyHits.isNotEmpty) {
+    return NameSearchResult(
+      items: exactKeyHits.take(scanLimit).toList(),
+      totalCount: exactKeyHits.length,
+    );
+  }
   var res = searchDrugByName(db, query, limit: scanLimit);
   if (res.totalCount > 0) return res;
   res = _searchRxByNameCanonical(db, query, limit: scanLimit);
@@ -1727,7 +1836,8 @@ PillConfidence calcPillConfidence(
 
   final notes = _pillNotes(items);
   final similarApplied = notes.any((n) => n.contains('유사문자 보정'));
-  final nameMatched = notes.any((n) => n.contains('추정 약품명 일치'));
+  // v2.29 — nameMatched는 후보 전체가 아니라 실제 1순위(매칭된 항목) 메모를 기준으로 본다.
+  final nameMatched = items.isNotEmpty && items.first.matchedNote.contains('추정 약품명 일치');
   var strict = isStrictMatch;
   if (strict == null && selVisCount > 0) {
     final n0 = notes.isNotEmpty ? notes[0] : '';
@@ -1744,9 +1854,12 @@ PillConfidence calcPillConfidence(
   final bothSidesConfirmed = (frontClean.isNotEmpty && backClean.isNotEmpty) ||
       ((frontClean.isNotEmpty || backClean.isNotEmpty) && backMarkedNone && !backNoneConflict);
 
+  // v2.29 — 과신(False Green) 차단:
+  // · 후보가 2건 이상이면 원칙적으로 green 금지 (amber + 용량·실물 대조 유도)
+  // · 모든 green 분기에서 분할선 불일치(lineConflict)가 없어야 한다
   if (totalN == 1) {
     if (similarApplied) {
-      if (nameMatched && !visualConflict && !backNoneConflict) {
+      if (nameMatched && !visualConflict && !backNoneConflict && !lineConflict) {
         return const PillConfidence('green', '확정에 가까움 · 유사문자 보정 + 추정 약품명 일치');
       }
       return const PillConfidence('amber', '유사문자 보정 일치 1건 · 원본 각인·외형 확인 필요');
@@ -1769,8 +1882,9 @@ PillConfidence calcPillConfidence(
     return const PillConfidence('amber', '조건 일치 1건 · 외형/뒷면 확인 필요');
   }
 
-  if (nameMatched && !similarApplied && !visualConflict && !backNoneConflict) {
-    return const PillConfidence('green', '확정에 가까움 · 추정 약품명과 DB 이름 일치');
+  // 후보 2건 이상 — 추정 약품명이 1순위와 일치해도 초록으로 칠하지 않고 용량·실물 대조를 안내한다.
+  if (nameMatched && !similarApplied && !visualConflict && !backNoneConflict && !lineConflict) {
+    return PillConfidence('amber', '후보 $totalN건 · 추정 약품명 일치 — 용량·실물 대조 필요');
   }
   if (totalN <= 5) {
     return PillConfidence('amber', '후보 $totalN건 · 확인 필요');

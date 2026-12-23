@@ -667,12 +667,14 @@ void main() {
       expect(rd.height, 1024);
       expect(rd.width, 512);
 
-      // 디코드 불가 바이트는 원본 유지 (안전 fallback)
+      // v2.29 — 디코드 불가 바이트(손상 사진)는 EXIF/GPS가 포함될 수 있는 원본을 그대로 보내지 않고 차단한다
       rec.bytes = Uint8List.fromList([9, 8, 7]);
       rec.name = 'broken.png';
-      final broken = await adapter.captureFromCamera();
-      expect(broken!.bytes, [9, 8, 7]);
-      expect(broken.mimeType, 'image/png');
+      await expectLater(
+        () => adapter.captureFromCamera(),
+        throwsA(isA<AiVisionException>()),
+        reason: '전처리 실패 시 원본 바이트를 무방비로 전송하지 않는다',
+      );
     });
 
     testWidgets('AI 스캔 카드에 촬영 안내 1줄(알약이 화면 가로 절반 이상 차게, 그림자 없이, 각인에 초점)이 표시된다', (tester) async {
@@ -879,7 +881,7 @@ void main() {
       expect(client.multiCalls, 3, reason: '저신뢰 → 1차 + 2회 추가');
       expect(find.byKey(const Key('multi-ai-reread')), findsOneWidget);
       expect(find.text('확신도가 낮아 다시 읽었어요'), findsOneWidget);
-      final card = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-0')));
+      final card = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-0-0')));
       expect(card.item.itemName, contains('플라빅스'));
     });
 

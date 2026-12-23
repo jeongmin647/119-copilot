@@ -679,7 +679,7 @@ void main() {
       expect(banner, findsOneWidget);
       expect(find.text('오인식 자동 보정: NVR → HVR'), findsOneWidget);
       expect(find.textContaining('자동 보정 NVR → HVR'), findsOneWidget);
-      final card = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-0')));
+      final card = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-0-0')));
       expect(card.item.itemName, '테스트에이치정');
       expect(card.item.printFront, 'HVR');
       _expectNoEmoji(tester, '다중 스캔 자동 보정 배지');

@@ -62,6 +62,8 @@ import 'widgets/bookmark_sheet.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // v2.29 — 시스템 임시 폴더에 남아 있을 수 있는 OCR 임시 사진(pillscan_ocr_*.jpg)을 앱 시작 시 정리한다.
+  cleanupStaleOcrTempFiles();
   // v2.15 — 첫 프레임 전에 마지막 테마를 읽어 스플래시부터 저장된 테마로 시작한다.
   // v2.18 — Android 영구 저장 폴더(path_provider)에서 테마·AI 설정·최근 본 약을 읽고,
   //   북마크 백업 파일 경로도 미리 확정(예전 systemTemp 파일 자동 이관)한다.

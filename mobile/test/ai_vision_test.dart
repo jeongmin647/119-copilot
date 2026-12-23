@@ -47,6 +47,15 @@ const String _whitePng16B64 =
 
 Uint8List _whitePng16() => Uint8List.fromList(base64Decode(_whitePng16B64));
 
+/// v2.29 — 가림 이미지가 JPEG(손실 압축)이므로 R/G/B 각 성분이 기준색과 ±40 이내인지 확인한다.
+bool _nearRgb(int rgb, int expected) {
+  int ch(int v, int shift) => (v >> shift) & 0xFF;
+  for (final shift in [16, 8, 0]) {
+    if ((ch(rgb, shift) - ch(expected, shift)).abs() > 40) return false;
+  }
+  return true;
+}
+
 class _FakeAiClient implements AiVisionClient {
   int singleCalls = 0;
   int multiCalls = 0;
@@ -527,16 +536,20 @@ void main() {
   // ───────────────────────────── 요청 조립 ─────────────────────────────
 
   group('하이브리드 요청 조립 (Gemini · OpenAI 호환 로컬)', () {
-    test('Gemini 엔드포인트 · 요청 본문 (inline_data base64 · JSON 응답 강제)', () {
+    test('Gemini 엔드포인트 · 요청 본문 (inline_data base64 · JSON 응답 강제 · v2.29 키 헤더 이전)', () {
       const s = AiSettings(geminiApiKey: 'TEST_KEY');
       final uri = buildGeminiEndpoint(s);
+      // v2.29 — API 키를 URL 쿼리에서 제거하고 x-goog-api-key 헤더로만 보낸다.
       expect(
         uri.toString(),
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=TEST_KEY',
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
       );
+      expect(uri.toString(), isNot(contains('key=')));
+      expect(uri.queryParameters.containsKey('key'), isFalse);
       // 모델명 수정 가능
       final custom = buildGeminiEndpoint(const AiSettings(geminiApiKey: 'K', geminiModel: 'gemini-2.5-pro'));
-      expect(custom.toString(), contains('/v1beta/models/gemini-2.5-pro:generateContent?key=K'));
+      expect(custom.toString(), contains('/v1beta/models/gemini-2.5-pro:generateContent'));
+      expect(custom.toString(), isNot(contains('key=K')));
 
       final bytes = Uint8List.fromList([1, 2, 3, 4]);
       final body = buildGeminiRequestBody('프롬프트', bytes, 'image/jpeg');
@@ -548,7 +561,10 @@ void main() {
       expect(inline['data'], base64Encode(bytes));
       final cfg = body['generationConfig'] as Map;
       expect(cfg['responseMimeType'], 'application/json');
-      expect(cfg['temperature'], closeTo(0.1, 0.0001));
+      // v2.29 — 죽은 옵션 temperature 제거 · maxOutputTokens 2048 상한
+      expect(cfg.containsKey('temperature'), isFalse);
+      expect(cfg['maxOutputTokens'], 2048);
+      expect(geminiMaxOutputTokens, 2048);
     });
 
     test('로컬 서버 URL 보정 · OpenAI 호환 요청 본문 (image_url data URL)', () {
@@ -784,7 +800,7 @@ void main() {
       final picker = _FakePicker();
       await _pumpShell(tester, client: client, picker: picker, size: const Size(320, 568), dark: true);
       expect(tester.takeException(), isNull);
-      expect(appVersion, 'v2.28');
+      expect(appVersion, 'v2.29');
       expect(find.byType(AppShell), findsOneWidget);
 
       // v2.19: 낱알 1정 카드의 [AI 설정] 링크는 숨김
@@ -1068,11 +1084,11 @@ void main() {
       expect(find.byKey(const Key('multi-ai-risk-intoxication_sedation')), findsOneWidget);
 
       // DB 대조 결과 카드 — 플라빅스 · 타이레놀
-      await _scrollTo(tester, find.byKey(const Key('multi-ai-result-1')));
+      await _scrollTo(tester, find.byKey(const Key('multi-ai-result-1-0')));
       expect(find.byKey(const Key('multi-ai-guess-0')), findsOneWidget);
-      final card0 = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-0')));
+      final card0 = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-0-0')));
       expect(card0.item.itemName, contains('플라빅스'));
-      final card1 = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-1')));
+      final card1 = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-1-0')));
       expect(card1.item.itemName, contains('타이레놀'));
       _expectNoEmoji(tester, '다중 스캔 AI 결과');
     });
@@ -1115,7 +1131,7 @@ void main() {
   // ───────────────────────────── 처방전 AI 판독 ─────────────────────────────
 
   group('처방전 — 위쪽 가림 후 AI 약품명 판독 · 오프라인 DB 일괄 대조', () {
-    testWidgets('카메라 찍기 → 위쪽 20% 가림 PNG 전송 → 약품명 DB 일괄 대조 · 고위험/주의 경고 · 결과 카드 · 개인정보 안내', (tester) async {
+    testWidgets('카메라 찍기 → 위쪽 20% 가림 JPEG 전송 → 약품명 DB 일괄 대조 · 고위험/주의 경고 · 결과 카드 · 개인정보 안내', (tester) async {
       final client = _FakeAiClient()
         ..gate = Completer<void>()
         ..rxResult = const AiRxResult(
@@ -1151,8 +1167,8 @@ void main() {
       await _settle(tester, 150);
       expect(find.byKey(const Key('rx-ai-loading')), findsOneWidget);
       expect(find.text('AI가 처방전 약품명을 읽는 중…'), findsOneWidget);
-      // 가림 처리된 PNG가 전송됐다 (원본과 다른 바이트 · mime image/png)
-      expect(client.lastMime, 'image/png', reason: '가림 처리 후 PNG로 다시 인코딩해 전송');
+      // 가림 처리된 JPEG가 전송됐다 (원본과 다른 바이트 · mime image/jpeg)
+      expect(client.lastMime, 'image/jpeg', reason: 'v2.29: 가림 처리 후 JPEG로 압축해 전송');
       expect(client.lastBytes, isNot(equals(original)), reason: '원본 그대로가 아니라 위쪽을 가린 이미지를 보낸다');
       expect(client.lastBytes!.length, greaterThan(8));
 
@@ -1208,6 +1224,10 @@ void main() {
       await _settle(tester);
       expect(find.byKey(const Key('rx-live-mask-overlay')), findsNothing, reason: '0%면 가림막을 그리지 않는다');
       await _tap(tester, find.byKey(const Key('rx-ai-run')));
+      // v2.29 — 가림 0% 전송은 1회 확인 다이얼로그를 거친다
+      await _settle(tester, 200);
+      expect(find.byKey(const Key('rx-mask-zero-confirm-dialog')), findsOneWidget);
+      await _tap(tester, find.byKey(const Key('rx-mask-zero-confirm')));
       await _pumpUntil(tester, () => find.byKey(const Key('rx-ai-result-card')).evaluate().isNotEmpty);
       await _settle(tester);
       expect(client.lastMime, 'image/jpeg', reason: '0%면 가림 처리 없이 원본 형식 그대로');
@@ -1401,7 +1421,7 @@ void main() {
         find.descendant(of: find.byKey(const Key('rx-ai-scan-card')), matching: find.byKey(const Key('ai-scan-preview-image'))),
         findsOneWidget,
       );
-      expect(client.lastMime, 'image/png');
+      expect(client.lastMime, 'image/jpeg');
       final sent = client.lastBytes!;
       expect(previewBytesOf(tester), sent, reason: '미리보기 = 가림 처리 후 실제 전송한 이미지');
       expect(previewBytesOf(tester), isNot(equals(original)));
@@ -1420,9 +1440,9 @@ void main() {
             final i = (y * im.width + x) * 4;
             return (b[i] << 16) | (b[i + 1] << 8) | b[i + 2];
           }
-          expect(rgbAt(8, 0), 0x000000, reason: '미리보기 맨 위는 검게 가림');
-          expect(rgbAt(8, 2), 0x000000, reason: '위쪽 20%(16*0.2≈3px)까지 가림');
-          expect(rgbAt(8, 12), 0xFFFFFF, reason: '가림 아래쪽은 원본 유지');
+          expect(_nearRgb(rgbAt(8, 0), 0x000000), isTrue, reason: '미리보기 맨 위는 검게 가림');
+          expect(_nearRgb(rgbAt(8, 2), 0x000000), isTrue, reason: '위쪽 20%(16*0.2≈3px)까지 가림');
+          expect(_nearRgb(rgbAt(8, 12), 0xFFFFFF), isTrue, reason: '가림 아래쪽은 원본 유지');
         } finally {
           im.dispose();
           codec.dispose();
@@ -1470,6 +1490,10 @@ void main() {
       await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview-image')).evaluate().isNotEmpty);
       await _settle(tester);
       await _tap(tester, find.byKey(const Key('rx-ai-run')));
+      // v2.29 — 가림 0% 전송은 1회 확인 다이얼로그를 거친다
+      await _settle(tester, 200);
+      expect(find.byKey(const Key('rx-mask-zero-confirm-dialog')), findsOneWidget);
+      await _tap(tester, find.byKey(const Key('rx-mask-zero-confirm')));
       await _pumpUntil(tester, () => client.rxCalls == 3);
       await _settle(tester, 150);
       expect(previewBytesOf(tester), client.lastBytes);
@@ -1600,8 +1624,11 @@ void main() {
   });
 
   group('v2.12 — Render 중계 서버 502/503/504 · HTML 응답 자동 1회 재시도 + 친절 안내', () {
-    test('기본 재시도 대기 3초 · 게이트웨이 상태/HTML 판별 · 안내 문구', () {
+    test('기본 재시도 대기 3초 · 타임아웃 45s/30s · 게이트웨이 상태/HTML 판별 · 안내 문구', () {
       expect(HttpAiVisionClient().gatewayRetryDelay, const Duration(seconds: 3));
+      // v2.29 — 60+3+60=123초 대기 완화 (1차 45초 · 재시도 30초)
+      expect(HttpAiVisionClient().timeout, const Duration(seconds: 45));
+      expect(HttpAiVisionClient().retryTimeout, const Duration(seconds: 30));
       expect(isGatewayErrorStatus(502), isTrue);
       expect(isGatewayErrorStatus(503), isTrue);
       expect(isGatewayErrorStatus(504), isTrue);
@@ -1745,7 +1772,7 @@ void main() {
       expect(msg, startsWith('중계 서버가 깨어나는 중이거나 일시 응답 지연입니다'));
       expect(msg, isNot(contains('<')));
       expect(msg, isNot(contains('DOCTYPE')));
-      expect(calls, 1, reason: '첫 502/503 이 아니므로 자동 재시도 없이 바로 안내');
+      expect(calls, 2, reason: 'v2.29: HTML 안내 페이지도 자동 재시도 1회 대상');
     });
 
     test('Gemini 모드 — 502 HTML 이면 재시도 없이 깔끔한 안내(원시 HTML 미노출)', () async {
@@ -1939,7 +1966,7 @@ void main() {
 
   // ───────────────────────────── 처방전 가림 처리 (dart:ui) ─────────────────────────────
 
-  testWidgets('maskTopPortion — 위쪽 비율만큼 검게 가린 PNG를 돌려준다 (추가 패키지 없음)', (tester) async {
+  testWidgets('maskTopPortion — 위쪽 비율만큼 검게 가린 JPEG를 돌려준다 (추가 패키지 없음)', (tester) async {
     await tester.runAsync(() async {
       final src = _whitePng16();
       final masked = await maskTopPortion(src, 0.25);

@@ -569,9 +569,9 @@ void main() {
       // 짝지은 앞·뒤 각인이 한 항목으로 표시되고 오프라인 DB에서 플라빅스·타이레놀로 매칭
       expect(find.byKey(const Key('multi-ai-guess-0')), findsOneWidget);
       expect(find.textContaining('앞 75 · 뒤 1171'), findsOneWidget);
-      final card0 = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-0')));
+      final card0 = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-0-0')));
       expect(card0.item.itemName, contains('플라빅스'));
-      final card1 = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-1')));
+      final card1 = tester.widget<PillResultCard>(find.byKey(const Key('multi-ai-result-1-0')));
       expect(card1.item.itemName, contains('타이레놀'));
 
       // 뒷면 개별 삭제 → 안내 사라짐 · 앞면만 남아 [AI 스캔] 유지

@@ -551,20 +551,121 @@ AiSinglePillResult mergeSingleReadings(List<AiSinglePillResult> readings) {
   );
 }
 
+String _normGuessField(String s) => s.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '');
+
+/// v2.29 — 각인 유사도 (같음 10 · 포함 5 · 1글자 차이 4 · 무관 0)
+int _imprintAlignmentSimilarity(String a, String b) {
+  final x = _normGuessField(a);
+  final y = _normGuessField(b);
+  if (x.isEmpty || y.isEmpty) return 0;
+  if (x == y) return 10;
+  if (x.length >= 2 && y.length >= 2 && (x.contains(y) || y.contains(x))) return 5;
+  if ((x.length - y.length).abs() <= 1) {
+    final longer = x.length >= y.length ? x : y;
+    final shorter = x.length >= y.length ? y : x;
+    var i = 0;
+    var j = 0;
+    var diff = 0;
+    while (i < shorter.length && j < longer.length) {
+      if (shorter[i] == longer[j]) {
+        i += 1;
+        j += 1;
+      } else {
+        diff += 1;
+        j += 1;
+        if (diff > 1) break;
+      }
+    }
+    diff += longer.length - j;
+    if (diff <= 1) return 4;
+  }
+  return 0;
+}
+
+/// v2.29 — 다중 스캔 재판독 결과의 같은 알약끼리 맞추기 위한 유사도 점수 (각인 · 외형 · 약품명)
+int _guessAlignmentScore(AiPillGuess a, AiPillGuess b) {
+  var score = _imprintAlignmentSimilarity(a.frontImprint, b.frontImprint) +
+      _imprintAlignmentSimilarity(a.backImprint, b.backImprint);
+  final aShape = _normGuessField(a.shape);
+  final bShape = _normGuessField(b.shape);
+  if (aShape.isNotEmpty && aShape == bShape) score += 2;
+  final aColor = _normGuessField(a.color);
+  final bColor = _normGuessField(b.color);
+  if (aColor.isNotEmpty && aColor == bColor) score += 2;
+  final aColor2 = _normGuessField(a.color2);
+  final bColor2 = _normGuessField(b.color2);
+  if (aColor2.isNotEmpty && aColor2 == bColor2) score += 1;
+  final aForm = _normGuessField(a.form);
+  final bForm = _normGuessField(b.form);
+  if (aForm.isNotEmpty && aForm == bForm) score += 1;
+  final aName = _normGuessField(a.name);
+  final bName = _normGuessField(b.name);
+  if (aName.isNotEmpty && aName == bName) score += 3;
+  return score;
+}
+
 /// v2.23 — 다중 스캔 1~3회 판독을 알약 순서별로 필드별 다수결 합치기
+/// · v2.29: 단순 인덱스가 아니라 각인/외형 유사도로 같은 알약을 짝지어 합친다.
+///   빈 문자열·공백만 있는 값은 majorityPick이 투표에서 제외해 실제 판독값을 덮어쓰지 않는다.
 AiMultiPillResult mergeMultiReadings(List<AiMultiPillResult> readings) {
   if (readings.isEmpty) return const AiMultiPillResult(pills: []);
   if (readings.length == 1) return readings.first;
-  var maxCount = 0;
-  for (final r in readings) {
-    if (r.pills.length > maxCount) maxCount = r.pills.length;
+  final clusters = <List<AiPillGuess>>[];
+  final firstPills = readings.first.pills;
+  for (var i = 0; i < firstPills.length; i++) {
+    clusters.add(<AiPillGuess>[firstPills[i]]);
   }
-  final merged = <AiPillGuess>[];
-  for (var i = 0; i < maxCount; i++) {
-    final present = <AiPillGuess>[];
-    for (final r in readings) {
-      if (i < r.pills.length) present.add(r.pills[i]);
+  final baseCount = firstPills.length;
+
+  for (var r = 1; r < readings.length; r++) {
+    final pills = readings[r].pills;
+    if (pills.isEmpty) continue;
+    // (클러스터, 알약, 점수) 쌍을 점수 높은 순으로 1:1 배정
+    final pairs = <List<int>>[];
+    for (var ci = 0; ci < clusters.length; ci++) {
+      final anchor = clusters[ci].first;
+      for (var pi = 0; pi < pills.length; pi++) {
+        pairs.add([ci, pi, _guessAlignmentScore(anchor, pills[pi])]);
+      }
     }
+    pairs.sort((a, b) {
+      final s = b[2].compareTo(a[2]);
+      if (s != 0) return s;
+      final ad = (a[0] - a[1]).abs();
+      final bd = (b[0] - b[1]).abs();
+      if (ad != bd) return ad.compareTo(bd);
+      if (a[0] != b[0]) return a[0].compareTo(b[0]);
+      return a[1].compareTo(b[1]);
+    });
+    final usedClusters = <int>{};
+    final usedPills = <int>{};
+    for (final p in pairs) {
+      final ci = p[0];
+      final pi = p[1];
+      if (p[2] <= 0) continue;
+      if (usedClusters.contains(ci) || usedPills.contains(pi)) continue;
+      clusters[ci].add(pills[pi]);
+      usedClusters.add(ci);
+      usedPills.add(pi);
+    }
+    // 유사도가 0인 남은 알약은 같은 순번의 빈 클러스터에 배정한다(기존 인덱스 정합성 유지).
+    for (var pi = 0; pi < pills.length; pi++) {
+      if (usedPills.contains(pi)) continue;
+      if (pi < baseCount && !usedClusters.contains(pi)) {
+        clusters[pi].add(pills[pi]);
+        usedClusters.add(pi);
+        usedPills.add(pi);
+      }
+    }
+    // 그래도 남는 알약(인식 개수가 늘어난 경우)은 새 항목으로 보존한다.
+    for (var pi = 0; pi < pills.length; pi++) {
+      if (usedPills.contains(pi)) continue;
+      clusters.add(<AiPillGuess>[pills[pi]]);
+    }
+  }
+
+  final merged = <AiPillGuess>[];
+  for (final present in clusters) {
     if (present.isEmpty) continue;
     final first = present.first;
     merged.add(AiPillGuess(
@@ -696,11 +797,38 @@ String coreIngredient(String s) {
 }
 
 /// ITEM_NAME 괄호 안 성분명 추출 (예: '페라트라정2.5밀리그램(레트로졸)' → '레트로졸')
+/// · v2.29: `(수출용)`·`(내수용)` 같은 앞쪽 태그 괄호와 함량만 적힌 괄호는 건너뛰고 실제 성분 괄호를 뽑는다.
+///   예: '타이레놀정500밀리그램(수출용)(아세트아미노펜)' → '아세트아미노펜'
 String extractIngredientFromItemName(String itemName) {
-  final m = RegExp(r'[\(（]([^\)）]+)[\)）]').firstMatch(itemName);
-  final raw = m == null ? '' : m.group(1)!.trim();
-  // 괄호 안에 '10밀리그램'만 있거나 영문만인 경우도 그대로 돌려준다.
-  return raw;
+  final matches = RegExp(r'[\(（]([^\)）]+)[\)）]').allMatches(itemName);
+  if (matches.isEmpty) return '';
+  String? firstRaw;
+  String? firstNonTag;
+  for (final m in matches) {
+    final raw = (m.group(1) ?? '').trim();
+    if (raw.isEmpty) continue;
+    firstRaw ??= raw;
+    if (_isIngredientTagParen(raw)) continue;
+    firstNonTag ??= raw;
+  }
+  // 괄호 안에 '10밀리그램'만 있거나 영문만 있으면서 태그가 아니면 그대로 돌려준다(기존 동작 유지).
+  return firstNonTag ?? firstRaw ?? '';
+}
+
+/// 성분명이 아니라 앞쪽에 붙는 분류·수출 태그 괄호인지 (예: '수출용', '내수용', '수출용/내수용', '원료약', '완제품')
+bool _isIngredientTagParen(String s) {
+  final t = s.replaceAll(RegExp(r'\s+'), '');
+  if (t.isEmpty) return false;
+  if (t.contains('수출') || t.contains('내수')) return true;
+  if (const {'원료약', '완제품', '전문의약품', '일반의약품', '처방의약품', '비급여', '급여'}.contains(t)) {
+    return true;
+  }
+  // 함량만 적힌 괄호(예: '10밀리그램', '500mg')는 성분명이 아니다.
+  if (RegExp(r'^[0-9.]+\s*(밀리그램|밀리그람|그램|그람|마이크로그램|마이크로그람|밀리리터|mg|mcg|g|ml|%)(?:/[0-9.]+\s*[a-zA-Z가-힣]+)?$', caseSensitive: false)
+      .hasMatch(t)) {
+    return true;
+  }
+  return false;
 }
 
 /// 성분명으로 후보 약을 찾는다 (DB에 별도 성분 필드가 없어 ITEM_NAME 괄호 성분명·함량 표기를 이용).

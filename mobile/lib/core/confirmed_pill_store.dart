@@ -1,6 +1,9 @@
-// 119 약물스캔 — v2.24 약 확인(확인 완료) 로컬 기록 저장소
-// · 상세 시트의 [이 약이 맞아요]를 누르면 해당 약을 '확인 완료'로 로컬 JSON(pillscan_confirmed_pills.json)에 저장한다.
-// · 저장 항목: 약품(약품명·각인·외형...) + 확인 시각 + 경로(source) 만 저장한다 (사진 없음).
+// 119 약물스캔 — v2.24 약 확인(확인 완료) 저장소 · v2.29 출동 세션(메모리) 격리
+// · v2.29: 어제 확인한 약이 오늘 다른 검색 후보에서 초록색 '확인 완료'로 자동 점등되던
+//   출동 간 오염 버그를 막기 위해, 기본 저장소는 BookmarkStore처럼 세션(메모리)에만 기록한다.
+//   앱을 다시 시작하거나 새 출동을 시작하면 항상 빈 상태로 시작한다.
+// · 상세 시트의 [이 약이 맞아요] 버튼은 토글(확인 ↔ 확인 해제)로 동작한다.
+// · file을 명시한 생성자(ConfirmedPillStore(file: ...))만 단위 테스트·이관 호환용으로 JSON 기록을 유지한다.
 // · 결과 화면 상단 상태 라벨(후보 선택 전 N건 / 확인 완료 / 인식 실패 · 다시 촬영)이 이 저장소를 구독한다.
 
 import 'dart:collection';
@@ -55,7 +58,8 @@ class ConfirmedPillStore extends ChangeNotifier {
 
   ConfirmedPillStore({File? file})
       : _fixedFile = file,
-        _memory = false;
+        // v2.29 — 파일을 명시하지 않으면 세션(메모리) 전용. 앱 재시작·신규 출동 시 자동 초기화.
+        _memory = file == null;
 
   ConfirmedPillStore.memory()
       : _fixedFile = null,
@@ -115,6 +119,8 @@ class ConfirmedPillStore extends ChangeNotifier {
   Future<void> load() async {
     if (_loaded) return;
     _loaded = true;
+    // v2.29 — 세션 전용(기본)일 때는 예전에 저장된 파일(pillscan_confirmed_pills.json)을 읽지 않는다.
+    //   (이전 출동에서 확인한 약이 새 출동에 섞이지 않도록)
     File? f = _memory ? null : (_fixedFile ?? _file);
     if (f == null && !_memory) f = await _ensureFile();
     if (f != null) {

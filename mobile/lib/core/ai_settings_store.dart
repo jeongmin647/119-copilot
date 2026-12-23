@@ -76,6 +76,19 @@ class AiSettings {
     return '$providerLabel · $effectiveLocalModel';
   }
 
+  /// v2.29 — 내부망 모드에서 API 키를 설정했는데 `http://` 평문으로 보내는 상태인지
+  bool get localApiKeyOverPlainHttp {
+    if (isGemini) return false;
+    if (localApiKey.trim().isEmpty) return false;
+    return effectiveLocalUrl.toLowerCase().startsWith('http://');
+  }
+
+  /// v2.29 — AI 판독 카드 상태줄용 — 평문 키 전송 시 1줄 경고를 덧붙인다.
+  String get cardStatusLine {
+    if (!localApiKeyOverPlainHttp) return summaryLine;
+    return '$summaryLine · 경고: http 평문으로 API 키 전송';
+  }
+
   Map<String, dynamic> toJson() => {
         'version': 1,
         'provider': isGemini ? 'gemini' : 'local',

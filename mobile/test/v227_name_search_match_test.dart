@@ -416,19 +416,19 @@ void main() {
   });
 
   group('v2.28 버전 · 릴리스 노트', () {
-    test('pubspec.yaml — version 2.28.0+228 · description (v2.28)', () {
+    test('pubspec.yaml — version 2.29.0+229 · description (v2.29)', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.28.0+228'));
-      expect(pubspec, contains('(v2.28)'));
+      expect(pubspec, contains('version: 2.29.0+229'));
+      expect(pubspec, contains('(v2.29)'));
     });
 
-    test('appVersion v2.28 · changelog 39개 · 최상단 v2.28 요약', () {
-      expect(appVersion, 'v2.28');
-      expect(appChangelog.length, 39);
-      expect(appChangelog.first.version, 'v2.28');
+    test('appVersion v2.29 · changelog 40개 · 최상단 v2.29 요약', () {
+      expect(appVersion, 'v2.29');
+      expect(appChangelog.length, 40);
+      expect(appChangelog.first.version, 'v2.29');
       expect(
         appChangelog.first.summary,
-        contains('모든 검색창·입력창 평소 테두리 가시성 개선'),
+        contains('제미나이 코드 진단 전수 패치'),
       );
       final byVersion = {for (final e in appChangelog) e.version: e.summary};
       expect(byVersion['v2.27'], contains('약품명 검색 탭에도 영문 약자(A~Z)·한글 표기 자동 변환 적용 — pms 검색 시 피엠에스 조회'));

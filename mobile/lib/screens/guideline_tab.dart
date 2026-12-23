@@ -124,7 +124,7 @@ class _GuidelineTabState extends State<GuidelineTab> with AutomaticKeepAliveClie
               _GuideItem(
                 icon: Icons.lock_outline_rounded,
                 title: '개인정보·사진 미저장',
-                desc: '환자 이름·주민번호 등 개인정보와 촬영한 사진은 서버나 기기에 저장되지 않습니다.',
+                desc: '환자 이름·주민번호 등 개인정보와 촬영한 사진은 서버나 기기에 저장되지 않습니다. 온디바이스 OCR용 임시 사진은 판독 직후 삭제하고, 앱 시작 시 남은 임시 파일도 자동 정리합니다.',
               ),
               Divider(height: 1),
               _GuideItem(
@@ -142,7 +142,7 @@ class _GuidelineTabState extends State<GuidelineTab> with AutomaticKeepAliveClie
           ),
         ),
         const SizedBox(height: 18),
-        const SectionLabel('업데이트 이력 (v1.0 ~ v2.28)', icon: Icons.history_rounded),
+        SectionLabel('업데이트 이력 (v1.0 ~ $appVersion)', icon: Icons.history_rounded),
         const SizedBox(height: 8),
         const _ChangelogCard(),
       ],
@@ -412,7 +412,7 @@ class _GuideItem extends StatelessWidget {
   }
 }
 
-/// v2.28 — 부록 '사용법 · 안내' 맨 아래 업데이트 이력(v1.0 ~ v2.28) 카드 (기본 접힘 · 탭하면 펼침)
+/// v2.29 — 부록 '사용법 · 안내' 맨 아래 업데이트 이력(v1.0 ~ appVersion) 카드 (기본 접힘 · 탭하면 펼침)
 class _ChangelogCard extends StatefulWidget {
   const _ChangelogCard();
 
@@ -459,7 +459,7 @@ class _ChangelogCardState extends State<_ChangelogCard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'v1.0 ~ v2.28 주요 변경사항',
+                            'v1.0 ~ $appVersion 주요 변경사항',
                             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink, height: 1.35),
                           ),
                           const SizedBox(height: 2),

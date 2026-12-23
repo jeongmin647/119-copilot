@@ -17,6 +17,7 @@
 //  · 목록 카드에는 해당 약만의 작은 고위험 배지 + 약 이미지 썸네일 표시
 //    (전체 고위험 경고 배너는 카드를 눌러 상세 시트에서만 표시)
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -57,6 +58,10 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
   final TextEditingController _backCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
   final GlobalKey _resultKey = GlobalKey();
+
+  /// v2.29 — 약품명 검색 디바운스(180ms): 입력할 때마다 풀스캔하지 않는다.
+  Timer? _nameDebounce;
+  static const Duration nameSearchDebounce = Duration(milliseconds: 180);
 
   String _nameQuery = '';
   NameSearchResult? _nameResult;
@@ -113,6 +118,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
 
   @override
   void dispose() {
+    _nameDebounce?.cancel();
     _nameCtrl.dispose();
     _frontCtrl.dispose();
     _backCtrl.dispose();
@@ -122,14 +128,24 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
 
   void _onNameChanged(String v) {
     final q = v.trim();
+    // 입력 즉시 지우기 버튼·빈 상태 안내는 바로 반응하게 한다.
     setState(() {
       _nameQuery = q;
+      if (q.isEmpty) _nameResult = null;
+    });
+    _nameDebounce?.cancel();
+    if (q.isEmpty) return;
+    _nameDebounce = Timer(nameSearchDebounce, () {
+      if (!mounted) return;
       // v2.27 — 처방전과 같은 매칭 규칙(영문 약자↔한글·용량 우선 정렬·유사 이름 보정)의 통합 검색
-      _nameResult = q.isEmpty ? null : searchDrugNameMatch(widget.db, q, limit: 40);
+      final res = searchDrugNameMatch(widget.db, q, limit: 40);
+      if (!mounted) return;
+      setState(() => _nameResult = res);
     });
   }
 
   void _clearName() {
+    _nameDebounce?.cancel();
     _nameCtrl.clear();
     _onNameChanged('');
   }
@@ -251,6 +267,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       );
       if (suggestions.isNotEmpty) {
         // 후보 탐색이 공유 PillItem.matchedNote를 갱신하므로 실제 결과를 다시 계산해 메모를 복원한다.
+        // v2.29 — AI 자동 보정 경로(allowSimilar:false)의 원래 값을 그대로 유지한다.
         result = searchLocalPillDb(
           widget.db,
           frontTxt: inputs.front,
@@ -260,6 +277,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
           form: _form,
           line: inputs.effectiveLine,
           color2: _color2,
+          allowSimilar: !tryAutoCorrect,
           aiConfidence: _aiLastResult?.confidence,
         );
       }
@@ -507,7 +525,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       busyText: 'AI가 각인을 읽는 중…',
       error: _aiError,
       errorNeedsSettings: _aiNeedsSettings,
-      statusLine: 'AI: ${settings.summaryLine}',
+      statusLine: 'AI: ${settings.cardStatusLine}',
       previewBytes: _aiFrontBytes,
       previewLabel: _aiFrontBytes == null ? null : (hasBack ? '앞면 사진' : 'AI로 전송한 사진'),
       backBytes: _aiBackBytes,

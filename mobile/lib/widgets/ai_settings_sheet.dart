@@ -310,6 +310,8 @@ class _AiSettingsSheetState extends State<AiSettingsSheet> {
   }
 
   List<Widget> _buildLocalFields(AppPalette p) {
+    final urlText = _localUrlCtrl.text.trim().toLowerCase();
+    final showPlainHttpKeyWarning = _localKeyCtrl.text.trim().isNotEmpty && urlText.startsWith('http://');
     return [
       _fieldLabel(p, '로컬 AI 서버 주소 (OpenAI 호환)'),
       TextField(
@@ -317,6 +319,7 @@ class _AiSettingsSheetState extends State<AiSettingsSheet> {
         controller: _localUrlCtrl,
         autocorrect: false,
         keyboardType: TextInputType.url,
+        onChanged: (_) => setState(() {}),
         style: TextStyle(color: p.ink, fontSize: 14, fontWeight: FontWeight.w600),
         decoration: appInputDecoration(
           p,
@@ -345,6 +348,7 @@ class _AiSettingsSheetState extends State<AiSettingsSheet> {
         obscureText: _obscureLocalKey,
         autocorrect: false,
         enableSuggestions: false,
+        onChanged: (_) => setState(() {}),
         style: TextStyle(color: p.ink, fontSize: 14, fontWeight: FontWeight.w600),
         decoration: appInputDecoration(
           p,
@@ -357,6 +361,26 @@ class _AiSettingsSheetState extends State<AiSettingsSheet> {
           ),
         ),
       ),
+      if (showPlainHttpKeyWarning) ...[
+        const SizedBox(height: 6),
+        Row(
+          key: const Key('ai-local-key-http-warning'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(Icons.warning_amber_rounded, size: 15, color: p.amberFg),
+            ),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                '주의: API 키가 http:// 평문으로 전송됩니다. 가능하면 https:// 또는 키 없는 내부망을 사용하세요.',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: p.amberFg, height: 1.4),
+              ),
+            ),
+          ],
+        ),
+      ],
       const SizedBox(height: 8),
       _helperText(p, '사내 vLLM · FastAPI · Ollama 등 OpenAI 호환 /v1/chat/completions 서버 주소를 입력하세요. 내부망에서는 외부 인터넷 없이 사진이 사내 서버로만 전송됩니다.'),
     ];

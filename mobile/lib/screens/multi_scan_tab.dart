@@ -16,6 +16,7 @@
 //  · v8: 검색 예시 약물(타이레놀 · 플라빅스 · 노바스크)은 누를 수 없는 읽기 전용 ExampleChip
 //  · 지금 바로 쓸 수 있는 약품명 즉시 검색(오프라인 DB) 제공 · 고위험 배지 · 약 이미지 썸네일
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -70,6 +71,10 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
   String _query = '';
   NameSearchResult? _result;
 
+  /// v2.29 — 약품명 검색 디바운스(180ms)
+  Timer? _searchDebounce;
+  static const Duration searchDebounce = Duration(milliseconds: 180);
+
   /// 약포지의 낱알 총 개수 (BookmarkStore와 무관 · 다중 스캔 탭 독립 상태 · 기본값 4정 · 1 ~ 20정).
   /// 낱알 탭 등에서 별(북마크) 버튼을 눌러도 이 값은 변하지 않는다.
   /// 2단계에서는 AI 사진 판독 결과 확인 개수(aiDetectedCount)가 이 상태에 주입된다.
@@ -107,6 +112,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _nameCtrl.dispose();
     super.dispose();
   }
@@ -115,12 +121,21 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
     final q = v.trim();
     setState(() {
       _query = q;
+      if (q.isEmpty) _result = null;
+    });
+    _searchDebounce?.cancel();
+    if (q.isEmpty) return;
+    _searchDebounce = Timer(searchDebounce, () {
+      if (!mounted) return;
       // v2.27 — 처방전·낱알 1정 약품명 검색과 같은 규칙(영문 약자↔한글·용량 우선 정렬·유사 이름 보정)
-      _result = q.isEmpty ? null : searchDrugNameMatch(widget.db, q, limit: 20);
+      final res = searchDrugNameMatch(widget.db, q, limit: 20);
+      if (!mounted) return;
+      setState(() => _result = res);
     });
   }
 
   void _clear() {
+    _searchDebounce?.cancel();
     _nameCtrl.clear();
     _onChanged('');
   }
@@ -345,7 +360,7 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
       busyText: 'AI가 여러 알을 읽는 중…',
       error: _aiError,
       errorNeedsSettings: _aiNeedsSettings,
-      statusLine: 'AI: ${settings.summaryLine}',
+      statusLine: 'AI: ${settings.cardStatusLine}',
       frontBytes: _aiFrontBytes,
       backBytes: _aiBackBytes,
       onFrontCamera: () => _pickMultiImage(isFront: true, fromCamera: true),
@@ -747,7 +762,8 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
             ),
           ],
           const SizedBox(height: 6),
-          PillResultGrid(keyPrefix: 'multi-ai-result', startIndex: i, items: [best]),
+          // v2.29 — 루프마다 같은 'multi-ai-result-grid' 키가 중복되던 문제를 피하기 위해 접두어를 분리
+          PillResultGrid(keyPrefix: 'multi-ai-result-$i', items: [best]),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(

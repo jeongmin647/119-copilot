@@ -9,18 +9,18 @@ import '../lib/core/imprint_ocr.dart';
 
 void main() {
   group('v2.25 버전 · 의존성 · 릴리스 노트', () {
-    test('pubspec.yaml — version 2.28.0+228 · google_mlkit_text_recognition ^1.0.3', () {
+    test('pubspec.yaml — version 2.29.0+229 · google_mlkit_text_recognition ^1.0.3', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.28.0+228'));
-      expect(pubspec, contains('(v2.28)'));
+      expect(pubspec, contains('version: 2.29.0+229'));
+      expect(pubspec, contains('(v2.29)'));
       expect(pubspec, contains('google_mlkit_text_recognition: ^1.0.3'));
     });
 
-    test('appVersion v2.28 · changelog 최상단 v2.28 · v2.25 항목에 OCR 내용 유지 · v2.24는 OCR을 주장하지 않는다', () {
-      expect(appVersion, 'v2.28');
-      expect(appChangelog.length, 39);
-      expect(appChangelog.first.version, 'v2.28');
-      expect(appChangelog.first.summary, contains('모든 검색창·입력창 평소 테두리 가시성 개선'));
+    test('appVersion v2.29 · changelog 최상단 v2.29 · v2.25 항목에 OCR 내용 유지 · v2.24는 OCR을 주장하지 않는다', () {
+      expect(appVersion, 'v2.29');
+      expect(appChangelog.length, 40);
+      expect(appChangelog.first.version, 'v2.29');
+      expect(appChangelog.first.summary, contains('제미나이 코드 진단 전수 패치'));
 
       final byVersion = {for (final e in appChangelog) e.version: e.summary};
       expect(byVersion['v2.25'], contains('온디바이스 OCR 교차검증'));

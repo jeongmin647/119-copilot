@@ -640,20 +640,33 @@ class _PillDetailSheetState extends State<PillDetailSheet> {
                       if (confirmedStore != null) ...[
                         FilledButton.icon(
                           key: const Key('detail-confirm-button'),
-                          onPressed: confirmed
-                              ? null
-                              : () => confirmedStore.confirm(item, source: 'detail'),
+                          // v2.29 — 토글: 미확인 → 확인 완료 / 확인 완료 → 다시 누르면 확인 해제
+                          onPressed: () {
+                            if (confirmed) {
+                              confirmedStore.unconfirm(item);
+                            } else {
+                              confirmedStore.confirm(item, source: 'detail');
+                            }
+                          },
                           style: FilledButton.styleFrom(
                             minimumSize: const Size.fromHeight(46),
-                            backgroundColor: p.primary,
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor: p.greenSoft,
-                            disabledForegroundColor: p.greenFg,
+                            backgroundColor: confirmed ? p.greenSoft : p.primary,
+                            foregroundColor: confirmed ? p.greenFg : Colors.white,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                           icon: Icon(confirmed ? Icons.verified_rounded : Icons.check_rounded, size: 18),
                           label: Text(confirmed ? '확인 완료' : '이 약이 맞아요'),
                         ),
+                        if (confirmed)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              '다시 누르면 확인을 해제합니다',
+                              key: const Key('detail-confirm-toggle-hint'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: p.greenFg),
+                            ),
+                          ),
                         const SizedBox(height: 8),
                       ],
                       Row(

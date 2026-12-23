@@ -1,4 +1,7 @@
-// 119 약물스캔 — 하이브리드 AI 비전 클라이언트 (v2.23 · 2단계 · 기본 Gemini 모델 gemini-3.5-flash-lite)
+// 119 약물스캔 — 하이브리드 AI 비전 클라이언트 (v2.29 · 2단계 · 기본 Gemini 모델 gemini-3.5-flash-lite)
+// · v2.29: Gemini API 키를 URL 쿼리(?key=) 대신 x-goog-api-key 헤더로 전송 · temperature 제거·maxOutputTokens 2048 ·
+//   전처리 실패 시 원본(EXIF/GPS 포함 가능) 전송 차단 · HttpClient 리다이렉트 금지 · 중계 재시도 45s/30s 완화 및 HTML 안내 페이지 재시도 ·
+//   처방전 프롬프트에서 미대조 barcode/QR 원문 추출 제거 · buildLocalHealthUrl 쿼리·해시 제거.
 // · v2.23: AI 판독 프롬프트 안전 규칙(음각 분할선 문자 오판독 금지 · 두 줄 각인 위→아래 합치기 · 원형 곡선 각인 12시부터 ·
 //     무지 면 빈값 · 90°/180°/270° 회전 사진도 글자 방향대로 · 보이지 않는 면 추측 금지 · 색·모양 선택지 짧은 설명) 이식,
 //     응답에 분할선(line)·보조색상(color2) 필드 추가, 사진 화질 보강(낱알 1정·다중 스캔 1600px · JPEG 품질 85 ·
@@ -15,7 +18,7 @@
 //     - 그래도 실패하면 원시 HTML을 그대로 보여 주지 않고 친절한 한국어 안내 메시지를 반환한다.
 // · 두 가지 모드
 //     모드 1(기본) 외부망 · Gemini API 직접 호출 (모델명 미입력 시 기본값 gemini-3.5-flash-lite)
-//       POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={apiKey}
+//       POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent  (헤더 x-goog-api-key: {apiKey})
 //     모드 2 내부망 · OpenAI 호환 로컬 AI 서버
 //       POST {사용자 입력 URL}  (예: http://192.168.0.10:11434/v1/chat/completions)
 // · AI 프롬프트는 반드시 JSON 응답을 지시하고, 마크다운 코드블록(```json)이 섞여 와도 안전하게 파싱한다.
@@ -402,7 +405,8 @@ $_multiImprintSafetyRules
 ''';
 }
 
-/// 처방전 · 약봉투 판독 프롬프트 — v2.24: 줄 단위 rows(약품명·EDI 코드·성분명·함량) + barcode, 개인정보는 출력 금지
+/// 처방전 · 약봉투 판독 프롬프트 — v2.24: 줄 단위 rows(약품명·EDI 코드·성분명·함량) · 개인정보는 출력 금지
+/// · v2.29: 대조표 없는 바코드·QR 원문 전체 추출 항목 제거 (환자 개인정보 포함 위험 차단)
 String buildAiRxPrompt() {
   return '''
 당신은 119 구급대원의 처방전·약봉투·조제내역서 판독 보조입니다.
@@ -420,12 +424,12 @@ $_jsonOnlyRule
       "strength": "함량이 적혀 있으면 그대로 (예: 500mg) · 없으면 빈 문자열"
     }
   ],
-  "barcode": "약봉투에 바코드·QR이 보이면 그 값 전체 · 없으면 빈 문자열",
   "note": "짧은 메모 (없으면 빈 문자열)"
 }
 
 규칙:
-- 환자 이름, 주민등록번호, 주소, 전화번호, 보험번호 등 개인정보는 절대 출력하지 않습니다.
+- 환자 이름, 주민등록번호, 주소, 전화번호, 보험번호, 바코드·QR 원문 등 개인정보는 절대 출력하지 않습니다.
+- 사진에 바코드·QR·환자 정보 블록이 있어도 읽어서 옮겨 적지 않습니다.
 - 처방전·조제내역서에 적힌 약품명(제품명)을 적힌 순서대로 그대로 적습니다. drug_names와 rows는 같은 순서·같은 줄입니다.
 - 과자를 줄인 짧은 이름이 아니라 적힌 제품명 그대로 적습니다.
 - 약품명의 영문 약자(예: PMS, JW, SK 등)는 한국 처방전 표기 그대로 한글/영문 혼용을 유지하되 오타 없이 정확히 판독합니다.
@@ -724,15 +728,24 @@ AiRxResult parseRxAiResponse(String raw) {
 
 /// 모드 1 Gemini 엔드포인트 URL
 /// · 모델명은 안전한 형식(영문·숫자·._-)만 허용하고, 아니면 기본 모델로 대체한다 (URL 경로 조작 방지).
+/// · v2.29: API 키를 URL 쿼리(`?key=`)에서 제거하고 [geminiApiKeyHeader] HTTP 헤더로만 보낸다
+///   (URL이 로그·프록시·오류 메시지에 남아 키가 새는 것을 막는다).
 Uri buildGeminiEndpoint(AiSettings settings) {
   final model = validGeminiModelName(settings.effectiveGeminiModel) ?? AiSettings.geminiDefaultModel;
-  final key = Uri.encodeQueryComponent(settings.geminiApiKey.trim());
-  return Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key');
+  return Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent');
 }
+
+/// v2.29 — Gemini API 키를 URL 대신 실어 보내는 HTTP 헤더 이름
+const String geminiApiKeyHeader = 'x-goog-api-key';
+
+/// v2.29 — 응답 토큰 상한 (긴 응답으로 인한 지연·비용·메모리 소모 방지)
+const int geminiMaxOutputTokens = 2048;
 
 /// 모드 1 Gemini 요청 본문 (inline_data base64 이미지 + JSON 응답 강제)
 /// · v2.20: secondImageBytes가 있으면 같은 요청 안에 두 번째 inline_data 파트를 붙여
 ///   한 번의 멀티모달 요청으로 앞면·뒷면 2장을 함께 보낸다.
+/// · v2.29: 죽은 옵션 `temperature` 제거 — gemini-3.5-flash-lite 등 최신 모델이 무시해 효과가 없었고,
+///   응답 형식은 responseMimeType=application/json으로 고정한다. 대신 maxOutputTokens 상한을 둔다.
 Map<String, dynamic> buildGeminiRequestBody(
   String prompt,
   Uint8List imageBytes,
@@ -760,8 +773,8 @@ Map<String, dynamic> buildGeminiRequestBody(
       },
     ],
     'generationConfig': {
-      'temperature': 0.1,
       'responseMimeType': 'application/json',
+      'maxOutputTokens': geminiMaxOutputTokens,
     },
   };
 }
@@ -796,6 +809,13 @@ String normalizeLocalChatUrl(String raw) {
 ///   http://192.168.0.10:11434/ → http://192.168.0.10:11434/health
 String buildLocalHealthUrl(String raw) {
   var u = raw.trim();
+  if (u.isEmpty) return '';
+  // v2.29 — 쿼리(?…) · 해시(#…)를 먼저 떼어낸 뒤 /health 를 붙인다.
+  final hashIdx = u.indexOf('#');
+  if (hashIdx >= 0) u = u.substring(0, hashIdx);
+  final queryIdx = u.indexOf('?');
+  if (queryIdx >= 0) u = u.substring(0, queryIdx);
+  u = u.trim();
   if (u.isEmpty) return '';
   if (!u.toLowerCase().startsWith('http://') && !u.toLowerCase().startsWith('https://')) {
     u = '${inferSchemeForLocalHost(u)}://$u';
@@ -1039,7 +1059,11 @@ typedef AiHttpGetSender = Future<AiHttpReply> Function(Uri uri, Map<String, Stri
 /// dart:io HttpClient 로 Gemini(모드 1) · OpenAI 호환 로컬 서버(모드 2)를 호출하는 실제 클라이언트
 class HttpAiVisionClient implements AiVisionClient {
   final HttpClient Function() _clientFactory;
+  /// v2.29 — 첫 요청 타임아웃을 60s → 45s로 줄여 오래 기다리지 않게 한다.
   final Duration timeout;
+
+  /// v2.29 — 중계 서버 자동 1회 재시도 타임아웃 (기본 30초 · 기존 60+3+60=123초 대기 완화)
+  final Duration retryTimeout;
 
   /// v2.12 — 중계 서버 502/503 첫 응답 후 자동 재시도 전 대기 시간 (기본 3초)
   final Duration gatewayRetryDelay;
@@ -1055,7 +1079,8 @@ class HttpAiVisionClient implements AiVisionClient {
 
   HttpAiVisionClient({
     HttpClient Function()? clientFactory,
-    this.timeout = const Duration(seconds: 60),
+    this.timeout = const Duration(seconds: 45),
+    this.retryTimeout = const Duration(seconds: 30),
     this.gatewayRetryDelay = const Duration(seconds: 3),
     this.warmUpTimeout = const Duration(seconds: 35),
     AiHttpSender? httpSender,
@@ -1148,6 +1173,8 @@ class HttpAiVisionClient implements AiVisionClient {
 
   Future<AiHttpReply> _sendGet(HttpClient client, Uri uri, Map<String, String> headers) async {
     final request = await client.getUrl(uri);
+    // v2.29 — 리다이렉트 추적으로 다른 호스트로 요청(·키)이 옮겨가지 않게 막는다.
+    request.followRedirects = false;
     for (final e in headers.entries) {
       request.headers.set(e.key, e.value);
     }
@@ -1259,11 +1286,13 @@ class HttpAiVisionClient implements AiVisionClient {
       secondImageBytes: secondImageBytes,
       secondMimeType: secondMimeType,
     ));
+    // v2.29 — API 키를 URL 쿼리에서 빼고 x-goog-api-key 헤더로 보낸다.
+    final headers = <String, String>{geminiApiKeyHeader: settings.geminiApiKey.trim()};
     final respText = await _postJson(
       client,
       uri,
       body,
-      headers: const {},
+      headers: headers,
       relayMode: false,
     );
     return extractGeminiText(respText);
@@ -1311,11 +1340,12 @@ class HttpAiVisionClient implements AiVisionClient {
     required Map<String, String> headers,
     required bool relayMode,
   }) async {
-    var reply = await _send(client, uri, body, headers);
+    // v2.29 — 1차 45s · 재시도 30s 로 대기 시간을 줄인다 (기존 60s+3s+60s=123s).
+    var reply = await _send(client, uri, body, headers, requestTimeout: timeout);
     // v2.12 — 로컬/중계 서버 모드에서 첫 502/503(또는 HTML 안내 페이지)이면 약 3초 뒤 자동 1회 재시도
     if (relayMode && _isRetryableGatewayReply(reply)) {
       await Future<void>.delayed(gatewayRetryDelay);
-      reply = await _send(client, uri, body, headers);
+      reply = await _send(client, uri, body, headers, requestTimeout: retryTimeout);
     }
     final status = reply.statusCode;
     // v2.12 — 502/503/504 또는 <!DOCTYPE html> 본문이면 원시 HTML을 노출하지 않고 친절한 안내를 돌려준다
@@ -1341,14 +1371,28 @@ class HttpAiVisionClient implements AiVisionClient {
   }
 
   bool _isRetryableGatewayReply(AiHttpReply reply) {
-    // 자동 재시도는 첫 502/503 일 때만 (504 · HTML 단독 응답은 재시도 없이 안내)
-    return reply.statusCode == 502 || reply.statusCode == 503;
+    // v2.29 — 502/503 외에 Render가 돌려주는 HTML 안내 페이지(예: 200/500/503)도 한 번 더 시도한다.
+    //   단, 504(게이트웨이 타임아웃)는 재시도해도 같은 결과라 바로 안내한다.
+    if (reply.statusCode == 502 || reply.statusCode == 503) return true;
+    return looksLikeHtmlResponse(reply.body) && reply.statusCode != 504;
   }
 
-  Future<AiHttpReply> _send(HttpClient client, Uri uri, String body, Map<String, String> headers) {
+  Future<AiHttpReply> _send(
+    HttpClient client,
+    Uri uri,
+    String body,
+    Map<String, String> headers, {
+    Duration? requestTimeout,
+  }) {
     final sender = _httpSender;
     if (sender != null) return sender(uri, body, headers);
-    return _sendJson(client, uri, body, headers: headers);
+    return _sendJson(
+      client,
+      uri,
+      body,
+      headers: headers,
+      requestTimeout: requestTimeout ?? timeout,
+    );
   }
 
   Future<AiHttpReply> _sendJson(
@@ -1356,16 +1400,19 @@ class HttpAiVisionClient implements AiVisionClient {
     Uri uri,
     String body, {
     required Map<String, String> headers,
+    required Duration requestTimeout,
   }) async {
-    final request = await client.postUrl(uri).timeout(timeout);
+    final request = await client.postUrl(uri).timeout(requestTimeout);
+    // v2.29 — 리다이렉트로 API 키 헤더가 다른 호스트에 전달되지 않게 막는다.
+    request.followRedirects = false;
     request.headers.contentType = ContentType.json;
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     for (final e in headers.entries) {
       request.headers.set(e.key, e.value);
     }
     request.add(utf8.encode(body));
-    final response = await request.close().timeout(timeout);
-    final text = await _readBodyLimited(response).timeout(timeout);
+    final response = await request.close().timeout(requestTimeout);
+    final text = await _readBodyLimited(response).timeout(requestTimeout);
     return AiHttpReply(response.statusCode, text);
   }
 
@@ -1531,6 +1578,17 @@ Future<Uint8List?> preprocessScanImageAsync(
   }
 }
 
+/// v2.29 — 사진 전처리 결과 검증: 실패(null) 시 EXIF·GPS가 포함될 수 있는 원본 바이트를
+/// 외부 AI로 그대로 보내지 않도록 명시적 오류로 차단한다.
+Uint8List requirePreprocessedScanImage(Uint8List? processed) {
+  if (processed == null || processed.isEmpty) {
+    throw const AiVisionException(
+      '사진을 처리하지 못했습니다(손상되었거나 지원하지 않는 형식). 위치·EXIF 정보가 있는 원본은 전송하지 않습니다. 다른 사진으로 다시 시도해 주세요.',
+    );
+  }
+  return processed;
+}
+
 /// image_picker 패키지를 사용하는 실제 사진 선택기
 /// · v2.23: 낱알 1정 · 다중 스캔은 긴 변 1600px · 품질 85 · EXIF 회전 반영 · 대비 1.35 · 선명도 1.6 전처리 후 전송.
 /// · 처방전 전용(capturePrescriptionFromCamera · pickPrescriptionFromGallery)은 기존처럼 1024px · 품질 78 + EXIF 회전 반영.
@@ -1572,15 +1630,14 @@ class ImagePickerAdapter implements ScanImagePicker {
         throw AiVisionException('$label에서 빈 사진을 가져왔습니다. 다시 시도해 주세요.');
       }
       // v2.23 — EXIF 회전 자동 반영 + (낱알 1정·다중 스캔만) 대비·선명도 보정 + JPEG 재인코딩.
-      // 전처리에 실패하면(손상 · 지원하지 않는 형식) 원본 바이트와 원래 MIME을 그대로 보낸다.
+      // v2.29 — 전처리에 실패하면(손상 · 지원하지 않는 형식) EXIF/GPS가 포함될 수 있는 원본을 보내지 않고 차단한다.
       final processed = await preprocessScanImageAsync(
         bytes,
         prescription: prescription,
         useIsolate: useIsolate,
       );
-      final outBytes = processed ?? bytes;
-      final mime = processed != null ? 'image/jpeg' : guessImageMimeType(file.name);
-      return ScanImage(bytes: outBytes, mimeType: mime, name: file.name);
+      final outBytes = requirePreprocessedScanImage(processed);
+      return ScanImage(bytes: outBytes, mimeType: 'image/jpeg', name: file.name);
     } on AiVisionException {
       rethrow;
     } catch (_) {

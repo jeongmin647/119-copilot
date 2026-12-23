@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.28';
+const String appVersion = 'v2.29';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer = '참고용 · 최종 확인은 포장·처방전·성분 표기로';
 
@@ -268,6 +268,11 @@ class AppChangelogEntry {
 }
 
 const List<AppChangelogEntry> appChangelog = [
+  AppChangelogEntry(
+    version: 'v2.29',
+    summary:
+        '제미나이 코드 진단 전수 패치 — 출동 간 확인 완료 오염 차단(약 확인 세션 격리 · 상세 [이 약이 맞아요] 토글 해제) · 각인 후보 2건 이상 초록 확정 금지(과신 차단 · 용량·실물 대조 안내) · 다중 판독 빈 값 덮어쓰기 차단·각인/외형 유사도 정합 · 처방전 가림 미리보기 원본 비율 일치(BoxFit.contain) · 0% 전송 확인창 · 가림 이미지 JPEG 압축 · Gemini API 키 x-goog-api-key 헤더 이전·maxOutputTokens 2048·temperature 제거 · 전처리 실패 원본 전송 차단·리다이렉트 금지 · OCR 임시 사진 자동 정리 · 중계 재시도 45s/30s 완화 · 검색 디바운스 180ms',
+  ),
   AppChangelogEntry(
     version: 'v2.28',
     summary:

@@ -261,7 +261,38 @@ class AppPalette extends ThemeExtension<AppPalette> {
   @override
   AppPalette lerp(covariant ThemeExtension<AppPalette>? other, double t) {
     if (other is! AppPalette) return this;
-    return t < 0.5 ? this : other;
+    // v2.29 — 단계 전환(t<0.5 ? this : other) 대신 Color.lerp로 정상 색 보간한다.
+    Color c(Color a, Color b) => Color.lerp(a, b, t) ?? (t < 0.5 ? a : b);
+    return AppPalette(
+      isDark: t < 0.5 ? isDark : other.isDark,
+      canvas: c(canvas, other.canvas),
+      surface: c(surface, other.surface),
+      sheet: c(sheet, other.sheet),
+      inputFill: c(inputFill, other.inputFill),
+      inputBorder: c(inputBorder, other.inputBorder),
+      line: c(line, other.line),
+      lineStrong: c(lineStrong, other.lineStrong),
+      ink: c(ink, other.ink),
+      ink2: c(ink2, other.ink2),
+      ink3: c(ink3, other.ink3),
+      primary: c(primary, other.primary),
+      navy: c(navy, other.navy),
+      navySoft: c(navySoft, other.navySoft),
+      navyBorder: c(navyBorder, other.navyBorder),
+      red: c(red, other.red),
+      redDark: c(redDark, other.redDark),
+      redSoft: c(redSoft, other.redSoft),
+      redBorder: c(redBorder, other.redBorder),
+      amber: c(amber, other.amber),
+      amberFg: c(amberFg, other.amberFg),
+      amberSoft: c(amberSoft, other.amberSoft),
+      amberBorder: c(amberBorder, other.amberBorder),
+      green: c(green, other.green),
+      greenFg: c(greenFg, other.greenFg),
+      greenSoft: c(greenSoft, other.greenSoft),
+      greenBorder: c(greenBorder, other.greenBorder),
+      track: c(track, other.track),
+    );
   }
 }
 

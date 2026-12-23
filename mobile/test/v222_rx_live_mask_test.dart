@@ -240,7 +240,16 @@ Future<AiSettingsStore> _pumpShell(
   return store;
 }
 
-/// 흰색 16x16 PNG의 (x, y) 픽셀 RGB를 돌려준다 (가림=0x000000 · 원본=0xFFFFFF)
+/// 흰색 16x16 PNG의 (x, y) 픽셀 RGB를 돌려준다 (가림=검정 · 원본=흰색)
+/// · v2.29: maskTopPortion 결과가 JPEG(손실 압축)이므로 검정/흰색은 허용 오차로 판정한다.
+bool _isNearBlack(int rgb) {
+  return ((rgb >> 16) & 0xFF) < 48 && ((rgb >> 8) & 0xFF) < 48 && (rgb & 0xFF) < 48;
+}
+
+bool _isNearWhite(int rgb) {
+  return ((rgb >> 16) & 0xFF) > 207 && ((rgb >> 8) & 0xFF) > 207 && (rgb & 0xFF) > 207;
+}
+
 Future<List<int>> _rgbRowsOf(Uint8List png) async {
   final codec = await ui.instantiateImageCodec(png);
   final frame = await codec.getNextFrame();
@@ -372,7 +381,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('가린 사진으로 AI 스캔 → 현재 30% 비율로 실제 마스킹한 PNG 전송 · 상단 검정/하단 흰색 · 결과 카드', (tester) async {
+    testWidgets('가린 사진으로 AI 스캔 → 현재 30% 비율로 실제 마스킹한 JPEG 전송 · 상단 검정/하단 흰색 · 결과 카드', (tester) async {
       final client = _FakeAiClient()
         ..rxResult = const AiRxResult(drugNames: ['타이레놀정500밀리그램', '플라빅스정75밀리그램'], note: '2개 판독');
       final original = _whitePng16();
@@ -395,19 +404,19 @@ void main() {
       await _pumpUntil(tester, () => find.byKey(const Key('rx-ai-result-card')).evaluate().isNotEmpty);
       await _settle(tester);
 
-      // 전송 바이트 — 원본이 아니라 30%가 실제로 검게 마스킹된 PNG
+      // 전송 바이트 — 원본이 아니라 30%가 실제로 검게 마스킹된 JPEG(v2.29 압축)
       expect(client.rxCalls, 1);
-      expect(client.lastMime, 'image/png', reason: '가림 처리 후 PNG로 다시 인코딩해 전송');
+      expect(client.lastMime, 'image/jpeg', reason: 'v2.29: 가림 처리 후 JPEG로 압축해 전송');
       expect(client.lastBytes, isNot(equals(original)));
 
       final rows = (await tester.runAsync(() => _rgbRowsOf(client.lastBytes!)))!;
       expect(rows.length, 16);
       // 16px * 30% = 4.8px → 위쪽 0~3행은 검정, 6행 이후는 원본(흰색)
       for (var y = 0; y <= 3; y++) {
-        expect(rows[y], 0x000000, reason: '위쪽 30%($y행)는 검게 가림');
+        expect(_isNearBlack(rows[y]), isTrue, reason: '위쪽 30%($y행)는 검게 가림');
       }
       for (var y = 6; y < 16; y++) {
-        expect(rows[y], 0xFFFFFF, reason: '가림 아래쪽($y행)은 원본 유지');
+        expect(_isNearWhite(rows[y]), isTrue, reason: '가림 아래쪽($y행)은 원본 유지');
       }
 
       // 카드 미리보기·결과 카드·개인정보 안내 모두 30% 기준
@@ -419,7 +428,7 @@ void main() {
       _expectNoEmoji(tester, 'v2.22 30% 가림 전송 결과');
     });
 
-    testWidgets('0% 선택 후 가린 사진으로 AI 스캔 → 마스킹 없이 원본 JPEG 바이트 그대로 전송', (tester) async {
+    testWidgets('0% 선택 후 가린 사진으로 AI 스캔 → 1회 확인 다이얼로그 후 마스킹 없이 원본 JPEG 바이트 그대로 전송', (tester) async {
       final client = _FakeAiClient()..rxResult = const AiRxResult(drugNames: ['타이레놀정500밀리그램']);
       final rawJpeg = Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8]);
       final picker = _FakePicker()..galleryImage = ScanImage(bytes: rawJpeg, mimeType: 'image/jpeg', name: 'rx.jpg');
@@ -435,6 +444,11 @@ void main() {
       expect(find.byKey(const Key('rx-live-mask-none')), findsOneWidget);
 
       await _tap(tester, find.byKey(const Key('rx-ai-run')));
+      // v2.29 — 가림 0% 전송은 1회 확인 다이얼로그를 거친다
+      await _settle(tester, 200);
+      expect(find.byKey(const Key('rx-mask-zero-confirm-dialog')), findsOneWidget);
+      expect(client.rxCalls, 0, reason: '확인 전에는 전송하지 않는다');
+      await _tap(tester, find.byKey(const Key('rx-mask-zero-confirm')));
       await _pumpUntil(tester, () => find.byKey(const Key('rx-ai-result-card')).evaluate().isNotEmpty);
       await _settle(tester);
       expect(client.rxCalls, 1);
@@ -442,6 +456,24 @@ void main() {
       expect(client.lastBytes, equals(rawJpeg));
       expect(find.text('전송 사진 · 가림 없음'), findsOneWidget);
       expect(find.textContaining('약봉투 판독 · 1줄 · 일치 1'), findsOneWidget);
+    });
+
+    testWidgets('0% 전송 확인 다이얼로그에서 취소 → AI 전송하지 않음', (tester) async {
+      final client = _FakeAiClient()..rxResult = const AiRxResult(drugNames: ['타이레놀정500밀리그램']);
+      final picker = _FakePicker()..galleryImage = ScanImage(bytes: _whitePng16(), mimeType: 'image/png');
+      await _pumpShell(tester, client: client, picker: picker);
+      tester.widget<Slider>(find.byKey(const Key('rx-mask-slider'))).onChanged!(0);
+      await _settle(tester, 150);
+      await _tap(tester, find.byKey(const Key('rx-ai-gallery')));
+      await _pumpUntil(tester, () => find.byKey(const Key('rx-live-preview')).evaluate().isNotEmpty);
+      await _settle(tester);
+      await _tap(tester, find.byKey(const Key('rx-ai-run')));
+      await _settle(tester, 200);
+      expect(find.byKey(const Key('rx-mask-zero-confirm-dialog')), findsOneWidget);
+      await _tap(tester, find.byKey(const Key('rx-mask-zero-cancel')));
+      await _settle(tester, 200);
+      expect(client.rxCalls, 0, reason: '취소하면 전송하지 않는다');
+      expect(find.byKey(const Key('rx-ai-result-card')), findsNothing);
     });
 
     testWidgets('가림 처리 실패(손상 사진) → 전송하지 않고 안내 배너 · 다시 사진을 고르면 오류가 지워진다', (tester) async {
@@ -510,10 +542,10 @@ void main() {
 
       final rows = (await tester.runAsync(() => _rgbRowsOf(client.lastBytes!)))!;
       for (var y = 0; y <= 6; y++) {
-        expect(rows[y], 0x000000, reason: '새 비율 50%($y행) 검게 가림');
+        expect(_isNearBlack(rows[y]), isTrue, reason: '새 비율 50%($y행) 검게 가림');
       }
       for (var y = 9; y < 16; y++) {
-        expect(rows[y], 0xFFFFFF, reason: '가림 아래쪽($y행)은 원본 유지');
+        expect(_isNearWhite(rows[y]), isTrue, reason: '가림 아래쪽($y행)은 원본 유지');
       }
       expect(find.textContaining('위쪽 50% 가림'), findsWidgets);
     });
@@ -635,7 +667,7 @@ void main() {
       _expectNoEmoji(tester, '320×568 라이트 v2.22 처방전');
     });
 
-    test('readImageAspectRatio · maskTopPortion — 사진 비율 읽기와 0% 경계', () async {
+    test('readImageAspectRatio · maskTopPortion — 사진 비율 읽기와 0% 경계 · v2.29 BoxFit.contain 가림막', () async {
       expect(await readImageAspectRatio(_whitePng16()), closeTo(1.0, 0.001));
       expect(await readImageAspectRatio(Uint8List.fromList([9, 9, 9])), isNull, reason: '손상 사진은 기본 비율로');
       expect(rxMaskMinPct, 0);
@@ -647,8 +679,8 @@ void main() {
       // 0% 가림은 원본과 같은 픽셀 (검은 영역 없음)
       final masked0 = await maskTopPortion(_whitePng16(), 0);
       final rows = await _rgbRowsOf(masked0);
-      expect(rows.every((rgb) => rgb == 0xFFFFFF), isTrue, reason: '0%면 가림 없음');
-      expect(appVersion, 'v2.28');
+      expect(rows.every(_isNearWhite), isTrue, reason: '0%면 가림 없음');
+      expect(appVersion, 'v2.29');
     });
   });
 }

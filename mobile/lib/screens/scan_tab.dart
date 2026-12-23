@@ -18,10 +18,12 @@
 //  · 환자 이름 · 주민번호 등 개인정보는 저장하지 않고 판독에만 사용함을 안내
 //  · v3: 이모지 제거 · 벡터 아이콘
 
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 
 import '../core/ai_db_match.dart';
 import '../core/ai_vision_client.dart';
@@ -33,9 +35,23 @@ import '../widgets/ai_scan_card.dart';
 import '../widgets/common.dart';
 import 'pill_detail_sheet.dart';
 
-/// 처방전 사진의 위쪽 [fraction](0.0 ~ 1.0)을 검게 가린 PNG 바이트로 돌려준다.
+/// 처방전 사진의 위쪽 [fraction](0.0 ~ 1.0)을 검게 가린 JPEG 바이트로 돌려준다.
 /// · 환자 이름 · 주민번호 등이 있는 위쪽을 가린 뒤에만 AI로 보내기 위한 처리.
 /// · 추가 패키지 없이 dart:ui의 이미지 코덱 · Canvas만 사용한다.
+/// · v2.29: 무압축 PNG(2~3MB) 대신 JPEG(품질 [jpegQuality])로 인코딩해 전송 용량을 줄인다.
+///   큰 사진(20만 화소 이상)은 Isolate에서 인코딩해 UI 멈춤을 막는다.
+const int rxMaskJpegQuality = 82;
+
+Uint8List _encodeRgbaToJpeg(Uint8List rgba, int width, int height, int quality) {
+  final image = img.Image.fromBytes(
+    width: width,
+    height: height,
+    bytes: rgba.buffer,
+    order: img.ChannelOrder.rgba,
+  );
+  return img.encodeJpg(image, quality: quality);
+}
+
 Future<Uint8List> maskTopPortion(Uint8List imageBytes, double fraction) async {
   final codec = await ui.instantiateImageCodec(imageBytes);
   final frame = await codec.getNextFrame();
@@ -45,6 +61,11 @@ Future<Uint8List> maskTopPortion(Uint8List imageBytes, double fraction) async {
     final canvas = Canvas(recorder);
     final w = src.width.toDouble();
     final h = src.height.toDouble();
+    // JPEG는 투명을 지원하지 않으므로 흰 배경 위에 그린 뒤 가림막을 올린다.
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, w, h),
+      Paint()..color = const Color(0xFFFFFFFF),
+    );
     canvas.drawImage(src, Offset.zero, Paint());
     final f = fraction.clamp(0.0, 0.95).toDouble();
     if (f > 0) {
@@ -56,9 +77,19 @@ Future<Uint8List> maskTopPortion(Uint8List imageBytes, double fraction) async {
     final picture = recorder.endRecording();
     final out = await picture.toImage(src.width, src.height);
     try {
-      final data = await out.toByteData(format: ui.ImageByteFormat.png);
+      final data = await out.toByteData(format: ui.ImageByteFormat.rawRgba);
       if (data == null) throw StateError('이미지를 변환하지 못했습니다.');
-      return data.buffer.asUint8List();
+      final rgba = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      final width = src.width;
+      final height = src.height;
+      final pixels = width * height;
+      if (pixels > 200000) {
+        final copy = Uint8List.fromList(rgba);
+        return await Isolate.run(
+          () => _encodeRgbaToJpeg(copy, width, height, rxMaskJpegQuality),
+        );
+      }
+      return _encodeRgbaToJpeg(rgba, width, height, rxMaskJpegQuality);
     } finally {
       out.dispose();
     }
@@ -256,6 +287,11 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
     }
     FocusManager.instance.primaryFocus?.unfocus();
     final maskPct = _maskPct;
+    // v2.29 — 가림 0% 상태로 전송하면 개인정보가 그대로 나가므로 1회 확인 다이얼로그를 띄운다.
+    if (maskPct <= 0) {
+      final ok = await _confirmZeroMaskSend();
+      if (!mounted || ok != true) return;
+    }
     setState(() {
       _aiBusy = true;
       _aiError = null;
@@ -275,7 +311,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
       if (maskPct > 0) {
         try {
           bytes = await maskTopPortion(image.bytes, maskPct / 100);
-          mime = 'image/png';
+          mime = 'image/jpeg';
           sentMask = maskPct;
         } catch (_) {
           // 가림 처리에 실패하면 개인정보 보호를 위해 사진을 전송하지 않는다.
@@ -316,6 +352,32 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
     }
   }
 
+  /// v2.29 — 가림 0%로 전송할 때 한 번 확인하는 다이얼로그. '전송'을 골라야 true.
+  Future<bool?> _confirmZeroMaskSend() {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('rx-mask-zero-confirm-dialog'),
+        title: const Text('가림 0% · 원본 전체 전송'),
+        content: const Text(
+          '상단 가림 없이 사진 전체가 AI 서버로 전송됩니다.\n환자 이름·주민번호 등 개인정보가 보이는 사진이면 취소하고 먼저 가림 비율을 올려 주세요.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('rx-mask-zero-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            key: const Key('rx-mask-zero-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('원본 그대로 전송'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _applyAiRxResult(AiRxResult res, double sentMask) {
     // v2.24 — 약봉투·조제내역서 줄 단위 4중 대조 (모름 행 유지 · 이름/성분 경로 합침)
     final matches = matchRxRows(widget.db, res);
@@ -351,7 +413,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
       busyText: 'AI가 처방전 약품명을 읽는 중…',
       error: _aiError,
       errorNeedsSettings: _aiNeedsSettings,
-      statusLine: 'AI: ${settings.summaryLine}',
+      statusLine: 'AI: ${settings.cardStatusLine}',
       previewBytes: _aiRxPreviewBytes,
       previewLabel: _aiRxPreviewLabel,
       onCamera: () => _pickRxImage(fromCamera: true),
@@ -396,10 +458,13 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
     final matches = _rxMatches;
     final rows = res.effectiveRows;
     final matchedCount = matches.where((m) => m.best != null).length;
-    final matchedBest = [for (final m in matches) if (m.best != null) m.best!];
     final store = ConfirmedPillsScope.maybeOf(context);
-    final confirmedAll =
-        matchedBest.isNotEmpty && store != null && matchedBest.every(store.isConfirmed);
+    // v2.29 — 한 줄에 후보가 2건 이상일 때 2번째 후보를 확인해도 '확인 완료'가 되도록
+    //   각 줄의 후보들 중 하나라도 확인됐는지로 판정한다.
+    final matchedRows = matches.where((m) => m.best != null).toList();
+    final confirmedAll = matchedRows.isNotEmpty &&
+        store != null &&
+        matchedRows.every((m) => m.candidates.any((c) => store.isConfirmed(c.item)));
     final status = matchedCount == 0
         ? PillResultStatus.readFailed
         : (confirmedAll ? PillResultStatus.confirmed : PillResultStatus.beforeSelect);
@@ -796,7 +861,9 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
   /// v2.22 — A안 실시간 가림 미리보기: 사진 상단 _maskPct% 영역에 반투명 검정 가림막 + 하단 주황 점선 +
   /// '개인정보 가림 영역 (AI 미전송)' 배지(Icons.lock_outline_rounded). 슬라이더를 움직이면 높이가 즉시 바뀐다.
   Widget _buildLivePreview(ScanImage image, AppPalette p) {
-    final aspect = (_pickedAspect ?? 0.75).clamp(0.45, 2.4).toDouble();
+    // v2.29 — 비율을 0.45~2.4로 잘라쓰지 않고 원본 비율 그대로 + BoxFit.contain으로 표시해
+    //   미리보기 가림 경계와 실제 maskTopPortion() 경계가 정확히 일치하게 한다.
+    final aspect = _pickedAspect ?? 0.75;
     final showMask = _maskPct > 0;
     return Container(
       key: const Key('rx-live-preview'),
@@ -822,7 +889,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
                       Image.memory(
                         image.bytes,
                         key: const Key('rx-live-preview-image'),
-                        fit: BoxFit.cover,
+                        fit: BoxFit.contain,
                         gaplessPlayback: true,
                         errorBuilder: (context, error, stackTrace) => Container(
                           color: p.isDark ? const Color(0xFF111827) : p.surface,
@@ -1011,7 +1078,7 @@ class _PrescriptionTabState extends State<PrescriptionTab> with AutomaticKeepAli
                 _StepRow(
                   number: '4',
                   title: '4중 대조',
-                  desc: '약봉투 바코드/QR 표시 · EDI 코드 인식 · 약품명 대조 · 성분명+함량 대조 — 25,551건 DB와 즉시 대조하고 고위험 경고 확인',
+                  desc: 'EDI 코드 인식 · 약품명 대조 · 성분명+함량 대조 — 25,551건 DB와 즉시 대조하고 고위험 경고 확인 (바코드·QR 원문은 판독·전송하지 않습니다)',
                 ),
               ],
             ),

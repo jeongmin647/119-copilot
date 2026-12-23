@@ -56,6 +56,31 @@ class MlKitImprintOcrReader implements ImprintOcrReader {
 
 final ImprintOcrReader defaultImprintOcrReader = MlKitImprintOcrReader();
 
+/// v2.29 — 앱 시작 시 시스템 임시 폴더에 남아 있을 수 있는 OCR 임시 사진(pillscan_ocr_*.jpg)을 자동 정리한다.
+/// · 판독 도중 앱이 종료되는 등으로 지워지지 못한 사진(개인정보 포함 위험)을 회수한다.
+/// · 실패해도 앱 시작을 막지 않는다. 삭제한 파일 개수를 돌려준다.
+int cleanupStaleOcrTempFiles({Directory? directory}) {
+  final dir = directory ?? Directory.systemTemp;
+  var removed = 0;
+  try {
+    if (!dir.existsSync()) return 0;
+    for (final entity in dir.listSync(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = entity.uri.pathSegments.isEmpty ? '' : entity.uri.pathSegments.last;
+      if (!name.startsWith('pillscan_ocr_') || !name.toLowerCase().endsWith('.jpg')) continue;
+      try {
+        entity.deleteSync();
+        removed += 1;
+      } catch (_) {
+        // 잠금 등으로 지우지 못한 파일은 다음 시작 때 다시 시도한다.
+      }
+    }
+  } catch (_) {
+    // 임시 폴더 접근 실패 — 무시
+  }
+  return removed;
+}
+
 /// OCR 원문에서 각인으로 보이는 영문·숫자 토큰을 고른다 (한국어 문장·기호 제외).
 /// · 글자와 숫자가 섞인 토큰을 우선하고, 그 다음 긴 토큰 순서로 정렬한다.
 List<String> ocrImprintTokens(String rawText) {

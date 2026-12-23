@@ -204,17 +204,18 @@ void main() {
         isTrue);
   });
 
-  test('버전 v2.28 유지 · pubspec · 변경 이력에 세그먼트 강조 문구', () {
+  test('버전 v2.29 · pubspec · 변경 이력에 세그먼트 강조 문구', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 2.28.0+228'));
-    expect(appVersion, 'v2.28');
-    expect(appChangelog.length, 39);
-    expect(appChangelog.first.version, 'v2.28');
-    expect(appChangelog.first.summary, contains('모든 검색창·입력창 평소 테두리 가시성 개선'));
-    expect(appChangelog.first.summary, contains('슬레이트 테두리(#64748B · 1.3px)'));
-    expect(appChangelog.first.summary, contains('상단 세그먼트 바'));
-    expect(appChangelog[1].version, 'v2.27');
+    expect(pubspec, contains('version: 2.29.0+229'));
+    expect(appVersion, 'v2.29');
+    expect(appChangelog.length, 40);
+    expect(appChangelog.first.version, 'v2.29');
+    final byVersion = {for (final e in appChangelog) e.version: e.summary};
+    expect(byVersion['v2.28'], contains('모든 검색창·입력창 평소 테두리 가시성 개선'));
+    expect(byVersion['v2.28'], contains('슬레이트 테두리(#64748B · 1.3px)'));
+    expect(byVersion['v2.28'], contains('상단 세그먼트 바'));
+    expect(appChangelog[1].version, 'v2.28');
     final guideline = File('lib/screens/guideline_tab.dart').readAsStringSync();
-    expect(guideline, contains('v1.0 ~ v2.28'));
+    expect(guideline, contains('업데이트 이력 (v1.0 ~ \$appVersion)'));
   });
 }
