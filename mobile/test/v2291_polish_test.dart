@@ -257,10 +257,10 @@ void main() {
   });
 
   group('v2.29.1 버전 · 릴리스 노트', () {
-    test('pubspec.yaml — version 2.29.1+230 · description (v2.29.1)', () {
+    test('pubspec.yaml — version 2.30.0+231 · description (v2.30)', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.29.1+230'));
-      expect(pubspec, contains('(v2.29.1)'));
+      expect(pubspec, contains('version: 2.30.0+231'));
+      expect(pubspec, contains('(v2.30)'));
     });
   });
 }

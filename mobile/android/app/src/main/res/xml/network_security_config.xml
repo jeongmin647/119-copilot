@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  119 약물스캔 네트워크 보안 설정 (보안성검토 조치)
-  · 앱이 호출하는 외부 도메인(Gemini · MFDS · Render · Streamlit · KPIC 등)은 HTTPS/TLS만 허용한다.
-  · 사용자가 직접 입력하는 '내부망 · 로컬 AI 서버'의 사설 IP(예: http://192.168.0.10:11434)는
-    Android network-security-config가 IP 대역(CIDR) 와일드카드를 지원하지 않아 base-config에서 평문을 허용하고,
-    앱 코드(security_utils.dart · isAllowedHttpEndpoint)에서 사설/로컬 IP만 http를 허용하도록 강제한다.
-    → 외부(공인) 도메인은 코드에서도 http를 거부하며, 아래 domain-config의 외부 도메인은 OS 수준에서도 평문을 차단한다.
+  119 약물스캔 네트워크 보안 설정 (보안성검토 조치 · v2.30 강화)
+  · v2.30 — base-config cleartextTrafficPermitted="false": OS(Android) 차원에서 평문 HTTP를 기본 차단한다.
+    앱이 호출하는 외부 도메인(Gemini · MFDS · Render · Streamlit · KPIC 등)은 HTTPS/TLS만 허용한다.
+  · 사용자가 직접 입력하는 '내부망 · 로컬 AI 서버'의 http:// 사설 IP(예: http://192.168.0.10:11434)는
+    Android network-security-config가 IP 대역(CIDR) 와일드카드를 지원하지 않아 OS 수준에서 허용할 수 없다.
+    (앱 코드 security_utils.dart · isAllowedHttpEndpoint의 외부 http 거부 검증은 그대로 유지한다.)
+  · 아래 domain-config는 외부 도메인 HTTPS 강제를 명시적으로 문서화한 이중 방어이다.
+    상위 도메인(includeSubdomains="true")이 이미 모든 하위 도메인을 포함하므로
+    generativelanguage.googleapis.com · nedrug.mfds.go.kr 같은 중복 하위 도메인 줄은 두지 않는다.
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true">
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
@@ -16,11 +19,9 @@
     <!-- 외부 도메인: 평문 HTTP 금지 (HTTPS/TLS 강제) -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">googleapis.com</domain>
-        <domain includeSubdomains="true">generativelanguage.googleapis.com</domain>
         <domain includeSubdomains="true">onrender.com</domain>
         <domain includeSubdomains="true">streamlit.app</domain>
         <domain includeSubdomains="true">mfds.go.kr</domain>
-        <domain includeSubdomains="true">nedrug.mfds.go.kr</domain>
         <domain includeSubdomains="true">health.kr</domain>
         <domain includeSubdomains="true">jsdelivr.net</domain>
     </domain-config>

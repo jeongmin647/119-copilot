@@ -881,6 +881,9 @@ Map<String, dynamic> buildLocalChatRequestBody(
     'temperature': 0.1,
     // v2.29.1 — 추론형 VLM이 JSON 앞에 사고 과정을 길게 써도 잘리지 않도록 1200 → 4096.
     'max_tokens': 4096,
+    // v2.30 — vLLM/SGLang/Qwen 호환 추론(thinking) 끄기 기본 적용: 응답 지연 절감(예: DGX Spark qwen4·gemma4).
+    // Ollama 호환용 최상위 think:false는 OpenAI /v1/chat/completions 엄격 파서에서 400이 될 수 있어 넣지 않는다.
+    'chat_template_kwargs': {'enable_thinking': false},
     'stream': false,
   };
 }

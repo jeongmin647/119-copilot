@@ -1,8 +1,47 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// ── v2.30 릴리즈 서명 키 로딩 ──
+// 우선순위: 환경변수(CI GitHub Secrets) → android/key.properties(로컬 전용 · git 제외).
+// 네 값(keystore 경로 · keystore 비밀번호 · alias · key 비밀번호)이 모두 있고 파일이 존재할 때만
+// release 전용 서명 키를 사용한다. 하나라도 없으면 기존 fixedDebug로 폴백하고 경고를 출력한다.
+val releaseKeystoreProperties = Properties()
+val releaseKeystorePropertiesFile = rootProject.file("key.properties")
+if (releaseKeystorePropertiesFile.exists()) {
+    FileInputStream(releaseKeystorePropertiesFile).use { releaseKeystoreProperties.load(it) }
+}
+
+fun releaseSecret(envName: String, propertyName: String): String? {
+    val fromEnv = System.getenv(envName)?.trim()
+    if (!fromEnv.isNullOrEmpty()) return fromEnv
+    val fromProperty = releaseKeystoreProperties.getProperty(propertyName)?.trim()
+    if (!fromProperty.isNullOrEmpty()) return fromProperty
+    return null
+}
+
+val releaseStorePath = releaseSecret("RELEASE_KEYSTORE_PATH", "storeFile")
+val releaseStorePassword = releaseSecret("RELEASE_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = releaseSecret("RELEASE_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = releaseSecret("RELEASE_KEY_PASSWORD", "keyPassword")
+val resolvedReleaseStoreFile: File? = releaseStorePath?.let { path ->
+    val direct = File(path)
+    when {
+        direct.isAbsolute -> direct
+        rootProject.file(path).exists() -> rootProject.file(path)
+        else -> file(path)
+    }
+}
+val hasReleaseKeystore = !releaseStorePath.isNullOrEmpty() &&
+    !releaseStorePassword.isNullOrEmpty() &&
+    !releaseKeyAlias.isNullOrEmpty() &&
+    !releaseKeyPassword.isNullOrEmpty() &&
+    resolvedReleaseStoreFile?.exists() == true
 
 android {
     namespace = "com.jeongmin647.pillscan119"
@@ -47,13 +86,31 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // v2.30 — 정민님이 직접 발급·보관하는 릴리즈 전용 서명 키 (GitHub Secrets 또는 key.properties)
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = resolvedReleaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
         release {
-            // 로컬·CI 어느 곳에서 빌드해도 같은 서명으로 만들어져
-            // 기존 설치본 위에 덮어쓰기 업데이트가 되게 한다.
-            signingConfig = signingConfigs.getByName("fixedDebug")
+            // v2.30 — R8 코드 축소·난독화 + 사용하지 않는 리소스 제거
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // v2.30 — 릴리즈 전용 서명 키가 모두 설정되면 그 키를 사용하고,
+            // 아직 Secrets/ key.properties 등록 전이면 기존 fixedDebug로 폴백한다
+            // (로컬·CI 어느 곳에서 빌드해도 같은 서명으로 만들어져 기존 설치본 위에 덮어쓰기 업데이트가 되게 한다).
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                println("WARNING: RELEASE_KEYSTORE not configured; falling back to debug keystore")
+                signingConfigs.getByName("fixedDebug")
+            }
             // v2.25 — ML Kit OCR 플러그인의 선택 스크립트 누락 클래스 경고 억제
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

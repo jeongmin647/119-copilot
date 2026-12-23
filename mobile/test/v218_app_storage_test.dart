@@ -59,48 +59,52 @@ void main() {
     debugSetAppStorageDir(null);
   });
 
-  test('pubspec.yaml — version 2.29.1+230 · path_provider: ^2.1.5 · image: ^4.3.0 · google_mlkit_text_recognition 의존성', () {
+  test('pubspec.yaml — version 2.30.0+231 · path_provider: ^2.1.5 · image: ^4.3.0 · google_mlkit_text_recognition 의존성', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 2.29.1+230'));
+    expect(pubspec, contains('version: 2.30.0+231'));
     expect(pubspec, contains('path_provider: ^2.1.5'));
     expect(pubspec, contains('image: ^4.3.0'));
     expect(pubspec, contains('google_mlkit_text_recognition: ^1.0.3'));
   });
 
-  test('appVersion v2.29.1 · appChangelog 41개 버전 최상단 v2.29.1 · v2.29·v2.28·v2.27·v2.26·v2.25·v2.24·v2.23·v2.22·v2.21·v2.20·v2.19·v2.18 항목 유지', () {
-    expect(appVersion, 'v2.29.1');
-    expect(appChangelog.length, 41);
-    expect(appChangelog.first.version, 'v2.29.1');
+  test('appVersion v2.30 · appChangelog 42개 버전 최상단 v2.30 · v2.29·v2.28·v2.27·v2.26·v2.25·v2.24·v2.23·v2.22·v2.21·v2.20·v2.19·v2.18 항목 유지', () {
+    expect(appVersion, 'v2.30');
+    expect(appChangelog.length, 42);
+    expect(appChangelog.first.version, 'v2.30');
     expect(
       appChangelog.first.summary,
-      contains('제미나이 재검사 마이크로 버그 마무리'),
+      contains('안드로이드 네이티브 보안 강화'),
     );
     expect(
       appChangelog[1].summary,
-      contains('제미나이 코드 진단 전수 패치'),
+      contains('제미나이 재검사 마이크로 버그 마무리'),
     );
     expect(
       appChangelog[2].summary,
-      contains('모든 검색창·입력창 평소 테두리 가시성 개선'),
+      contains('제미나이 코드 진단 전수 패치'),
     );
     expect(
       appChangelog[3].summary,
-      contains('약품명 검색 탭에도 영문 약자(A~Z)·한글 표기 자동 변환 적용 — pms 검색 시 피엠에스 조회'),
+      contains('모든 검색창·입력창 평소 테두리 가시성 개선'),
     );
     expect(
       appChangelog[4].summary,
-      contains('보안성검토 조치'),
+      contains('약품명 검색 탭에도 영문 약자(A~Z)·한글 표기 자동 변환 적용 — pms 검색 시 피엠에스 조회'),
     );
     expect(
       appChangelog[5].summary,
-      contains('온디바이스 OCR 교차검증'),
+      contains('보안성검토 조치'),
     );
     expect(
       appChangelog[6].summary,
-      contains('후보 2열 그리드·상태 라벨 3종'),
+      contains('온디바이스 OCR 교차검증'),
     );
     expect(
       appChangelog[7].summary,
+      contains('후보 2열 그리드·상태 라벨 3종'),
+    );
+    expect(
+      appChangelog[8].summary,
       contains('AI 판독 프롬프트 안전 규칙(분할선·두 줄·곡선·회전 자동 판독)'),
     );
     final byVer0 = {for (final e in appChangelog) e.version: e.summary};

@@ -201,6 +201,6 @@ void main() {
 
     await _tapVisible(tester, find.byKey(const Key('ai-settings-close-icon')));
     expect(find.byKey(const Key('ai-settings-sheet')), findsNothing);
-    expect(appVersion, 'v2.29.1');
+    expect(appVersion, 'v2.30');
   });
 }
