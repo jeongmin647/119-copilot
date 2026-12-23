@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.27';
+const String appVersion = 'v2.28';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer = '참고용 · 최종 확인은 포장·처방전·성분 표기로';
 
@@ -259,7 +259,7 @@ const List<SymptomTreatment> symptomTreatments = [
   ),
 ];
 
-/// v2.27 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.27 전체 38개 버전)
+/// v2.28 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.28 전체 39개 버전)
 class AppChangelogEntry {
   final String version;
   final String summary;
@@ -268,6 +268,11 @@ class AppChangelogEntry {
 }
 
 const List<AppChangelogEntry> appChangelog = [
+  AppChangelogEntry(
+    version: 'v2.28',
+    summary:
+        '모든 검색창·입력창 평소 테두리 가시성 개선 — 부록 표준지침 검색·낱알 각인(앞면/뒷면)·약품명 검색·다중 스캔·처방전·설정 입력칸에 슬레이트 테두리(#64748B · 1.3px) 적용, 포커스 시 파란 테두리(1.8px) 유지 · 검색·매칭·보안 기능 변화 없음',
+  ),
   AppChangelogEntry(
     version: 'v2.27',
     summary:

@@ -1,4 +1,4 @@
-// 119 약물스캔 — 부록(표준지침) 탭 (v2.27: '사용법 · 안내' 맨 아래 업데이트 이력(v1.0 ~ v2.27) 카드)
+// 119 약물스캔 — 부록(표준지침) 탭 (v2.28: '사용법 · 안내' 맨 아래 업데이트 이력(v1.0 ~ v2.28) 카드)
 //  · 5대 고위험 약물군 주의·경고 + 증상별 현장처치
 //  · 키워드 검색 + 접이식 카드 열람 (2023년 개정 현장표준지침)
 //  · '사용법 · 안내': 현장 빠른 사용법 · 식별 불가 약물/약학정보원 안내 · 개인정보/오프라인 DB/면책 고지 · 업데이트 이력
@@ -142,7 +142,7 @@ class _GuidelineTabState extends State<GuidelineTab> with AutomaticKeepAliveClie
           ),
         ),
         const SizedBox(height: 18),
-        const SectionLabel('업데이트 이력 (v1.0 ~ v2.27)', icon: Icons.history_rounded),
+        const SectionLabel('업데이트 이력 (v1.0 ~ v2.28)', icon: Icons.history_rounded),
         const SizedBox(height: 8),
         const _ChangelogCard(),
       ],
@@ -412,7 +412,7 @@ class _GuideItem extends StatelessWidget {
   }
 }
 
-/// v2.27 — 부록 '사용법 · 안내' 맨 아래 업데이트 이력(v1.0 ~ v2.27) 카드 (기본 접힘 · 탭하면 펼침)
+/// v2.28 — 부록 '사용법 · 안내' 맨 아래 업데이트 이력(v1.0 ~ v2.28) 카드 (기본 접힘 · 탭하면 펼침)
 class _ChangelogCard extends StatefulWidget {
   const _ChangelogCard();
 
@@ -459,7 +459,7 @@ class _ChangelogCardState extends State<_ChangelogCard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'v1.0 ~ v2.27 주요 변경사항',
+                            'v1.0 ~ v2.28 주요 변경사항',
                             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.ink, height: 1.35),
                           ),
                           const SizedBox(height: 2),

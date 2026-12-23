@@ -4,6 +4,9 @@
 //  · 라이트: 바탕 #F2F4F7 · 무테두리 카드 #FFFFFF(+은은한 그림자) · 입력칸 #F2F4F7
 //  · 다크  : 바탕 #0F172A · 무테두리 카드 #1E293B · 입력칸 #111827
 //  · 메인 블루 #3182F6(라이트) / #3B82F6(다크)
+// v2.28: 모든 검색창·입력창에 평소에도 보이는 슬레이트 테두리(#64748B · 1.3px)를 적용한다.
+//  · 다크 #64748B: 입력칸 #111827 대비 3.69:1 · 카드 #1E293B 대비 3.06:1 · 바탕 #0F172A 대비 3.72:1
+//  · 라이트 #64748B: 카드 #FFFFFF 대비 4.77:1 · 입력칸 #F2F4F7 대비 4.34:1 (WCAG 비텍스트 3:1 충족)
 
 import 'package:flutter/material.dart';
 
@@ -35,6 +38,9 @@ class AppColors {
   static const Color greenBorder = Color(0xFF86EFAC);
   static const Color track = Color(0xFFE8ECF1);
 
+  /// v2.28 — 입력창 평소 테두리 (라이트 #FFFFFF/#F2F4F7 · 다크 #0F172A/#1E293B/#111827 모두 3:1 이상)
+  static const Color inputBorder = Color(0xFF64748B);
+
   // 다크 모드 기준 토큰 (스플래시 · 시스템 UI 등 참고용)
   static const Color darkCanvas = Color(0xFF0F172A);
   static const Color darkSurface = Color(0xFF1E293B);
@@ -50,6 +56,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color surface;
   final Color sheet;
   final Color inputFill;
+
+  /// v2.28 — 입력창 평소(enabled) 테두리 색. 배경과 충분히 구분돼 포커스 전에도 네모 경계가 보인다.
+  final Color inputBorder;
   final Color line;
   final Color lineStrong;
   final Color ink;
@@ -95,6 +104,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.surface,
     required this.sheet,
     required this.inputFill,
+    required this.inputBorder,
     required this.line,
     required this.lineStrong,
     required this.ink,
@@ -125,6 +135,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     surface: AppColors.surface, // #FFFFFF
     sheet: AppColors.canvas,
     inputFill: AppColors.canvas,
+    inputBorder: AppColors.inputBorder, // #64748B
     line: AppColors.line,
     lineStrong: AppColors.lineStrong,
     ink: AppColors.ink,
@@ -156,6 +167,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     surface: AppColors.darkSurface, // #1E293B
     sheet: AppColors.darkCanvas, // #0F172A
     inputFill: AppColors.darkInput, // #111827
+    inputBorder: AppColors.inputBorder, // #64748B
     line: Color(0xFF293548),
     lineStrong: Color(0xFF3B4B63),
     ink: Color(0xFFF8FAFC),
@@ -190,6 +202,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? surface,
     Color? sheet,
     Color? inputFill,
+    Color? inputBorder,
     Color? line,
     Color? lineStrong,
     Color? ink,
@@ -219,6 +232,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       surface: surface ?? this.surface,
       sheet: sheet ?? this.sheet,
       inputFill: inputFill ?? this.inputFill,
+      inputBorder: inputBorder ?? this.inputBorder,
       line: line ?? this.line,
       lineStrong: lineStrong ?? this.lineStrong,
       ink: ink ?? this.ink,
@@ -380,9 +394,40 @@ ThemeData buildAppTheme(Brightness brightness) {
         return IconThemeData(size: 24, color: selected ? p.primary : p.ink3);
       }),
     ),
+    // v2.28 — 전역 입력창 테마: 개별 InputDecoration이 border를 지정하지 않아도
+    // 평소 테두리가 보이도록 앱 전체 기본값을 맞춘다.
+    inputDecorationTheme: InputDecorationThemeData(
+      filled: true,
+      fillColor: p.inputFill,
+      isDense: true,
+      hintStyle: TextStyle(color: p.ink3, fontSize: 14.5, fontWeight: FontWeight.w500),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+      border: appInputOutlineBorder(p.inputBorder),
+      enabledBorder: appInputOutlineBorder(p.inputBorder),
+      focusedBorder: appInputOutlineBorder(p.primary, width: appInputFocusedBorderWidth),
+      disabledBorder: appInputOutlineBorder(p.lineStrong),
+      errorBorder: appInputOutlineBorder(p.red),
+      focusedErrorBorder: appInputOutlineBorder(p.red, width: appInputFocusedBorderWidth),
+    ),
     extensions: [p],
   );
 }
+
+/// v2.28 — 입력창 평소 테두리 두께 · 포커스 테두리 두께 · 모서리 반경
+const double appInputBorderWidth = 1.3;
+const double appInputFocusedBorderWidth = 1.8;
+const double appInputBorderRadius = 14;
+
+/// v2.28 — 입력창 공통 OutlineInputBorder 생성
+OutlineInputBorder appInputOutlineBorder(
+  Color color, {
+  double width = appInputBorderWidth,
+  double radius = appInputBorderRadius,
+}) =>
+    OutlineInputBorder(
+      borderRadius: BorderRadius.circular(radius),
+      borderSide: BorderSide(color: color, width: width),
+    );
 
 InputDecoration appInputDecoration(
   AppPalette p, {
@@ -391,14 +436,15 @@ InputDecoration appInputDecoration(
   Widget? suffixIcon,
   String? helperText,
   String? counterText,
+  String? labelText,
+  TextStyle? labelStyle,
+  TextStyle? hintStyle,
 }) {
-  OutlineInputBorder border(Color color, [double width = 1.2]) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: color, width: width),
-      );
   return InputDecoration(
+    labelText: labelText,
+    labelStyle: labelStyle,
     hintText: hintText,
-    hintStyle: TextStyle(color: p.ink3, fontSize: 14.5, fontWeight: FontWeight.w500),
+    hintStyle: hintStyle ?? TextStyle(color: p.ink3, fontSize: 14.5, fontWeight: FontWeight.w500),
     prefixIcon: prefixIcon,
     suffixIcon: suffixIcon,
     helperText: helperText,
@@ -408,16 +454,12 @@ InputDecoration appInputDecoration(
     fillColor: p.inputFill,
     isDense: true,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide.none,
-    ),
-    focusedBorder: border(p.primary, 1.6),
-    disabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide.none,
-    ),
-    errorBorder: border(p.red),
-    focusedErrorBorder: border(p.red, 1.6),
+    // v2.28 — 평소에도 보이는 슬레이트 테두리 (이전 v2.14 A안의 투명 테두리를 교체)
+    border: appInputOutlineBorder(p.inputBorder),
+    enabledBorder: appInputOutlineBorder(p.inputBorder),
+    focusedBorder: appInputOutlineBorder(p.primary, width: appInputFocusedBorderWidth),
+    disabledBorder: appInputOutlineBorder(p.lineStrong),
+    errorBorder: appInputOutlineBorder(p.red),
+    focusedErrorBorder: appInputOutlineBorder(p.red, width: appInputFocusedBorderWidth),
   );
 }

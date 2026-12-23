@@ -174,8 +174,8 @@ void main() {
   testWidgets('다중 스캔 상단 — 단일 1줄 「약포지의 낱알 총 개수 [-] 4정 [+]」 카드 · 기본 4정 · 스피너 없음 · 읽기 전용 예시', (tester) async {
     await _pumpShell(tester);
 
-    // v2.27 버전 표기
-    expect(appVersion, 'v2.27');
+    // v2.28 버전 표기
+    expect(appVersion, 'v2.28');
     expect(find.byKey(const Key('bottom-nav-bar')), findsOneWidget);
 
     // 카드가 화면 상단 — 빠른 약품명 검색 위에 있다

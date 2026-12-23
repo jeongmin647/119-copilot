@@ -398,19 +398,20 @@ void main() {
   });
 
   group('v2.26 버전 · 릴리스 노트', () {
-    test('pubspec.yaml — version 2.27.0+227 · description (v2.27)', () {
+    test('pubspec.yaml — version 2.28.0+228 · description (v2.28)', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.27.0+227'));
-      expect(pubspec, contains('(v2.27)'));
+      expect(pubspec, contains('version: 2.28.0+228'));
+      expect(pubspec, contains('(v2.28)'));
     });
 
-    test('appVersion v2.27 · changelog 38개 · 최상단 v2.27 요약 (v2.26 요약 유지)', () {
-      expect(appVersion, 'v2.27');
-      expect(appChangelog.length, 38);
-      expect(appChangelog.first.version, 'v2.27');
+    test('appVersion v2.28 · changelog 39개 · 최상단 v2.28 요약 (v2.27·v2.26 요약 유지)', () {
+      expect(appVersion, 'v2.28');
+      expect(appChangelog.length, 39);
+      expect(appChangelog.first.version, 'v2.28');
       final s = appChangelog.first.summary;
-      expect(s, contains('약품명 검색 탭에도 영문 약자(A~Z)·한글 표기 자동 변환 적용 — pms 검색 시 피엠에스 조회'));
+      expect(s, contains('모든 검색창·입력창 평소 테두리 가시성 개선'));
       final byVersion = {for (final e in appChangelog) e.version: e.summary};
+      expect(byVersion['v2.27'], contains('약품명 검색 탭에도 영문 약자(A~Z)·한글 표기 자동 변환 적용 — pms 검색 시 피엠에스 조회'));
       final s26 = byVersion['v2.26']!;
       expect(s26, contains('보안성검토 조치'));
       expect(s26, contains('처방전 영문 약자↔한글 표기 자동 변환'));

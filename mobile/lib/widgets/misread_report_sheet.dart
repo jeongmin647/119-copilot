@@ -149,17 +149,12 @@ class _MisreadReportSheetState extends State<_MisreadReportSheet> {
                   maxLines: 1,
                   textInputAction: TextInputAction.done,
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: p.ink),
-                  decoration: InputDecoration(
+                  decoration: appInputDecoration(
+                    p,
                     labelText: '사용자 정답 (선택 입력 한 줄)',
                     hintText: '예: 실제 약품명 · 맞는 각인',
                     labelStyle: TextStyle(fontSize: 12.5, color: p.ink3, fontWeight: FontWeight.w600),
                     hintStyle: TextStyle(fontSize: 12.5, color: p.ink3, fontWeight: FontWeight.w500),
-                    filled: true,
-                    fillColor: p.track,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
