@@ -794,10 +794,13 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
   Widget _buildModeToggle() {
     final p = AppPalette.of(context);
     return Container(
+      key: const Key('search-toggle-bar'),
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: p.track,
         borderRadius: BorderRadius.circular(14),
+        // v2.28 — 입력창과 같은 슬레이트 테두리(#64748B · 1.3px)로 세그먼트 바 외곽 경계를 선명하게
+        border: Border.all(color: p.inputBorder, width: appInputBorderWidth),
       ),
       child: Row(
         children: [
@@ -1332,14 +1335,17 @@ class _SegmentButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppPalette.of(context);
+    // v2.28 — 선택 탭은 메인 블루로 채운 강조 알약(흰 글씨·1.3px 테두리), 비선택은 투명 + 차분한 잉크2
+    final fg = active ? Colors.white : p.ink2;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       height: 42,
       decoration: BoxDecoration(
-        color: active ? p.surface : Colors.transparent,
+        color: active ? p.primary : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: active ? p.primary : Colors.transparent, width: appInputBorderWidth),
         boxShadow: active
-            ? [BoxShadow(color: Colors.black.withValues(alpha: p.isDark ? 0.28 : 0.06), blurRadius: 8, offset: const Offset(0, 2))]
+            ? [BoxShadow(color: p.primary.withValues(alpha: p.isDark ? 0.45 : 0.28), blurRadius: 8, offset: const Offset(0, 2))]
             : null,
       ),
       child: Material(
@@ -1351,7 +1357,7 @@ class _SegmentButton extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 17, color: active ? p.navy : p.ink3),
+                Icon(icon, size: 17, color: fg),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
@@ -1361,7 +1367,7 @@ class _SegmentButton extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                      color: active ? p.navy : p.ink2,
+                      color: fg,
                     ),
                   ),
                 ),

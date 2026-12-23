@@ -149,10 +149,13 @@ class _AiSettingsSheetState extends State<AiSettingsSheet> {
               const SizedBox(height: 14),
               // ── 모드 선택 (2칸 세그먼트) ──
               Container(
+                key: const Key('ai-mode-toggle'),
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: p.track,
                   borderRadius: BorderRadius.circular(14),
+                  // v2.28 — 낱알 1정 세그먼트 바와 같은 슬레이트 테두리(#64748B · 1.3px)
+                  border: Border.all(color: p.inputBorder, width: appInputBorderWidth),
                 ),
                 child: Row(
                   children: [
@@ -401,6 +404,7 @@ class _ProviderButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: selected ? p.primary : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: selected ? p.primary : Colors.transparent, width: appInputBorderWidth),
       ),
       child: Material(
         color: Colors.transparent,
@@ -426,7 +430,7 @@ class _ProviderButton extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
-                          color: selected ? Colors.white : p.ink,
+                          color: selected ? Colors.white : p.ink2,
                         ),
                       ),
                     ),
