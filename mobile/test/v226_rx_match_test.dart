@@ -398,18 +398,18 @@ void main() {
   });
 
   group('v2.26 버전 · 릴리스 노트', () {
-    test('pubspec.yaml — version 2.29.0+229 · description (v2.29)', () {
+    test('pubspec.yaml — version 2.29.1+230 · description (v2.29.1)', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.29.0+229'));
-      expect(pubspec, contains('(v2.29)'));
+      expect(pubspec, contains('version: 2.29.1+230'));
+      expect(pubspec, contains('(v2.29.1)'));
     });
 
-    test('appVersion v2.29 · changelog 40개 · 최상단 v2.29 요약 (v2.28·v2.27·v2.26 요약 유지)', () {
-      expect(appVersion, 'v2.29');
-      expect(appChangelog.length, 40);
-      expect(appChangelog.first.version, 'v2.29');
+    test('appVersion v2.29.1 · changelog 41개 · 최상단 v2.29.1 요약 (v2.28·v2.27·v2.26 요약 유지)', () {
+      expect(appVersion, 'v2.29.1');
+      expect(appChangelog.length, 41);
+      expect(appChangelog.first.version, 'v2.29.1');
       final s = appChangelog.first.summary;
-      expect(s, contains('제미나이 코드 진단 전수 패치'));
+      expect(s, contains('제미나이 재검사 마이크로 버그 마무리'));
       final byVersion = {for (final e in appChangelog) e.version: e.summary};
       expect(byVersion['v2.28'], contains('모든 검색창·입력창 평소 테두리 가시성 개선'));
       expect(byVersion['v2.27'], contains('약품명 검색 탭에도 영문 약자(A~Z)·한글 표기 자동 변환 적용 — pms 검색 시 피엠에스 조회'));

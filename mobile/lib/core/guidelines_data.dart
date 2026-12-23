@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.29';
+const String appVersion = 'v2.29.1';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer = '참고용 · 최종 확인은 포장·처방전·성분 표기로';
 
@@ -268,6 +268,11 @@ class AppChangelogEntry {
 }
 
 const List<AppChangelogEntry> appChangelog = [
+  AppChangelogEntry(
+    version: 'v2.29.1',
+    summary:
+        '제미나이 재검사 마이크로 버그 마무리 — 같은 길이 각인 1글자 치환(NVR↔HVR) 유사도 4점 인식 수정 · 스킴 없이 입력한 사설 IP 주소도 http:// 평문 API 키 경고 표시 · 처방전 가림 JPEG 변환 bytesOffset 명시 · 초저용량 mcg(0.25mcg↔0.3mcg) 반올림 충돌 방지(소수 6자리) · 자동 보정·검색 제안 뒤 불필요한 재검색(헛스캔) 제거 및 다중 스캔 1차 판독 재대조 생략 · 로컬 AI max_tokens 4096 · 추론 태그 제거 파싱 · AI 설정 저장 전 서버 주소·모델명 사전 검증',
+  ),
   AppChangelogEntry(
     version: 'v2.29',
     summary:

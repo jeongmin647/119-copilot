@@ -175,7 +175,7 @@ void main() {
     await _pumpShell(tester);
 
     // v2.29 버전 표기
-    expect(appVersion, 'v2.29');
+    expect(appVersion, 'v2.29.1');
     expect(find.byKey(const Key('bottom-nav-bar')), findsOneWidget);
 
     // 카드가 화면 상단 — 빠른 약품명 검색 위에 있다

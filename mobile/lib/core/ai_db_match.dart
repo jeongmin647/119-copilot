@@ -326,27 +326,9 @@ ImprintAutoCorrection? findAutoCorrectedImprintMatch(
   }
   if (best == null) return null;
 
-  // 후보 탐색 중 공유 PillItem.matchedNote가 덮어써졌을 수 있으므로, 최종 후보로 한 번 더 검색해 메모를 복원한다.
-  final finalRes = searchLocalPillDb(
-    db,
-    frontTxt: best.toFront,
-    backTxt: best.toBack,
-    shape: shape,
-    color: color,
-    form: form,
-    line: line,
-    color2: color2,
-    nameHint: nameHint,
-    allowSimilar: false,
-    aiConfidence: aiConfidence,
-  );
-  return ImprintAutoCorrection(
-    fromFront: best.fromFront,
-    fromBack: best.fromBack,
-    toFront: best.toFront,
-    toBack: best.toBack,
-    result: finalRes,
-  );
+  // v2.29.1 — PillItem.matchedNote가 결과별 복사본으로 격리되어(v2.29) 후보 탐색이 메모를 덮어쓰지 않는다.
+  // 같은 검색을 한 번 더 돌리던 헛스캔을 제거하고 best.result를 그대로 쓴다.
+  return best;
 }
 
 /// AI가 읽은 알약 1개를 오프라인 DB와 대조한다.
@@ -553,16 +535,28 @@ AiSinglePillResult mergeSingleReadings(List<AiSinglePillResult> readings) {
 
 String _normGuessField(String s) => s.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '');
 
-/// v2.29 — 각인 유사도 (같음 10 · 포함 5 · 1글자 차이 4 · 무관 0)
+/// v2.29.1 — 각인 유사도 (같음 10 · 포함 5 · 1글자 차이 4 · 무관 0)
+/// · 같은 길이는 자리별 1글자 치환만 센다 (v2.29 버그: NVR ↔ HVR 같은 치환에서 i를 올리지 않아 0점으로 떨어졌다).
+/// · 길이 차가 1일 때만 투포인터 삽입/삭제 로직을 탄다.
 int _imprintAlignmentSimilarity(String a, String b) {
   final x = _normGuessField(a);
   final y = _normGuessField(b);
   if (x.isEmpty || y.isEmpty) return 0;
   if (x == y) return 10;
   if (x.length >= 2 && y.length >= 2 && (x.contains(y) || y.contains(x))) return 5;
-  if ((x.length - y.length).abs() <= 1) {
-    final longer = x.length >= y.length ? x : y;
-    final shorter = x.length >= y.length ? y : x;
+  final lenDiff = (x.length - y.length).abs();
+  if (lenDiff == 0) {
+    var diff = 0;
+    for (var i = 0; i < x.length; i++) {
+      if (x[i] != y[i]) {
+        diff += 1;
+        if (diff > 1) break;
+      }
+    }
+    if (diff <= 1) return 4;
+  } else if (lenDiff == 1) {
+    final longer = x.length > y.length ? x : y;
+    final shorter = x.length > y.length ? y : x;
     var i = 0;
     var j = 0;
     var diff = 0;
@@ -581,6 +575,9 @@ int _imprintAlignmentSimilarity(String a, String b) {
   }
   return 0;
 }
+
+/// v2.29.1 — 테스트에서 각인 유사도 점수(같음 10 · 포함 5 · 1글자 차이 4 · 무관 0)를 검증하기 위한 공개 래퍼
+int imprintAlignmentSimilarityForTest(String a, String b) => _imprintAlignmentSimilarity(a, b);
 
 /// v2.29 — 다중 스캔 재판독 결과의 같은 알약끼리 맞추기 위한 유사도 점수 (각인 · 외형 · 약품명)
 int _guessAlignmentScore(AiPillGuess a, AiPillGuess b) {

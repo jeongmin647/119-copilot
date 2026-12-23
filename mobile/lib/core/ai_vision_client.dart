@@ -448,6 +448,8 @@ final RegExp _codeFence = RegExp(r'```(?:json|JSON)?\s*([\s\S]*?)\s*```');
 /// JSON 본문만 안전하게 잘라낸다.
 String extractAiJsonPayload(String raw) {
   var s = raw.trim();
+  // v2.29.1 — <think>...</think> 추론 태그를 뱉는 오픈소스 VLM(로컬 OpenAI 호환 서버)을 위해 사고 과정을 먼저 벗겨 낸다.
+  s = s.replaceAll(RegExp(r'<think[^>]*>[\s\S]*?</think>', caseSensitive: false), '').trim();
   final m = _codeFence.firstMatch(s);
   if (m != null) {
     final inner = (m.group(1) ?? '').trim();
@@ -877,7 +879,8 @@ Map<String, dynamic> buildLocalChatRequestBody(
       },
     ],
     'temperature': 0.1,
-    'max_tokens': 1200,
+    // v2.29.1 — 추론형 VLM이 JSON 앞에 사고 과정을 길게 써도 잘리지 않도록 1200 → 4096.
+    'max_tokens': 4096,
     'stream': false,
   };
 }

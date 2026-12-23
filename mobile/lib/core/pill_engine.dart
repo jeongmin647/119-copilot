@@ -1593,7 +1593,8 @@ String _canonicalDoseToken(String numRaw, String unit) {
     mg = v / 1000;
   }
   if (mg != null) {
-    var s = mg.toStringAsFixed(4);
+    // v2.29.1 — 초저용량 mcg 반올림 충돌 방지: 소수 4자리(0.25mcg=0.00025 → 0.0003)에서는 0.3mcg와 같아졌다.
+    var s = mg.toStringAsFixed(6);
     if (s.contains('.')) {
       s = s.replaceFirst(RegExp(r'0+$'), '');
       s = s.replaceFirst(RegExp(r'\.$'), '');

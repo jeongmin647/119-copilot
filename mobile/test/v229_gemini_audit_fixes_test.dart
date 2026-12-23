@@ -390,12 +390,12 @@ void main() {
       expect(exactOnly.totalCount, 0, reason: '유사문자 보정 금지 시 0건');
     });
 
-    test('search_tab 복원 블록도 원래 allowSimilar 값을 그대로 넘긴다', () {
+    test('v2.29.1 search_tab은 제안 칩 탐색 뒤 같은 검색을 다시 돌리지 않는다 (헛스캔 제거)', () {
       final src = File('lib/screens/search_tab.dart').readAsStringSync();
       final start = src.indexOf('if (suggestions.isNotEmpty)');
-      expect(start, greaterThan(0));
-      final block = src.substring(start, start + 900);
-      expect(block, contains('allowSimilar: !tryAutoCorrect'));
+      expect(start, -1, reason: 'v2.29.1: matchedNote 격리로 복원 재검색 블록이 사라져야 한다');
+      expect(src, contains('final result = autoCorr?.result ?? rawResult;'));
+      expect(src, isNot(contains('allowSimilar: !tryAutoCorrect')));
     });
   });
 

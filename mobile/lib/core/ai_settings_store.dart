@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'ai_vision_client.dart' show normalizeLocalChatUrl;
 import 'app_storage.dart';
 
 /// AI 판독 제공자 모드
@@ -77,10 +78,13 @@ class AiSettings {
   }
 
   /// v2.29 — 내부망 모드에서 API 키를 설정했는데 `http://` 평문으로 보내는 상태인지
+  /// v2.29.1 — 스킴 없이 `192.168.0.10:11434`만 입력해도 normalizeLocalChatUrl()이 http://를 붙여
+  ///           평문 전송하므로, 원본 문자열이 아니라 보정된 주소 기준으로 판정한다.
   bool get localApiKeyOverPlainHttp {
     if (isGemini) return false;
     if (localApiKey.trim().isEmpty) return false;
-    return effectiveLocalUrl.toLowerCase().startsWith('http://');
+    final normalized = normalizeLocalChatUrl(effectiveLocalUrl).toLowerCase();
+    return normalized.startsWith('http://');
   }
 
   /// v2.29 — AI 판독 카드 상태줄용 — 평문 키 전송 시 1줄 경고를 덧붙인다.

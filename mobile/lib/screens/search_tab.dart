@@ -251,7 +251,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     // '혼동 이웃'이 있으면 항상 '혹시 이 각인인가요?' 1탭 칩을 보여 준다. (자동 보정은 기존처럼 0건일 때만)
     // 정확 일치가 1건 이상 있어도 혼동 이웃이 있으면 '혹시 이 각인인가요?' 1탭 칩을 보여 준다 (v2.23 H7).
     var suggestions = const <ImprintSuggestion>[];
-    var result = autoCorr?.result ?? rawResult;
+    final result = autoCorr?.result ?? rawResult;
     final hasImprintInput = inputs.front.isNotEmpty || inputs.back.isNotEmpty;
     if (autoCorr == null && hasImprintInput) {
       suggestions = suggestConfusableImprints(
@@ -265,22 +265,8 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         color2: _color2,
         limit: 3,
       );
-      if (suggestions.isNotEmpty) {
-        // 후보 탐색이 공유 PillItem.matchedNote를 갱신하므로 실제 결과를 다시 계산해 메모를 복원한다.
-        // v2.29 — AI 자동 보정 경로(allowSimilar:false)의 원래 값을 그대로 유지한다.
-        result = searchLocalPillDb(
-          widget.db,
-          frontTxt: inputs.front,
-          backTxt: inputs.back,
-          color: _color,
-          shape: _shape,
-          form: _form,
-          line: inputs.effectiveLine,
-          color2: _color2,
-          allowSimilar: !tryAutoCorrect,
-          aiConfidence: _aiLastResult?.confidence,
-        );
-      }
+      // v2.29.1 — matchedNote가 결과별 복사본으로 격리되어(v2.29) 제안 칩 탐색이 실제 결과 메모를 건드리지 않는다.
+      // 같은 검색을 한 번 더 돌리던 헛스캔 제거 — rawResult(또는 autoCorr.result)를 그대로 쓴다.
     }
 
     final backNone = isBackMarkedNone(_backCtrl.text);

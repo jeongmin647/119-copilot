@@ -540,6 +540,8 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
         readCount: readings.length,
         lowConfidenceReread: lowConfidence,
         ocrWarning: ocrWarning,
+        // v2.29.1 — 1차 판독만 했을 때는 이미 대조한 firstMatches를 그대로 써서 같은 DB 대조를 두 번 하지 않는다.
+        precomputedMatches: readings.length < 2 ? firstMatches : null,
       );
     } on AiVisionException catch (e) {
       if (!mounted) return;
@@ -563,8 +565,9 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
     int readCount = 1,
     bool lowConfidenceReread = false,
     String? ocrWarning,
+    List<AiDbMatch>? precomputedMatches,
   }) {
-    final matches = [for (final g in res.pills) matchAiPillGuess(widget.db, g)];
+    final matches = precomputedMatches ?? [for (final g in res.pills) matchAiPillGuess(widget.db, g)];
     final matchedItems = <PillItem>[];
     for (final m in matches) {
       final best = m.best;

@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import '../core/ai_settings_store.dart';
 import '../core/ai_vision_client.dart';
 import '../core/app_theme.dart';
+import '../core/security_utils.dart';
 
 /// AI 설정 바텀시트 열기
 Future<void> showAiSettingsSheet(BuildContext context) {
@@ -52,6 +53,7 @@ class _AiSettingsSheetState extends State<AiSettingsSheet> {
   bool _obscureGeminiKey = true;
   bool _obscureLocalKey = true;
   bool _saving = false;
+  String? _saveError;
 
   @override
   void initState() {
@@ -87,10 +89,40 @@ class _AiSettingsSheetState extends State<AiSettingsSheet> {
     );
   }
 
+  /// v2.29.1 — 저장 전에 현재 모드의 주소·모델명을 검증한다. 문제가 있으면 오류 문구를 돌려준다.
+  String? _validateForSave(AiSettings next) {
+    if (next.provider == AiProvider.gemini) {
+      if (validGeminiModelName(next.effectiveGeminiModel) == null) {
+        return '모델명에 사용할 수 없는 문자가 있습니다. 영문·숫자·. _ - 만 입력해 주세요.';
+      }
+      return null;
+    }
+    final raw = next.localUrl.trim();
+    final lowerRaw = raw.toLowerCase();
+    final hasExplicitScheme = raw.contains('://');
+    if (hasExplicitScheme && !lowerRaw.startsWith('http://') && !lowerRaw.startsWith('https://')) {
+      return '로컬 AI 서버 주소가 올바르지 않습니다. https:// 주소 또는 내부망(사설 IP · localhost) http:// 주소를 입력해 주세요.';
+    }
+    final normalized = normalizeLocalChatUrl(raw);
+    final uri = normalized.isEmpty ? null : Uri.tryParse(normalized);
+    if (uri == null || !isAllowedHttpEndpoint(uri)) {
+      return '로컬 AI 서버 주소가 올바르지 않습니다. https:// 주소 또는 내부망(사설 IP · localhost) http:// 주소를 입력해 주세요.';
+    }
+    return null;
+  }
+
   Future<void> _save() async {
     if (_saving) return;
-    setState(() => _saving = true);
     final next = _collect();
+    final error = _validateForSave(next);
+    if (error != null) {
+      setState(() => _saveError = error);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
     final messenger = ScaffoldMessenger.maybeOf(context);
     final navigator = Navigator.of(context);
     await widget.store.save(next);
@@ -242,6 +274,33 @@ class _AiSettingsSheetState extends State<AiSettingsSheet> {
                   ],
                 ),
               ),
+              if (_saveError != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  key: const Key('ai-settings-error'),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: p.amberSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Icon(Icons.error_outline_rounded, size: 15, color: p.amberFg),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _saveError!,
+                          style: TextStyle(fontSize: 11.8, fontWeight: FontWeight.w700, color: p.amberFg, height: 1.45),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               Row(
                 children: [
@@ -310,7 +369,8 @@ class _AiSettingsSheetState extends State<AiSettingsSheet> {
   }
 
   List<Widget> _buildLocalFields(AppPalette p) {
-    final urlText = _localUrlCtrl.text.trim().toLowerCase();
+    // v2.29.1 — 스킴 없이 사설 IP만 입력해도 normalizeLocalChatUrl()이 http://를 붙이므로 보정된 주소로 경고한다.
+    final urlText = normalizeLocalChatUrl(_localUrlCtrl.text).toLowerCase();
     final showPlainHttpKeyWarning = _localKeyCtrl.text.trim().isNotEmpty && urlText.startsWith('http://');
     return [
       _fieldLabel(p, '로컬 AI 서버 주소 (OpenAI 호환)'),

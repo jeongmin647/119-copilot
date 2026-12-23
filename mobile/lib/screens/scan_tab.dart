@@ -47,6 +47,8 @@ Uint8List _encodeRgbaToJpeg(Uint8List rgba, int width, int height, int quality) 
     width: width,
     height: height,
     bytes: rgba.buffer,
+    // v2.29.1 — ByteData.buffer.asUint8List(offset, len)의 시작 오프셋을 명시한다.
+    bytesOffset: rgba.offsetInBytes,
     order: img.ChannelOrder.rgba,
   );
   return img.encodeJpg(image, quality: quality);
