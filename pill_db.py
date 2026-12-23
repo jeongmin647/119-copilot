@@ -798,28 +798,583 @@ def find_auto_corrected_imprint_match(front_txt: str = "", back_txt: str = "", c
     }
 
 
-def search_local_drug_by_name(drug_query: str):
-    if not PILL_DB or not drug_query:
-        return []
+# ==========================================
+# 약품명 매칭 규칙 — 모바일 앱(pill_engine.dart)의 처방전·약품명 검색 규칙을 파이썬으로 이식
+#  ① 영문 알파벳 약자 → 한글 발음 표기 변환 (PMS→피엠에스 · JW→제이더블유 · SK→에스케이 · KT&G→케이티앤지)
+#  ② 한글 발음 표기 ↔ 영문 약자 정규 키 대조 (rx_canonical_name_key)
+#  ③ 용량 단위 통일(mg→밀리그램) · 용량 명시 시 해당 용량 우선 정렬
+#  ④ 정확(정규화) 일치 0건일 때만 한글 초/중/종성 분해 모음 1자 오독 보정
+#     → 결과는 항상 similar_name=True ('유사 이름 · 확인 필요', 절대 '이름 일치'로 표시하지 않음)
+# ==========================================
+RX_PATH_NAME = "이름 일치"
+RX_PATH_SIMILAR_NAME = "유사 이름 · 확인 필요"
 
-    q_full = re.sub(r"\s+", "", drug_query).lower()
-    q_short = re.sub(r"\s+", "", simplify_drug_keyword(drug_query)).lower()
+# 영문 알파벳 한 글자 → 한글 발음 표기
+RX_LATIN_LETTER_TO_KOREAN = {
+    "a": "에이", "b": "비", "c": "씨", "d": "디", "e": "이", "f": "에프",
+    "g": "지", "h": "에이치", "i": "아이", "j": "제이", "k": "케이", "l": "엘",
+    "m": "엠", "n": "엔", "o": "오", "p": "피", "q": "큐", "r": "알", "s": "에스",
+    "t": "티", "u": "유", "v": "브이", "w": "더블유", "x": "엑스", "y": "와이", "z": "제트",
+}
+
+# 한글 발음 표기 → 영문 알파벳 한 글자 (역변환 · 긴 표기부터 검사)
+RX_KOREAN_LETTER_TO_LATIN = {
+    "에이": "a", "비": "b", "씨": "c", "디": "d", "이": "e", "에프": "f",
+    "지": "g", "에이치": "h", "아이": "i", "제이": "j", "케이": "k", "엘": "l",
+    "엠": "m", "엔": "n", "오": "o", "피": "p", "큐": "q", "알": "r", "에스": "s",
+    "티": "t", "유": "u", "브이": "v", "더블유": "w", "엑스": "x", "와이": "y", "제트": "z",
+}
+_RX_KOREAN_LETTER_KEYS = sorted(RX_KOREAN_LETTER_TO_LATIN.keys(), key=len, reverse=True)
+
+# 일반 글자 변환으로 표현되지 않는 영문 약자 ↔ 한글 표기 예외
+_RX_SPECIAL_LATIN_ABBREV_TO_KOREAN = {"ktg": "케이티앤지"}
+_RX_SPECIAL_KOREAN_ABBREV_TO_LATIN = {"케이티앤지": "ktg", "케이티지": "ktg"}
+
+_RX_MG_RE = re.compile(r"([0-9.]+)(mg|㎎)")
+_RX_MCG_RE = re.compile(r"([0-9.]+)(mcg|㎍)")
+_RX_ML_RE = re.compile(r"([0-9.]+)(ml|㎖)")
+_RX_G_RE = re.compile(r"([0-9.]+)g")
+_RX_LATIN_RUN_RE = re.compile(r"[a-z]+")
+_RX_FORM_WORD_RE = re.compile(
+    r"(필름코팅정|당의정|나정|서방정|장용정|구강붕해정|츄어블정|연질캡슐|경질캡슐|정|캡슐|시럽|산|액)(?=[0-9]|$)"
+)
+_RX_CORE_DOSE_RE = re.compile(
+    r"\d+(?:\.\d+)?(?:/\d+(?:\.\d+)?)?(?:밀리그램|마이크로그램|밀리리터|그램|%)"
+)
+_RX_STRIP_DOSE_RE = re.compile(
+    r"\s*[0-9.]+\s*(밀리그램|밀리그람|그램|그람|밀리리터|마이크로그램|마이크로그람|mg|㎎|mcg|㎍|ml|㎖|g)\b.*$",
+    re.IGNORECASE,
+)
+_RX_DOSE_TOKEN_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(?:/\s*)?(\d+(?:\.\d+)?)?\s*"
+    r"(밀리그램|밀리그람|마이크로그램|마이크로그람|그램|그람|밀리리터|mg|mcg|㎍|㎎|㎖|g|ml|%)",
+    re.IGNORECASE,
+)
+_HANGUL_SYLLABLE_BASE = 0xAC00
+_HANGUL_SYLLABLE_LAST = 0xD7A3
+
+# 혼동 모음(중성) 그룹 (ㅣ↔ㅏ↔ㅓ↔ㅕ↔ㅑ · ㅗ↔ㅜ↔ㅛ↔ㅠ · ㅐ↔ㅔ↔ㅒ↔ㅖ · ㅚ↔ㅙ↔ㅞ 등)
+# 중성 인덱스: 0:ㅏ 1:ㅐ 2:ㅑ 3:ㅒ 4:ㅓ 5:ㅔ 6:ㅕ 7:ㅖ 8:ㅗ 9:ㅘ 10:ㅙ 11:ㅚ 12:ㅛ
+#              13:ㅜ 14:ㅝ 15:ㅞ 16:ㅟ 17:ㅠ 18:ㅡ 19:ㅢ 20:ㅣ
+_RX_VOWEL_CONFUSION_GROUPS = [
+    [20, 0, 4, 6, 2],   # ㅣ ↔ ㅏ ↔ ㅓ ↔ ㅕ ↔ ㅑ
+    [8, 13, 12, 17],    # ㅗ ↔ ㅜ ↔ ㅛ ↔ ㅠ
+    [1, 5, 3, 7],       # ㅐ ↔ ㅔ ↔ ㅒ ↔ ㅖ
+    [18, 4, 20],        # ㅡ ↔ ㅓ ↔ ㅣ
+    [11, 10, 15],       # ㅚ ↔ ㅙ ↔ ㅞ
+    [9, 10, 14, 15],    # ㅘ ↔ ㅙ ↔ ㅝ ↔ ㅞ
+    [16, 20],           # ㅟ ↔ ㅣ
+    [19, 20, 1, 5],     # ㅢ ↔ ㅣ ↔ ㅐ ↔ ㅔ
+]
+
+
+def _normalize_rx_base(s) -> str:
+    """괄호 성분명 제거 · 공백 제거 · 소문자 · 기호 제거 · 용량 단위 통일(밀리그람→밀리그램, mg→밀리그램)."""
+    x = str(s or "").split("(")[0].strip().lower()
+    x = re.sub(r"\s+", "", x)
+    x = x.replace("&", "")  # KT&G → ktg
+    x = x.replace("밀리그람", "밀리그램")
+    x = x.replace("마이크로그람", "마이크로그램")
+    x = _RX_MG_RE.sub(r"\1밀리그램", x)
+    x = _RX_MCG_RE.sub(r"\1마이크로그램", x)
+    x = _RX_ML_RE.sub(r"\1밀리리터", x)
+    x = _RX_G_RE.sub(r"\1그램", x)
+    return x
+
+
+def _rx_latin_run_to_korean(m) -> str:
+    run = m.group(0)
+    special = _RX_SPECIAL_LATIN_ABBREV_TO_KOREAN.get(run)
+    if special:
+        return special
+    return "".join(RX_LATIN_LETTER_TO_KOREAN.get(c, c) for c in run)
+
+
+def normalize_rx_drug_name(s) -> str:
+    """약품명 비교용 정규화: 괄호 성분명 제거 · 공백 제거 · 소문자 · 용량 단위 통일.
+
+    영문 약자(알파벳 연속)를 한글 발음 표기로 자동 변환 (PMS→피엠에스, KT&G→케이티앤지).
+    """
+    x = _normalize_rx_base(s)
+    return _RX_LATIN_RUN_RE.sub(_rx_latin_run_to_korean, x)
+
+
+def rx_canonical_name_key(s) -> str:
+    """영문 약자 ↔ 한글 표기를 같은 기준으로 비교하기 위한 정규 키.
+
+    - 한글 발음 표기 연속 2글자 이상(피엠에스·에스케이·엘지 등)을 영문으로 되돌리고 영문은 소문자로 유지한다.
+      'PMS리스페리돈정 0.5mg' · 'pms 리스페리돈정 0.5mg' · '피엠에스리스페리돈정0.5밀리그램' → 같은 키
+    """
+    x = _normalize_rx_base(s)
+    for ko, en in _RX_SPECIAL_KOREAN_ABBREV_TO_LATIN.items():
+        if ko in x:
+            x = x.replace(ko, en)
+    out = []
+    i = 0
+    n = len(x)
+    while i < n:
+        j = i
+        latin = []
+        while j < n:
+            matched = None
+            for k in _RX_KOREAN_LETTER_KEYS:
+                if x.startswith(k, j):
+                    matched = k
+                    break
+            if matched is None:
+                break
+            latin.append(RX_KOREAN_LETTER_TO_LATIN[matched])
+            j += len(matched)
+        if len(latin) >= 2:
+            out.append("".join(latin))
+            i = j
+        elif j > i:
+            # 1글자짜리 발음 표기는 원문 유지 (에이·에이치 같은 표기를 쪼개지 않는다)
+            out.append(x[i:j])
+            i = j
+        else:
+            out.append(x[i])
+            i += 1
+    return "".join(out)
+
+
+def _strip_form_words(normalized: str) -> str:
+    """제형 접미사(정 · 캡슐 등)를 떼어 비교하기 위한 정규화: 제형 단어가 숫자 앞/끝에 붙은 경우만 제거."""
+    return _RX_FORM_WORD_RE.sub("", normalized)
+
+
+def _rx_core_match_key(canonical_key: str) -> str:
+    """정규 키에서 용량 표기(예: 0.5밀리그램 · 16/12.5밀리그램 · 5%)와 제형 접미사를 뗀 핵심 키."""
+    x = _RX_CORE_DOSE_RE.sub("", canonical_key)
+    return _strip_form_words(x)
+
+
+def strip_rx_dose(raw: str) -> str:
+    """용량 표기(숫자 + 단위)를 떼어 낸 이름. 예: '타이레놀정500밀리그램' → '타이레놀정', '타이레놀 500mg' → '타이레놀'."""
+    s = str(raw or "").split("(")[0].strip()
+    return _RX_STRIP_DOSE_RE.sub("", s).strip()
+
+
+def _rx_dose_unit_class(unit: str) -> str:
+    u = str(unit or "").lower()
+    if u in ("mg", "밀리그램", "밀리그람", "㎎"):
+        return "mg"
+    if u in ("mcg", "마이크로그램", "마이크로그람", "㎍"):
+        return "mcg"
+    if u in ("g", "그램", "그람"):
+        return "g"
+    if u in ("ml", "밀리리터", "㎖"):
+        return "ml"
+    if u == "%":
+        return "%"
+    return u
+
+
+def _rx_canonical_num(raw: str) -> str:
+    try:
+        v = float(raw)
+    except (TypeError, ValueError):
+        return raw
+    if v == int(v):
+        return str(int(v))
+    return str(v)
+
+
+def dose_tokens_of(text) -> list:
+    """문자열에 적힌 함량 토큰을 정규화한다 (예: '500mg' → '500mg', '16/12.5밀리그램' → ['16mg','12.5mg'])."""
+    out = []
+    for m in _RX_DOSE_TOKEN_RE.finditer(str(text or "")):
+        unit = _rx_dose_unit_class(m.group(3) or "")
+        n1 = _rx_canonical_num(m.group(1))
+        tok1 = f"{n1}{unit}"
+        if tok1 not in out:
+            out.append(tok1)
+        g2 = m.group(2)
+        if g2:
+            n2 = _rx_canonical_num(g2)
+            tok2 = f"{n2}{unit}"
+            if tok2 not in out:
+                out.append(tok2)
+    return out
+
+
+def _is_hangul_syllable(ch: str) -> bool:
+    if not ch or len(ch) != 1:
+        return False
+    c = ord(ch)
+    return _HANGUL_SYLLABLE_BASE <= c <= _HANGUL_SYLLABLE_LAST
+
+
+def _hangul_parts_of(ch: str):
+    """한글 음절을 초성(0~18) · 중성(0~20) · 종성(0~27)으로 분해한다."""
+    if not ch or len(ch) != 1:
+        return None
+    c = ord(ch)
+    if c < _HANGUL_SYLLABLE_BASE or c > _HANGUL_SYLLABLE_LAST:
+        return None
+    idx = c - _HANGUL_SYLLABLE_BASE
+    return (idx // 588, (idx % 588) // 28, idx % 28)
+
+
+def _rx_is_confused_vowel_pair(a: int, b: int) -> bool:
+    if a == b:
+        return False
+    for g in _RX_VOWEL_CONFUSION_GROUPS:
+        if a in g and b in g:
+            return True
+    return False
+
+
+def _rx_fuzzy_tier(a: str, b: str) -> int:
+    """유사 이름 보정 티어. 0 = 같은 초성·종성에서 혼동 모음(중성)만 1자 다름(모든 자음 일괄),
+    1 = 기존 편집거리 1(한글 1글자 치환·삽입·삭제), -1 = 보정 대상 아님.
+    """
+    if a == b:
+        return -1  # 정확 일치는 정확 일치 단계에서 찾는다
+    la = len(a)
+    lb = len(b)
+    if abs(la - lb) > 1:
+        return -1
+    if la == lb:
+        diff = -1
+        for i in range(la):
+            if a[i] != b[i]:
+                if diff >= 0:
+                    return -1
+                diff = i
+        if diff < 0:
+            return -1
+        pa = _hangul_parts_of(a[diff])
+        pb = _hangul_parts_of(b[diff])
+        if pa is None or pb is None:
+            return -1
+        if pa[0] == pb[0] and pa[2] == pb[2] and pa[1] != pb[1]:
+            # 같은 초성·종성 · 중성(모음)만 다르면 모든 자음에서 허용 (혼동 모음 그룹은 최우선)
+            return 0 if _rx_is_confused_vowel_pair(pa[1], pb[1]) else 1
+        return 1  # 기존 편집거리 1 (한글 1글자 치환 · 자음/종성 차이 포함)
+    short, long = (a, b) if la < lb else (b, a)
+    i = 0
+    j = 0
+    skipped = False
+    while i < len(short) and j < len(long):
+        if short[i] == long[j]:
+            i += 1
+            j += 1
+            continue
+        if skipped:
+            return -1
+        if not _is_hangul_syllable(long[j]):
+            return -1
+        skipped = True
+        j += 1
+    if not skipped and j < len(long):
+        if not _is_hangul_syllable(long[j]):
+            return -1
+    return 1
+
+
+# DB 목록별 정규 키 캐시 — 25,551건을 매번 변환하지 않는다.
+_RX_KEY_CACHE = {"db": None, "canonical": [], "canonical_stripped": [], "canonical_core": []}
+
+
+def _rx_keys_of(db):
+    if _RX_KEY_CACHE["db"] is db and len(_RX_KEY_CACHE["canonical"]) == len(db):
+        return _RX_KEY_CACHE
+    canonical = []
+    stripped = []
+    core = []
+    for it in db:
+        k = rx_canonical_name_key(it.get("ITEM_NAME") or "")
+        canonical.append(k)
+        stripped.append(_strip_form_words(k))
+        core.append(_rx_core_match_key(k))
+    _RX_KEY_CACHE.update({
+        "db": db,
+        "canonical": canonical,
+        "canonical_stripped": stripped,
+        "canonical_core": core,
+    })
+    return _RX_KEY_CACHE
+
+
+def _rx_norm_name_of(item) -> str:
+    v = item.get("_rx_norm_name")
+    if v is None:
+        v = normalize_rx_drug_name(item.get("ITEM_NAME") or "")
+        item["_rx_norm_name"] = v
+    return v
+
+
+def _rx_norm_stripped_of(item) -> str:
+    v = item.get("_rx_norm_stripped")
+    if v is None:
+        v = _strip_form_words(_rx_norm_name_of(item))
+        item["_rx_norm_stripped"] = v
+    return v
+
+
+def _empty_name_result() -> dict:
+    return {"items": [], "total_count": 0, "similar_name": False}
+
+
+def _search_drug_by_name_full(db, drug_query: str, limit: int = 4) -> dict:
+    """약품명·성분명 부분 일치 검색 (기존 search_local_drug_by_name 의 규칙)."""
+    if not db or not drug_query:
+        return _empty_name_result()
+    q_full = re.sub(r"\s+", "", str(drug_query)).lower()
+    q_short = re.sub(r"\s+", "", simplify_drug_keyword(str(drug_query))).lower()
     keywords = [q_full] if q_full == q_short else [q_full, q_short]
 
     matched = []
+    order = 0
     for kw in keywords:
         if not kw:
             continue
-        for item in PILL_DB:
-            nm = item["_name_norm"]
+        for item in db:
+            nm = item.get("_name_norm")
+            if nm is None:
+                nm = re.sub(r"\s+", "", str(item.get("ITEM_NAME") or "")).lower()
             if kw in nm:
                 rank = 0 if nm.startswith(kw) else 1
-                matched.append(((rank, len(nm)), item))
+                matched.append(((rank, len(nm), order), item))
+                order += 1
         if matched:
             break
-
     matched.sort(key=lambda x: x[0])
-    return [x[1] for x in matched[:4]]
+    return {
+        "items": [x[1] for x in matched[:limit]],
+        "total_count": len(matched),
+        "similar_name": False,
+    }
+
+
+def _search_rx_by_name_canonical(db, query: str, limit: int = 40) -> dict:
+    """영문↔한글 약자·용량 단위·괄호 차이까지 정규 키로 맞추는 이름 대조."""
+    q_key = rx_canonical_name_key(query)
+    if not q_key:
+        return _empty_name_result()
+    keys = _rx_keys_of(db)["canonical"]
+    matched = []
+    for i, item in enumerate(db):
+        k = keys[i]
+        if q_key not in k:
+            continue
+        rank = 0 if k.startswith(q_key) else 1
+        matched.append(((rank, len(k), i), item))
+    matched.sort(key=lambda x: x[0])
+    return {
+        "items": [x[1] for x in matched[:limit]],
+        "total_count": len(matched),
+        "similar_name": False,
+    }
+
+
+def _rx_dose_matches_for_fuzzy(query_raw: str, item) -> bool:
+    """유사 이름 보정에서 입력 약품명 용량과 DB 품목 용량이 맞는지."""
+    q_doses = dose_tokens_of(query_raw)
+    if not q_doses:
+        return True
+    item_doses = dose_tokens_of(item.get("ITEM_NAME") or "")
+    return all(t in item_doses for t in q_doses)
+
+
+def _search_rx_drug_name_fuzzy(db, raw: str, limit: int = 5) -> dict:
+    """정확(정규화) 일치 0건일 때만 실행하는 유사 이름 1글자 오독 보정 (Fuzzy fallback).
+
+    - 보수적 조건: 약품명 핵심 길이 4자 이상, 편집거리 1 이하(한글 1자 · 모든 자음의 중성 모음 오독 포함),
+      용량 토큰 일치, 괄호 성분명 제외.
+    - 결과는 항상 similar_name=True → 호출부에서 '유사 이름 · 확인 필요'로 표시(절대 '이름 일치'로 표시하지 않음).
+    """
+    q_full_key = rx_canonical_name_key(raw)
+    q_stripped_key = _strip_form_words(q_full_key)
+    q_core_key = _rx_core_match_key(q_full_key)
+    # 보수적 조건 — 용량·제형을 뗀 제품명 핵심이 4자 이상이어야 한다.
+    if len(q_core_key) < 4 or len(q_full_key) < 4:
+        return _empty_name_result()
+    keys = _rx_keys_of(db)
+    hits = []
+    for i, item in enumerate(db):
+        if not _rx_dose_matches_for_fuzzy(raw, item):
+            continue
+        k = keys["canonical"][i]
+        if len(k) < 4:
+            continue
+        tier = _rx_fuzzy_tier(q_full_key, k)
+        if tier < 0 and len(q_stripped_key) >= 4:
+            # 제형 접미사(정 등)가 빠진 검색어 보정 (예: 'PMS리스페라돈 0.5mg' → '...리스페리돈정0.5밀리그램')
+            tier = _rx_fuzzy_tier(q_stripped_key, keys["canonical_stripped"][i])
+        if tier < 0:
+            # 용량 표기가 없는 검색어도 핵심 이름으로 비교 (예: '피엠에스리스페라돈' → '피엠에스리스페리돈정...')
+            k_core = keys["canonical_core"][i]
+            if len(k_core) >= 4:
+                tier = _rx_fuzzy_tier(q_core_key, k_core)
+        if tier < 0:
+            continue
+        length_penalty = 0 if len(k) == len(q_full_key) else 1
+        hits.append((tier, length_penalty, i, item))
+    if not hits:
+        return _empty_name_result()
+    hits.sort(key=lambda x: (x[0], x[1], x[2]))
+    return {
+        "items": [x[3] for x in hits[:limit]],
+        "total_count": len(hits),
+        "similar_name": True,
+    }
+
+
+def _rerank_rx_candidates(raw: str, res: dict, limit: int) -> dict:
+    """후보 목록을 입력 약품명과의 유사도 순 · 용량 일치 우선으로 다시 정렬한다."""
+    items = res.get("items") or []
+    if len(items) <= 1:
+        return {
+            "items": list(items[:limit]),
+            "total_count": res.get("total_count", len(items)),
+            "similar_name": bool(res.get("similar_name", False)),
+        }
+    target = normalize_rx_drug_name(raw)
+    target_stripped = _strip_form_words(target)
+    q_doses = dose_tokens_of(raw)
+    scored = []
+    for i, it in enumerate(items):
+        name = _rx_norm_name_of(it)
+        name_stripped = _rx_norm_stripped_of(it)
+        if name == target:
+            score = 0
+        elif name_stripped == target_stripped:
+            score = 1
+        elif name.startswith(target) or name_stripped.startswith(target_stripped):
+            score = 2
+        elif target in name or target_stripped in name_stripped:
+            score = 3
+        elif target_stripped and (target_stripped in name or target_stripped in name_stripped):
+            score = 4
+        else:
+            score = 5
+        dose_penalty = 0
+        if q_doses:
+            item_doses = dose_tokens_of(it.get("ITEM_NAME") or "")
+            if not all(t in item_doses for t in q_doses):
+                dose_penalty = 1
+        scored.append((dose_penalty, score, i, it))
+    scored.sort(key=lambda x: (x[0], x[1], x[2]))
+    return {
+        "items": [x[3] for x in scored[:limit]],
+        "total_count": res.get("total_count", len(items)),
+        "similar_name": bool(res.get("similar_name", False)),
+    }
+
+
+def _rx_search_one(db, query: str, scan_limit: int):
+    """한 가지 검색어로 이름 검색(빠른 nameNorm 부분 일치) → 없으면 정규 키(영문↔한글 약자·용량 단위) 대조."""
+    if not query:
+        return None
+    res = _search_drug_by_name_full(db, query, limit=scan_limit)
+    if res["total_count"] > 0:
+        return res
+    res = _search_rx_by_name_canonical(db, query, limit=scan_limit)
+    if res["total_count"] > 0:
+        return res
+    return None
+
+
+def _search_drug_name_exact(db, raw: str, scan_limit: int = 40):
+    """정확(정규화) 일치 단계: 후보 검색어를 순서대로 줄여 가며 첫 매칭을 돌려준다."""
+    norm = normalize_rx_drug_name(raw)
+    no_space = re.sub(r"\s+", "", raw)
+    dose_stripped_norm = strip_rx_dose(norm)
+    dose_stripped_raw = strip_rx_dose(raw)
+    short_raw = simplify_drug_keyword(raw)
+    short_norm = normalize_rx_drug_name(short_raw)
+    first_token = re.split(r"\s+", raw)[0] if raw else ""
+    before_paren = raw.split("(")[0].strip()
+
+    # 정규화(용량 단위 통일 + 영문 약자→한글 표기)를 먼저 시도해
+    #   'PMS리스페리돈정 0.5mg' / 'pms 리스페리돈정 0.5mg' → '피엠에스리스페리돈정0.5밀리그램' 정확 일치를 잡는다.
+    queries = [
+        norm,
+        raw,
+        no_space,
+        dose_stripped_norm,
+        dose_stripped_raw,
+        short_norm,
+        short_raw,
+        first_token,
+        before_paren,
+    ]
+    seen = set()
+    for q in queries:
+        qq = str(q or "").strip()
+        if not qq or qq in seen:
+            continue
+        seen.add(qq)
+        res = _rx_search_one(db, qq, scan_limit)
+        if res is not None and res["total_count"] > 0:
+            return {"query": qq, "result": res}
+    return None
+
+
+def search_drug_name_by_rules(db, query: str, limit: int = 5, scan_limit: int = 40) -> dict:
+    """처방전·약봉투 약품명 1개를 오프라인 DB에서 대조한다 (모바일 앱 searchDrugNameByRules 이식).
+
+    - 입력: db(낱알 DB 목록) · query(처방전에 적힌 약품명) · limit(최대 후보 수)
+    - 반환: {"items": [...], "total_count": N, "similar_name": bool}
+      · similar_name=True 이면 호출부는 절대 '이름 일치'로 표시하지 않고 '유사 이름 · 확인 필요'(주황)로 표시한다.
+    """
+    raw = str(query or "").strip()
+    if not raw or not db:
+        return _empty_name_result()
+    exact = _search_drug_name_exact(db, raw, scan_limit=scan_limit)
+    if exact is not None:
+        return _rerank_rx_candidates(raw, exact["result"], limit)
+    return _search_rx_drug_name_fuzzy(db, raw, limit=limit)
+
+
+def search_drug_name_match(db, query: str, limit: int = 40) -> dict:
+    """수동 '약품명 검색' 통합 검색 (모바일 앱 searchDrugNameMatch 이식).
+
+    처방전 [search_drug_name_by_rules] 와 같은 매칭 규칙(영문 약자 ↔ 한글 발음 표기 · 용량 단위 통일 ·
+    용량 우선 정렬 · 정확 일치 0건일 때만 유사 이름 1글자 보정)을 쓰면서,
+    기존 일반 부분 일치(검색어 그대로 + 제형·용량을 뗀 키워드) 결과도 합집합으로 유지한다.
+    · similar_name=True 면 호출부는 절대 '이름 일치'로 표시하지 않고 '유사 이름 · 확인 필요'(주황)로 표시한다.
+    """
+    raw = str(query or "").strip()
+    if not raw or not db:
+        return _empty_name_result()
+    # 합집합·건수 계산을 정확히 하기 위해 내부 스캔 상한은 DB 전체 크기로 둔다.
+    scan_limit = max(40, len(db))
+    exact = _search_drug_name_exact(db, raw, scan_limit=scan_limit)
+    if exact is None:
+        return _search_rx_drug_name_fuzzy(db, raw, limit=limit)
+    merged = list(exact["result"]["items"])
+    if exact["query"] != raw:
+        plain = _search_drug_by_name_full(db, raw, limit=scan_limit)
+        if plain["items"]:
+            seen = {id(it) for it in merged}
+            union = list(merged)
+            for it in plain["items"]:
+                if id(it) not in seen:
+                    seen.add(id(it))
+                    union.append(it)
+            merged = union
+    merged_res = {
+        "items": merged,
+        "total_count": len(merged),
+        "similar_name": bool(exact["result"].get("similar_name", False)),
+    }
+    return _rerank_rx_candidates(raw, merged_res, limit)
+
+
+def search_local_drug_by_name_result(drug_query: str, limit: int = 4) -> dict:
+    """PILL_DB 기준 약품명 통합 검색 결과(상태값 포함).
+
+    반환: {"items": [...], "total_count": N, "similar_name": bool}
+    """
+    return search_drug_name_match(PILL_DB, drug_query, limit=limit)
+
+
+def search_local_drug_by_name(drug_query: str):
+    """하위 호환 래퍼 — 약품명 통합 검색 결과의 상위 4건 목록만 돌려준다."""
+    return search_local_drug_by_name_result(drug_query, limit=4)["items"]
 
 def _pill_notes(items, limit: int = 50) -> list:
     return [str(it.get("_matched_note", "") or "") for it in (items or [])[:limit]]

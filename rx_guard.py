@@ -190,10 +190,28 @@ def render_rx_read_status(status_info: dict, has_manual_drugs: bool = False):
         )
 
 
-def build_rx_ai_read_rows(drugs: list, rx_db_map: dict, status_info: dict = None):
-    """📄 처방전: AI가 읽은 약품 목록과 DB 이름 일치 근거 행을 만든다."""
+def _rx_similar_drugs(drugs: list, rx_match_map: dict = None) -> list:
+    """유사 이름(1글자 오독 보정) 결과만으로 찾은 약품명 목록 — 절대 '이름 일치'로 세지 않는다."""
+    if not isinstance(rx_match_map, dict):
+        return []
+    out = []
+    for d in (drugs or []):
+        info = rx_match_map.get(d)
+        if isinstance(info, dict) and info.get("similar_name"):
+            out.append(d)
+    return out
+
+
+def build_rx_ai_read_rows(drugs: list, rx_db_map: dict, status_info: dict = None, rx_match_map: dict = None):
+    """📄 처방전: AI가 읽은 약품 목록과 DB 이름 일치 근거 행을 만든다.
+
+    모바일 앱(pill_engine.dart) 규칙 이식 — 영문 약자 변환·용량 우선 대조·1글자 오독 보정(유사 이름)을 반영한다.
+    유사 이름 후보는 '이름 일치'가 아니라 '유사 이름 · 확인 필요'로 따로 표시한다.
+    """
     drugs = drugs or []
     matched = sum(1 for d in drugs if rx_db_map.get(d))
+    similar = _rx_similar_drugs(drugs, rx_match_map)
+    exact_matched = matched - len(similar)
     rows = []
     if isinstance(status_info, dict):
         _st = status_info.get("state")
@@ -201,21 +219,45 @@ def build_rx_ai_read_rows(drugs: list, rx_db_map: dict, status_info: dict = None
             rows.append(("판독 상태", f"⛔ {RX_UNREADABLE_MESSAGE}"))
         elif _st == "partial":
             rows.append(("판독 상태", "⚠️ 일부만 확인 — 확인된 약품 외 미확인/판독 불가 약품 가능성 있음"))
+    if drugs:
+        if similar:
+            db_line = (
+                f"식약처 DB 정확 일치 {exact_matched}/{len(drugs)}개 · "
+                f"⚠️ 유사 이름 · 확인 필요 {len(similar)}개 (1글자 오독 보정)"
+            )
+        else:
+            db_line = f"식약처 DB 이름 일치 {matched}/{len(drugs)}개"
+    else:
+        db_line = "대조할 약품명 없음"
     rows.extend([
         ("읽은 약품", f"{len(drugs)}개 · " + (" · ".join(drugs) if drugs else "없음")),
-        ("DB 대조", f"식약처 DB 이름 일치 {matched}/{len(drugs)}개" if drugs else "대조할 약품명 없음"),
+        ("DB 대조", db_line),
     ])
+    if similar:
+        rows.append((
+            "유사 이름 후보",
+            f"⚠️ {' · '.join(similar)} — 1글자 오독 보정 후보 · 실물 각인·포장으로 직접 확인",
+        ))
     return rows
 
 
 
-def calc_rx_confidence(rx_drugs: list, rx_db_map: dict):
-    """처방전 탭: 인식된 약품명의 식약처 DB 매칭 커버리지로 확신도 배지 문구를 만든다."""
+def calc_rx_confidence(rx_drugs: list, rx_db_map: dict, rx_match_map: dict = None):
+    """처방전 탭: 인식된 약품명의 식약처 DB 매칭 커버리지로 확신도 배지 문구를 만든다.
+
+    유사 이름(1글자 오독 보정) 후보만 있는 약품은 '이름 일치'로 표시하지 않고 amber(확인 필요)로 표시한다.
+    """
     if not rx_drugs:
         return "red", "⚠️ 불확실 · 약품명이 인식되지 않았습니다"
     unmatched = [d for d in rx_drugs if not rx_db_map.get(d)]
     if unmatched:
         return "red", f"⚠️ 불확실 · DB 미매칭 약품 {len(unmatched)}개 — 약품명 철자를 확인하세요"
+    similar = _rx_similar_drugs(rx_drugs, rx_match_map)
+    if similar:
+        exact_n = len(rx_drugs) - len(similar)
+        if exact_n == 0:
+            return "amber", f"⚠️ 유사 이름 후보 · 확인 필요 — 1글자 오독 보정 {len(similar)}개 · 실물 각인·포장 확인"
+        return "amber", f"⚠️ 유사 이름 후보 {len(similar)}개 · 확인 필요 (정확 일치 {exact_n}개)"
     if len(rx_drugs) == 1 and len(rx_db_map.get(rx_drugs[0], [])) == 1:
         return "green", "✅ 확정에 가까움 · DB 1건 일치"
     return "green", f"✅ 약품 {len(rx_drugs)}개 모두 식약처 DB와 이름 일치"

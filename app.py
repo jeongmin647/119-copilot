@@ -476,35 +476,41 @@ if st.session_state["current_view"] == "HOME":
                 break
 
         _db_all = PILL_DB or []
-        _hq_scored = []
-        for _it in _db_all:
-            _nm = str(_it.get("ITEM_NAME") or "")
-            _cls = str(_it.get("CLASS_NAME") or "")
-            _nm_l = _nm.lower()
-            _cls_l = _cls.lower()
-            _hit_rank = None
-            for _ti, _t in enumerate(_hq_terms):
-                if _nm_l.startswith(_t):
-                    _hit_rank = (0, _ti, len(_nm))
-                    break
-                if _t in _nm_l:
-                    _hit_rank = (1, _ti, len(_nm))
-                    break
-                if _t in _cls_l:
-                    _hit_rank = (2, _ti, len(_nm))
-                    break
-            if _hit_rank is not None:
-                _hq_scored.append((_hit_rank, _it))
-
-        _hq_scored.sort(key=lambda x: x[0])
-        _hq_items = [x[1] for x in _hq_scored]
+        # 모바일 앱과 같은 통합 약품명 매칭(영문 약자↔한글 · 용량 우선 정렬 · 1글자 모음 오독 보정)
+        _hq_res = search_drug_name_match(_db_all, home_q, limit=40)
+        _hq_similar = bool(_hq_res.get("similar_name"))
+        _hq_items = list(_hq_res.get("items") or [])
+        _hq_total = int(_hq_res.get("total_count") or 0)
+        if not _hq_similar:
+            # 기존 분류명(CLASS_NAME) 부분 일치는 약품명 결과 뒤에 합집합으로 유지한다.
+            _seen_hq = {id(_it) for _it in _hq_items}
+            _hq_class_items = []
+            for _it in _db_all:
+                _cls_l = str(_it.get("CLASS_NAME") or "").lower()
+                if not _cls_l:
+                    continue
+                for _t in _hq_terms:
+                    if _t and _t in _cls_l:
+                        if id(_it) not in _seen_hq:
+                            _seen_hq.add(id(_it))
+                            _hq_class_items.append(_it)
+                        break
+            _hq_items.extend(_hq_class_items)
+            _hq_total += len(_hq_class_items)
 
         _rf_names = list(_hq_terms) + [str(_it.get("ITEM_NAME") or "") for _it in _hq_items[:5]]
         _rf_fired = render_redflag_alerts(_rf_names, _hq_items[:5], prefix="home_rf")
 
         if _hq_items:
             _show_limit = 20 if st.session_state.get("home_quick_more", False) else 8
-            st.caption(f"📋 식약처 DB 검색 결과: 총 {len(_hq_items):,}건 중 상위 {min(len(_hq_items), _show_limit)}건")
+            if _hq_similar:
+                render_confidence_badge(
+                    "amber",
+                    f"⚠️ {RX_PATH_SIMILAR_NAME} — 1글자 오독 보정 후보 · 실물 각인·포장으로 직접 확인",
+                )
+                st.caption(f"📋 식약처 DB 유사 이름 후보: 총 {_hq_total:,}건 중 상위 {min(len(_hq_items), _show_limit)}건 · 정확 일치 아님")
+            else:
+                st.caption(f"📋 식약처 DB 검색 결과: 총 {_hq_total:,}건 중 상위 {min(len(_hq_items), _show_limit)}건")
             for _idx_h, _it in enumerate(_hq_items[:_show_limit], start=1):
                 with st.container(border=True, key=f"ems-card-home-q-{_idx_h}"):
                     _hc1, _hc2 = st.columns([1, 4])
@@ -1070,6 +1076,34 @@ if selected_tab == TAB_PILL:
                         use_container_width=True,
                     )
 
+        # 다중 스캔 — 약품명 빠른 검색/대조 (모바일 앱과 같은 규칙: 영문 약자↔한글 · 용량 우선 정렬 · 1글자 모음 오독 보정)
+        with st.expander(
+            "🔎 다중 스캔 — 약품명 빠른 검색/대조 (사진 없이 바로 조회)",
+            expanded=bool(st.session_state.get("pouch_quick_name_query")),
+        ):
+            _pq_query = st.text_input(
+                "약품명 일부 입력 (예: 타이레놀, PMS, 피마솔로정 30mg)",
+                key="pouch_quick_name_query",
+                placeholder="예: 피마솔로정 30mg",
+            ).strip()
+            if _pq_query:
+                _pq_res = search_drug_name_match(PILL_DB, _pq_query, limit=20)
+                _pq_items = list(_pq_res.get("items") or [])
+                _pq_total = int(_pq_res.get("total_count") or 0)
+                _pq_similar = bool(_pq_res.get("similar_name"))
+                if _pq_items:
+                    if _pq_similar:
+                        render_confidence_badge(
+                            "amber",
+                            f"⚠️ {RX_PATH_SIMILAR_NAME} — 1글자 오독 보정 후보 · 실물 각인·포장으로 직접 확인",
+                        )
+                        st.caption(f"🔎 '{_pq_query}' 유사 이름 후보 **{_pq_total}건** · 확인 필요 · 상위 {len(_pq_items)}건 표시")
+                    else:
+                        st.caption(f"🔎 '{_pq_query}' 이름 일치 **{_pq_total}건** · 상위 {len(_pq_items)}건 표시")
+                    render_mfds_cards(_pq_items, key_prefix="pouch-quick")
+                else:
+                    st.warning(f"식약처 낱알 DB에서 '{_pq_query}' 이름이 일치하는 항목을 찾지 못했습니다.")
+
     render_section_help(
         "2. 식별문자(앞·뒤) 입력 · 조회",
         "**💡 분할선 · 두 줄 각인 입력 예시**\n"
@@ -1368,9 +1402,19 @@ if selected_tab == TAB_PILL:
             placeholder="예: 플라빅스",
         ).strip()
         if offline_name_query:
-            offline_name_items = search_local_drug_by_name(offline_name_query)
+            offline_name_res = search_drug_name_match(PILL_DB, offline_name_query, limit=4)
+            offline_name_items = list(offline_name_res.get("items") or [])
+            offline_name_total = int(offline_name_res.get("total_count") or 0)
+            offline_name_similar = bool(offline_name_res.get("similar_name"))
             if offline_name_items:
-                st.caption(f"🔎 '{offline_name_query}' 이름 일치 **{len(offline_name_items)}건** (최대 4건 표시)")
+                if offline_name_similar:
+                    render_confidence_badge(
+                        "amber",
+                        f"⚠️ {RX_PATH_SIMILAR_NAME} — 1글자 오독 보정 후보 · 실물 각인·포장으로 직접 확인",
+                    )
+                    st.caption(f"🔎 '{offline_name_query}' 유사 이름 후보 **{offline_name_total}건** · 확인 필요 (최대 4건 표시)")
+                else:
+                    st.caption(f"🔎 '{offline_name_query}' 이름 일치 **{offline_name_total}건** (최대 4건 표시)")
                 render_mfds_cards(offline_name_items, key_prefix="offline")
                 render_redflag_alerts(
                     [offline_name_query],
@@ -1625,14 +1669,21 @@ elif selected_tab == TAB_RX:
                 rx_drugs.append(d_clean)
 
     rx_db_map = {}
+    rx_match_map = {}
     all_rx_db_items = []
     for d_kw in rx_drugs:
-        matched_items = search_local_drug_by_name(d_kw)
+        # 처방전·약봉투 약품명을 DB와 대조 — 영문 약자 변환 · 용량 우선 정렬 · 정확 일치 0건일 때만 1글자 오독 보정
+        _rx_match_res = search_drug_name_by_rules(PILL_DB, d_kw, limit=5)
+        matched_items = list(_rx_match_res.get("items") or [])
         rx_db_map[d_kw] = matched_items
+        rx_match_map[d_kw] = {
+            "similar_name": bool(_rx_match_res.get("similar_name")),
+            "total_count": int(_rx_match_res.get("total_count") or 0),
+        }
         all_rx_db_items.extend(matched_items)
 
     rx_rf_ids = set()
-    _rx_conf_level, _rx_conf_text = calc_rx_confidence(rx_drugs, rx_db_map)
+    _rx_conf_level, _rx_conf_text = calc_rx_confidence(rx_drugs, rx_db_map, rx_match_map)
     _rx_ai_r = st.session_state.get("rx_ai_read")
     _rx_status = _rx_ai_r.get("status") if isinstance(_rx_ai_r, dict) else None
     if isinstance(_rx_status, dict) and _rx_status.get("state") in ("unreadable", "partial"):
@@ -1652,7 +1703,7 @@ elif selected_tab == TAB_RX:
         render_ai_read_card(
             _rx_conf_level,
             _rx_conf_text,
-            build_rx_ai_read_rows(rx_drugs, rx_db_map, _rx_status if isinstance(_rx_status, dict) else None),
+            build_rx_ai_read_rows(rx_drugs, rx_db_map, _rx_status if isinstance(_rx_status, dict) else None, rx_match_map),
             meta=" · ".join(_rx_meta),
             raw_text=_rx_raw_display,
             raw_title="📄 AI가 읽은 처방전 원문 보기",
@@ -1683,9 +1734,18 @@ elif selected_tab == TAB_RX:
         st.caption(f"🔎 총 **{len(rx_drugs)}개** 약품 조회 가능 (눌러서 펼치기): {', '.join(rx_drugs)}")
         for idx, drug_kw in enumerate(rx_drugs, start=1):
             items = rx_db_map.get(drug_kw, [])
-            header_badge = f"✅ {len(items)}건 매칭" if items else "⚠️ 미매칭"
+            _rx_sim = bool((rx_match_map.get(drug_kw) or {}).get("similar_name"))
+            if items:
+                header_badge = f"⚠️ 유사 이름 · 확인 필요 {len(items)}건" if _rx_sim else f"✅ {len(items)}건 매칭"
+            else:
+                header_badge = "⚠️ 미매칭"
             with st.expander(f"{idx}. {drug_kw} ({header_badge})", expanded=False):
                 if items:
+                    if _rx_sim:
+                        render_confidence_badge(
+                            "amber",
+                            f"⚠️ {RX_PATH_SIMILAR_NAME} — 1글자 오독 보정 후보 · 실물 각인·포장으로 직접 확인",
+                        )
                     render_mfds_cards(items, key_prefix=f"rx-{idx}")
                 else:
                     st.caption(f"식약처 낱알 DB에서 '{drug_kw}' 일치 항목이 없습니다. 아래 약학정보원 버튼을 이용해 주세요.")
