@@ -137,6 +137,8 @@ void main() {
       expect(rules, contains('-keep class io.flutter.plugins.urllauncher.** { *; }'));
       expect(rules, contains('-keep class io.flutter.** { *; }'));
       expect(rules, contains('-keep class io.flutter.plugins.** { *; }'));
+      // 미사용 Play Core 지연 컴포넌트 선택 클래스 누락 경고 억제 (R8 빌드 실패 방지)
+      expect(rules, contains('-dontwarn com.google.android.play.core.**'));
     });
   });
 

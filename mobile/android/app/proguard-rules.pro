@@ -20,6 +20,11 @@
 -dontwarn com.google.mlkit.**
 
 # ── Flutter embedding · 플러그인 등록 ───────────────────────────────────────
+# 이 앱은 원격 모듈(지연 컴포넌트)을 쓰지 않아 Play Core 라이브러리를 묶지 않는다.
+# FlutterPlayStoreSplitApplication · PlayStoreDeferredComponentManager가 참조하는
+# 선택 클래스(com.google.android.play.core.*)가 없다는 경고로 R8 빌드가 멈추지 않게 한다.
+-dontwarn com.google.android.play.core.**
+
 # GeneratedPluginRegistrant가 플러그인 클래스를 직접 생성(new)하므로 클래스 이름을 유지한다.
 -keep class io.flutter.** { *; }
 -keep class io.flutter.plugins.** { *; }
