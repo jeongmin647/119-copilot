@@ -6,6 +6,11 @@
 // · v2.21: AI 각인 오인식 자동 보정 — 원래 AI 각인으로 정확/부분 매칭이 0건이고 각인이 2글자 이상이면
 //   혼동 그룹(H↔N↔M · O↔0 · I↔1↔L · B↔8 · 5↔S · 2↔Z · E↔F · C↔G · U↔V · P↔R)으로 1글자씩 치환한
 //   후보 각인으로 DB를 자동 재검색한다. 모양·색상 조건은 searchLocalPillDb가 엄격 일치 우선으로 가중치 반영.
+// · v2.30.2: 실전 오독 안전장치 — ① 소량 매칭(1~5건) + 한쪽 면만 판독/신뢰도 ≤75%/불확실 메모면 혼동 글자
+//   보조 후보(예: AC → AG · 디스텍정)를 similarImprintAlternatives로 함께 노출(1순위는 덮어쓰지 않음).
+//   ② 각인이 불확실하고 일치 후보가 너무 많으면(100건 이상 + 신뢰도 ≤55%·불확실 메모·1글자 한쪽 각인)
+//   isAmbiguousOverbroadMatch로 1순위 확정을 차단한다. ③ 마크/로고 판독 + 반대면 공란이면
+//   isMarkDetectedGuess로 '뒤집어서 반대면 촬영' 안내를 띄운다.
 
 import 'ai_vision_client.dart';
 import 'guidelines_data.dart';
@@ -156,6 +161,16 @@ class AiDbMatch {
   /// v2.21 — AI 각인 오인식 자동 보정 정보 (자동 보정으로 찾은 경우에만 non-null)
   final ImprintAutoCorrection? autoCorrection;
 
+  /// v2.30.2 — 소량 매칭 시 함께 보여 주는 혼동 글자 보조 후보 (예: AC → AG · 디스텍정)
+  /// · 1순위 결과(result)를 덮어쓰지 않고 보조 섹션으로만 투명하게 함께 노출한다.
+  final List<ImprintAutoCorrection> similarImprintAlternatives;
+
+  /// v2.30.2 — AI 제형과 DB 후보 제형이 정반대(정제 ↔ 캡슐)이고 같은 제형 후보가 없어 1순위 확정 금지
+  final bool formConflict;
+
+  /// v2.30.2 — 외형 제외 fallback에서 각인이 다른 단어 중간에 걸친 약한 부분 일치 (예: AIC → KAI COL)
+  final bool weakImprintMismatch;
+
   const AiDbMatch({
     required this.guess,
     required this.result,
@@ -167,6 +182,9 @@ class AiDbMatch {
     this.relaxed = false,
     this.matchedByName = false,
     this.autoCorrection,
+    this.similarImprintAlternatives = const [],
+    this.formConflict = false,
+    this.weakImprintMismatch = false,
   });
 
   PillItem? get best => result.items.isEmpty ? null : result.items.first;
@@ -176,6 +194,22 @@ class AiDbMatch {
 
   /// v2.21 — 배지 표시용 보정 문구 (예: 'NVR → HVR', 없으면 null)
   String? get autoCorrectionLabel => autoCorrection?.label;
+
+  /// v2.30.2 — 혼동 글자 보조 후보가 있는지
+  bool get hasSimilarImprintAlternatives => similarImprintAlternatives.isNotEmpty;
+
+  /// v2.30.2 — 저신뢰·불확실·대량 일치 과신 차단 대상인지
+  bool get ambiguousOverbroad => isAmbiguousOverbroadMatch(this);
+
+  /// v2.30.2 — 마크/로고만 읽혔고 반대면 각인이 비어 있는지 (뒤집어서 반대면 촬영 안내)
+  bool get markDetected => isMarkDetectedGuess(
+        frontImprint: guess.frontImprint,
+        backImprint: guess.backImprint,
+        note: guess.note,
+      );
+
+  /// v2.30.2 — 제형 불일치 또는 약한 부분 각인 매칭으로 1순위 확정을 막아야 하는지
+  bool get guardedMismatch => formConflict || weakImprintMismatch;
 }
 
 /// v2.21 — AI가 읽은 각인을 혼동 문자(H↔N↔M · O↔0 · I↔1↔L · B↔8 · 5↔S · 2↔Z · E↔F · C↔G · U↔V · P↔R)로
@@ -192,16 +226,25 @@ class ImprintAutoCorrection {
   /// 보정 후보로 다시 검색한 오프라인 DB 결과
   final PillSearchResult result;
 
+  /// v2.30.2 — 표시용 라벨 덮어쓰기 (예: '기기 OCR 후보: AC' · '메모 후보: AC') — null이면 from→to 표기
+  final String? labelOverride;
+
   const ImprintAutoCorrection({
     required this.fromFront,
     required this.fromBack,
     required this.toFront,
     required this.toBack,
     required this.result,
+    this.labelOverride,
   });
+
+  /// 일치 건수 (보조 후보 섹션의 '등 N건' 표기용)
+  int get totalCount => result.totalCount;
 
   /// 화면 배지용 보정 표기 — 예: 'NVR → HVR' (양쪽이면 '앞 … → … · 뒤 … → …')
   String get label {
+    final override = labelOverride;
+    if (override != null && override.isNotEmpty) return override;
     final frontChanged = toFront != fromFront;
     final backChanged = toBack != fromBack;
     if (frontChanged && backChanged) {
@@ -331,13 +374,478 @@ ImprintAutoCorrection? findAutoCorrectedImprintMatch(
   return best;
 }
 
+// ─────────────────────── v2.30.2 오독 안전장치 ───────────────────────
+
+/// v2.30.2 — 저신뢰·불확실·대량 일치 과신 차단 임계값 (#2 펠루비정 실전 사례)
+const int ambiguousOverbroadMinCount = 100;
+const double ambiguousOverbroadMaxConfidence = 0.55;
+
+/// v2.30.2 — 소량 매칭 혼동 글자 보조 후보 임계값 (#3 AG → AC 실전 사례)
+const double similarAltMaxConfidence = 0.75;
+const int similarAltMinTotalCount = 1;
+const int similarAltMaxTotalCount = 5;
+const int similarAltMaxGroups = 3;
+const int similarAltMaxItemsPerGroup = 3;
+
+/// v2.30.2 — 기기 OCR·메모 괄호 후보 그룹은 같은 외형 후보가 여러 개일 수 있어 상위 6개까지 담는다
+/// (예: OCR 'AC' → 타원형·하양·정제 16건 중 상위 6건에 아클라오정625밀리그램 포함)
+const int similarAltExternalMaxItemsPerGroup = 6;
+
+/// v2.30.2 — AI 메모·각인에서 불확실/로고 판독을 나타내는 키워드
+const List<String> uncertainReadingKeywords = [
+  '확실하지', '불확실', '불명', '흐려', '흐림', '소용돌이', '로고', '마크', '도형', '그림', '추정', '보임',
+];
+
+/// v2.30.2 — 각인에 마크로 읽히는 토큰 (한쪽만 마크 + 반대쪽 글자 사례가 DB 마크 3,206건의 55.6%)
+const List<String> markImprintKeywords = ['마크', 'logo', 'mark'];
+
+/// v2.30.2 — 메모에서 마크/로고 판독을 나타내는 키워드
+const List<String> markNoteKeywords = ['마크', '로고', '소용돌이', '도형', '심볼'];
+
+/// v2.30.2 — 마크 감지 시 '뒤집어서 반대면 촬영' 안내 문구
+const String markFlipGuideText =
+    '마크 감지됨 · 뒤집어서 반대면(뒷면)을 찍어 주세요 (마크 약 55%는 뒷면에 글자가 있어요)';
+
+bool hasUncertainReadingKeyword(String? text) {
+  final s = (text ?? '').trim();
+  if (s.isEmpty) return false;
+  return uncertainReadingKeywords.any(s.contains);
+}
+
+int _asciiAlnumCount(String s) => RegExp(r'[A-Za-z0-9]').allMatches(s).length;
+
+/// v2.30.2 — 각인이 마크/로고 토큰만으로 이뤄졌는지 (예: '마크' · '마크마크' · 'LOGO')
+bool _isMarkOnlyImprint(String imprint) {
+  final s = cleanImprintKey(imprint).toLowerCase();
+  if (s.isEmpty) return false;
+  var rest = s;
+  for (final kw in markImprintKeywords) {
+    rest = rest.replaceAll(kw, '');
+  }
+  return rest.isEmpty;
+}
+
+/// v2.30.2 — 마크/로고 감지 + 반대면 각인 공란 판정
+/// · 각인(front/back)에 '마크'/'logo'/'mark' 가 있거나, note에 '마크/로고/소용돌이/도형/심볼' 이 있으면서
+///   front/back 중 한쪽이 비어 있을 때 true → '뒤집어서 반대면(뒷면) 촬영' 안내를 띄운다.
+bool isMarkDetectedGuess({
+  String frontImprint = '',
+  String backImprint = '',
+  String note = '',
+}) {
+  final front = frontImprint.trim();
+  final back = backImprint.trim();
+  final oneSideEmpty = front.isEmpty || back.isEmpty;
+  if (!oneSideEmpty) return false;
+  if (_isMarkOnlyImprint(front) || _isMarkOnlyImprint(back)) return true;
+  final noteLower = note.trim().toLowerCase();
+  if (noteLower.isEmpty) return false;
+  return markNoteKeywords.any(noteLower.contains);
+}
+
+/// v2.30.2 — 저신뢰·불확실·대량 일치 과신 차단 판정
+/// · 일치 후보가 100건 이상(대량)이면서 아래 중 하나 이상일 때 true:
+///   - AI 신뢰도 ≤ 55%
+///   - 메모 또는 각인에 불확실/로고 키워드(확실하지·불확실·불명·흐려·흐림·소용돌이·로고·마크·도형·그림·추정·보임)
+///   - 한쪽 면만 판독했고 알파벳/숫자 각인이 합 1자 이하
+bool isAmbiguousOverbroadGuess({
+  required int totalCount,
+  double? confidence,
+  String note = '',
+  String frontImprint = '',
+  String backImprint = '',
+}) {
+  if (totalCount < ambiguousOverbroadMinCount) return false;
+  final lowConfidence = confidence != null && confidence <= ambiguousOverbroadMaxConfidence;
+  final keyword = hasUncertainReadingKeyword(note) ||
+      hasUncertainReadingKeyword(frontImprint) ||
+      hasUncertainReadingKeyword(backImprint);
+  final front = frontImprint.trim();
+  final back = backImprint.trim();
+  final totalAlnum = _asciiAlnumCount(front) + _asciiAlnumCount(back);
+  final oneSideOnly = front.isEmpty || back.isEmpty;
+  final tinyOneSide = totalAlnum <= 1 && oneSideOnly;
+  return lowConfidence || keyword || tinyOneSide;
+}
+
+/// v2.30.2 — 다중 스캔 AiDbMatch용 과신 차단 판정
+bool isAmbiguousOverbroadMatch(AiDbMatch match) => isAmbiguousOverbroadGuess(
+      totalCount: match.result.totalCount,
+      confidence: match.guess.confidence,
+      note: match.guess.note,
+      frontImprint: match.guess.frontImprint,
+      backImprint: match.guess.backImprint,
+    );
+
+/// v2.30.2 — AI가 읽은 제형과 DB 품목 제형이 정반대(정제 ↔ 캡슐)인지
+/// · 예: AI=정제(아클라오정) vs DB=경질캡슐(가이콜캡슐) → true
+bool isOppositeDosageForm({String? aiForm, required PillItem item}) {
+  final f = matchAiOptionValue(aiForm ?? '', formOptions);
+  if (f == null || f == '기타') return false;
+  final code = item.formCodeName.trim().isNotEmpty ? item.formCodeName : item.formAll;
+  final isCapsule = code.contains('캡슐') || code.contains('경질') || code.contains('연질');
+  final isTablet = !isCapsule && code.contains('정');
+  if (f == '정제') return isCapsule;
+  if (f == '경질' || f == '연질') return isTablet;
+  return false;
+}
+
+/// v2.30.2 — DB 각인의 단어 토큰 (분할선 · 공백 · 기호로 분리)
+/// · 예: 'KAI COL' → ['KAI', 'COL'] · '마크분할선SD분할선마크분할선SD' → ['마크','SD','마크','SD']
+List<String> imprintWordTokens(String? raw) {
+  if (raw == null || raw.isEmpty) return const [];
+  final replaced = raw.replaceAll('분할선', ' ');
+  final out = <String>[];
+  for (final part in replaced.split(RegExp(r'[^A-Za-z0-9가-힣]+'))) {
+    final t = part.toUpperCase();
+    if (t.isNotEmpty) out.add(t);
+  }
+  return out;
+}
+
+/// v2.30.2 — 공백을 떼고서야 다른 단어 중간에 걸친 약한 부분 각인 매칭인지
+/// · 예: AI 'AIC' 가 'KAI COL' 을 공백 뺜 'KAICOL' 중간에 걸린 경우 → true
+/// · 단어 경계 일치(토큰 같음/토큰 접두)나 3자 미만 각인은 약한 매칭으로 보지 않는다.
+bool isWeakSubstringImprintMatch({
+  required PillItem item,
+  String frontTxt = '',
+  String backTxt = '',
+}) {
+  final norms = <String>[
+    cleanImprintKey(frontTxt),
+    cleanImprintKey(backTxt),
+  ].where((s) => s.isNotEmpty).toList();
+  if (norms.isEmpty) return false;
+  final longTargets = norms.where((s) => s.length >= 3).toList();
+  if (longTargets.isEmpty) return false;
+  final tokens = <String>[
+    ...imprintWordTokens(item.printFront),
+    ...imprintWordTokens(item.printBack),
+  ];
+  bool tokenBoundary(String target) => tokens.any((t) => t == target || t.startsWith(target));
+  if (longTargets.any(tokenBoundary)) return false;
+  final sidesNorm = <String>[
+    cleanImprintKey(item.printFront),
+    cleanImprintKey(item.printBack),
+  ].where((s) => s.isNotEmpty).toList();
+  bool gluedContains(String target) => sidesNorm.any((s) => s.contains(target));
+  return longTargets.every(gluedContains);
+}
+
+/// v2.30.2 — 제형 반대 후보 정리 결과
+class DosageFormAdjustment {
+  final PillSearchResult result;
+
+  /// 모든 후보가 정반대 제형 → 1순위 확정 금지
+  final bool formConflict;
+
+  /// 같은 제형 후보가 있어 정반대 제형을 뒤로 내렸는지
+  final bool reordered;
+
+  const DosageFormAdjustment(this.result, {this.formConflict = false, this.reordered = false});
+}
+
+/// v2.30.2 — AI가 읽은 제형과 정반대(정제 ↔ 캡슐)인 DB 후보 처리
+/// · 같은 제형 후보가 있으면 정반대 제형은 뒤로 내리고, 정반대 제형뿐이면 formConflict로 1순위 확정을 막는다.
+DosageFormAdjustment adjustOppositeDosageFormCandidates(PillSearchResult res, String? aiFormRaw) {
+  final aiForm = matchAiOptionValue(aiFormRaw ?? '', formOptions);
+  if (aiForm == null || aiForm == '기타' || res.totalCount == 0 || res.items.isEmpty) {
+    return DosageFormAdjustment(res);
+  }
+  final opposite = <PillItem>[];
+  final compatible = <PillItem>[];
+  for (final it in res.items) {
+    if (isOppositeDosageForm(aiForm: aiForm, item: it)) {
+      opposite.add(it);
+    } else {
+      compatible.add(it);
+    }
+  }
+  if (opposite.isEmpty) return DosageFormAdjustment(res);
+  if (compatible.isEmpty) return DosageFormAdjustment(res, formConflict: true);
+  return DosageFormAdjustment(
+    PillSearchResult(
+      items: [...compatible, ...opposite],
+      isStrictMatch: res.isStrictMatch,
+      totalCount: res.totalCount,
+    ),
+    reordered: true,
+  );
+}
+
+/// v2.30.2 — 보조 각인 후보 힌트 (기기 OCR · AI 메모 괄호 후보)
+class ImprintHintCandidate {
+  /// 정규화 각인 (예: 'AC')
+  final String imprint;
+
+  /// 'ocr' | 'note'
+  final String source;
+
+  const ImprintHintCandidate(this.imprint, this.source);
+
+  /// 표시용 라벨 — 예: '기기 OCR 후보: AC' · '메모 후보: AC'
+  String get label => source == 'ocr' ? '기기 OCR 후보: $imprint' : '메모 후보: $imprint';
+}
+
+/// v2.30.2 — 기기 OCR(2글자 이상 각인)과 AI 메모 괄호 후보(예: '(A/C 가능)' → AC) 추출
+List<ImprintHintCandidate> extractAlternativeImprintHints({
+  String? deviceOcrHint,
+  String note = '',
+}) {
+  final out = <ImprintHintCandidate>[];
+  final seen = <String>{};
+  void add(String key, String source) {
+    if (key.length < 2 || key.length > 10) return;
+    if (!seen.add(key)) return;
+    out.add(ImprintHintCandidate(key, source));
+  }
+
+  final device = (deviceOcrHint ?? '').trim();
+  if (device.isNotEmpty) {
+    for (final piece in device.split(RegExp(r'[\s,;/|]+'))) {
+      final token = piece.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+      if (token.length >= 2 && token.length <= 10) add(token, 'ocr');
+    }
+  }
+
+  final parens = RegExp(r'[\(（]([^\)）]+)[\)）]').allMatches(note);
+  for (final m in parens) {
+    final inner = m.group(1) ?? '';
+    for (final piece in inner.split(RegExp(r'\s+'))) {
+      // 슬래시·하이픈으로 나열된 후보만 인정 (예: A/C, A-C) — 용량·숫자 표기 오탐 방지
+      if (!piece.contains('/') && !piece.contains('-')) continue;
+      final compact = piece.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+      if (compact.length >= 2 && compact.length <= 10) add(compact, 'note');
+    }
+  }
+  return out;
+}
+
+/// v2.30.2 — 기기 OCR·메모 괄호 후보를 보조 후보로 쓸 상황인지
+/// · AI가 1글자 이하 각인으로 흐렸거나 저신뢰(≤ 75%)일 때만 기기 OCR 후보를 추가 검색한다.
+bool shouldUseExternalImprintHints({
+  required String frontTxt,
+  required String backTxt,
+  double? aiConfidence,
+}) {
+  final lowConfidence = aiConfidence != null && aiConfidence <= similarAltMaxConfidence;
+  final totalAlnum = _asciiAlnumCount(frontTxt) + _asciiAlnumCount(backTxt);
+  return lowConfidence || totalAlnum <= 1;
+}
+
+/// v2.30.2 — 소량 매칭 시 혼동 글자 보조 후보를 탐색할 조건인지
+/// · 원래 매칭이 1~5건으로 적고, 각인이 2글자 이상이며,
+///   한쪽 면만 읽혔거나 AI 신뢰도 ≤ 75% 또는 메모에 불확실 키워드가 있을 때만 탐색한다.
+/// · 기기 OCR·메모 괄호 후보(hasExternalCandidates)가 있으면 대량 일치라도 보조 후보를 찾는다.
+bool shouldSearchSimilarImprintAlternatives({
+  required int totalCount,
+  required String frontTxt,
+  required String backTxt,
+  double? aiConfidence,
+  String note = '',
+  bool hasExternalCandidates = false,
+}) {
+  final fNorm = cleanImprintKey(frontTxt);
+  final bNorm = cleanImprintKey(backTxt);
+  if (hasExternalCandidates) {
+    // 기기 OCR·메모 괄호 후보가 있으면 1글자 각인의 대량 일치라도 보조 후보를 함께 찾는다
+    return fNorm.isNotEmpty || bNorm.isNotEmpty || true;
+  }
+  if (totalCount < similarAltMinTotalCount || totalCount > similarAltMaxTotalCount) return false;
+  if (fNorm.length < 2 && bNorm.length < 2) return false;
+  final oneSideOnly = frontTxt.trim().isEmpty || backTxt.trim().isEmpty;
+  final lowConfidence = aiConfidence != null && aiConfidence <= similarAltMaxConfidence;
+  final noteUncertain = hasUncertainReadingKeyword(note);
+  return oneSideOnly || lowConfidence || noteUncertain;
+}
+
+class _SimilarAltScored {
+  final String toFront;
+  final String toBack;
+  final PillSearchResult result;
+  final bool exactFull;
+  final String? labelOverride;
+  final bool fromExternalHint;
+  const _SimilarAltScored(
+    this.toFront,
+    this.toBack,
+    this.result,
+    this.exactFull, {
+    this.labelOverride,
+    this.fromExternalHint = false,
+  });
+}
+
+/// v2.30.2 — 원래 각인으로 소량 매칭(1~5건)됐더라도, 한쪽 면만 읽혔거나 신뢰도 ≤ 75%·불확실 메모가 있으면
+/// 혼동 그룹 1글자 치환 후보를 추가로 찾는다 (예: AC → AG · 디스텍정 · 애니틴서방정).
+/// · 기기 OCR(2글자 이상 각인) · AI 메모 괄호 후보(예: '(A/C 가능)' → AC)가 있으면
+///   AI가 1글자 이하로 흘리거나 저신뢰(≤ 75%)인 경우 그 후보("기기 OCR 후보: AC")도 함께 검색한다.
+/// · 1순위 결과를 덮어쓰지 않고 보조 섹션으로 투명하게 함께 노출하기 위한 목록이다.
+/// · 외형(모양·색상·보조색상·제형) 조건이 있으면 그 조건이 엄격히 맞는(외형 호환) 후보만 남긴다.
+/// · 최대 [maxGroups]개 치환 그룹 · 각 그룹 상위 [maxItemsPerGroup]개 품목만 담는다.
+List<ImprintAutoCorrection> findSimilarImprintAlternatives(
+  List<PillItem> db, {
+  String frontTxt = '',
+  String backTxt = '',
+  String? shape,
+  String? color,
+  String? form,
+  String? line,
+  String? color2,
+  String nameHint = '',
+  double? aiConfidence,
+  String note = '',
+  String? deviceOcrHint,
+  int primaryTotalCount = 0,
+  int maxGroups = similarAltMaxGroups,
+  int maxItemsPerGroup = similarAltMaxItemsPerGroup,
+  int maxCandidates = 48,
+}) {
+  if (db.isEmpty || maxGroups <= 0) return const [];
+  final fNorm = cleanImprintKey(frontTxt);
+  final bNorm = cleanImprintKey(backTxt);
+
+  final externalHints = extractAlternativeImprintHints(deviceOcrHint: deviceOcrHint, note: note)
+      .where((h) => h.imprint != fNorm && h.imprint != bNorm)
+      .toList();
+  final externalEligible = externalHints.isNotEmpty &&
+      shouldUseExternalImprintHints(
+        frontTxt: frontTxt,
+        backTxt: backTxt,
+        aiConfidence: aiConfidence,
+      );
+
+  if (!shouldSearchSimilarImprintAlternatives(
+    totalCount: primaryTotalCount,
+    frontTxt: frontTxt,
+    backTxt: backTxt,
+    aiConfidence: aiConfidence,
+    note: note,
+    hasExternalCandidates: externalEligible,
+  )) {
+    return const [];
+  }
+  final fVars = fNorm.length >= 2 ? singleCharConfusableVariants(fNorm) : const <String>[];
+  final bVars = bNorm.length >= 2 ? singleCharConfusableVariants(bNorm) : const <String>[];
+
+  final candidates = <_SimilarAltCandidate>[];
+  final seen = <String>{};
+  void add(String f, String b, {String? labelOverride, bool external = false}) {
+    if (candidates.length >= maxCandidates) return;
+    if (f == fNorm && b == bNorm) return;
+    if (seen.add('$f/$b')) {
+      candidates.add(_SimilarAltCandidate(f, b, labelOverride: labelOverride, fromExternalHint: external));
+    }
+  }
+
+  // 기기 OCR·메모 괄호 후보를 먼저 (가장 직접적인 단서)
+  if (externalEligible) {
+    for (final h in externalHints) {
+      if (fNorm.isEmpty && bNorm.isNotEmpty) {
+        add('', h.imprint, labelOverride: h.label, external: true);
+      } else {
+        add(h.imprint, '', labelOverride: h.label, external: true);
+      }
+    }
+  }
+
+  for (final v in fVars) {
+    add(v, bNorm);
+  }
+  for (final v in bVars) {
+    add(fNorm, v);
+  }
+  for (final fv in fVars) {
+    for (final bv in bVars) {
+      add(fv, bv);
+    }
+  }
+  if (candidates.isEmpty) return const [];
+
+  final hasVisualCond = shape != null || color != null || color2 != null || form != null;
+  final scored = <_SimilarAltScored>[];
+  for (final c in candidates) {
+    final cf = c.front;
+    final cb = c.back;
+    final res = searchLocalPillDb(
+      db,
+      frontTxt: cf,
+      backTxt: cb,
+      shape: shape,
+      color: color,
+      form: form,
+      line: line,
+      color2: color2,
+      nameHint: nameHint,
+      allowSimilar: false,
+      aiConfidence: aiConfidence,
+    );
+    if (res.totalCount == 0) continue;
+    final exactFull = _hasExactFullImprintMatch(res, cf, cb);
+    // 외형 조건을 골랐다면 그 외형과 호환(엄격 일치)되는 치환만 보조 후보로 남긴다.
+    if (hasVisualCond && !res.isStrictMatch) continue;
+    if (!hasVisualCond && !(exactFull && res.totalCount <= similarAltMaxTotalCount)) continue;
+    scored.add(_SimilarAltScored(
+      cf,
+      cb,
+      res,
+      exactFull,
+      labelOverride: c.labelOverride,
+      fromExternalHint: c.fromExternalHint,
+    ));
+  }
+  if (scored.isEmpty) return const [];
+  scored.sort((a, b) {
+    if (a.fromExternalHint != b.fromExternalHint) return a.fromExternalHint ? -1 : 1;
+    if (a.exactFull != b.exactFull) return a.exactFull ? -1 : 1;
+    if (a.result.isStrictMatch != b.result.isStrictMatch) return a.result.isStrictMatch ? -1 : 1;
+    final c = a.result.totalCount.compareTo(b.result.totalCount);
+    if (c != 0) return c;
+    return a.toFront.compareTo(b.toFront);
+  });
+
+  final out = <ImprintAutoCorrection>[];
+  for (final s in scored) {
+    if (out.length >= maxGroups) break;
+    final res = s.result;
+    final itemLimit = s.fromExternalHint ? similarAltExternalMaxItemsPerGroup : maxItemsPerGroup;
+    out.add(ImprintAutoCorrection(
+      fromFront: fNorm,
+      fromBack: bNorm,
+      toFront: s.toFront,
+      toBack: s.toBack,
+      labelOverride: s.labelOverride,
+      result: PillSearchResult(
+        items: res.items.take(itemLimit).toList(),
+        isStrictMatch: res.isStrictMatch,
+        totalCount: res.totalCount,
+      ),
+    ));
+  }
+  return out;
+}
+
+class _SimilarAltCandidate {
+  final String front;
+  final String back;
+  final String? labelOverride;
+  final bool fromExternalHint;
+
+  const _SimilarAltCandidate(
+    this.front,
+    this.back, {
+    this.labelOverride,
+    this.fromExternalHint = false,
+  });
+}
+
 /// AI가 읽은 알약 1개를 오프라인 DB와 대조한다.
 /// 1) 앞·뒤 각인 + (맞춰진) 모양·주색상·보조색상·제형·분할선으로 정확/부분 매칭 (v2.21: 유사문자 자동 fallback 제외)
 /// 2) 0건이면 외형 조건을 빼고 각인만으로 재검색
 /// 3) 앞·뒤 둘 다 있어도 0건이면 앞 각인만으로 재검색
 /// 4) v2.21: 그래도 0건이고 각인이 2글자 이상이면 혼동 그룹 1글자 치환 후보로 자동 재검색
 /// 5) 각인을 못 읽었거나 그래도 0건이면 AI가 읽은 약품명으로 대조
-AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
+AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess, {String? deviceOcrHint}) {
   final shape = matchAiOptionValue(guess.shape, shapeOptions);
   final color = matchAiOptionValue(guess.color, colorOptions);
   final color2 = matchAiOptionValue(guess.color2, colorOptions);
@@ -352,6 +860,9 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
   var relaxed = false;
   var matchedByName = false;
   ImprintAutoCorrection? autoCorrection;
+  var similarAlternatives = const <ImprintAutoCorrection>[];
+  var formConflict = false;
+  var weakImprintMismatch = false;
 
   if (front.isNotEmpty || back.isNotEmpty) {
     res = searchLocalPillDb(
@@ -410,6 +921,52 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
     }
   }
 
+  // v2.30.2 — 제형 정반대(정제 ↔ 캡슐) 후보 처리 + 약한 내부 부분 각인 매칭 판정
+  // · 같은 제형 후보가 있으면 정반대 제형을 뒤로 내리고, 정반대 제형뿐이면 formConflict(1순위 확정 금지)
+  // · 외형 조건을 못 맞춰 fallback된 경우에만 약한 내부 부분 각인(예: AIC → KAI COL)을 weakImprintMismatch로 표시
+  if ((front.isNotEmpty || back.isNotEmpty) &&
+      autoCorrection == null &&
+      !matchedByName &&
+      res.totalCount > 0 &&
+      res.items.isNotEmpty) {
+    final adj = adjustOppositeDosageFormCandidates(res, guess.form);
+    if (adj.reordered) {
+      res = adj.result;
+      relaxed = true;
+    }
+    formConflict = adj.formConflict;
+    if (res.totalCount > 0 &&
+        res.items.isNotEmpty &&
+        (!res.isStrictMatch || relaxed) &&
+        isWeakSubstringImprintMatch(item: res.items.first, frontTxt: front, backTxt: back)) {
+      weakImprintMismatch = true;
+    }
+  }
+
+  // v2.30.2 — 소량 매칭(1~5건)이면서 한쪽 면만 판독/저신뢰/불확실 메모면 혼동 글자 보조 후보를 함께 찾는다.
+  // · 기기 OCR · 메모 괄호 후보가 있고 AI가 1글자 이하로 흘렸거나 저신뢰(≤ 75%)면 대량 일치라도 함께 찾는다.
+  // · 1순위 결과(res)는 그대로 두고 보조 후보 목록만 추가한다 (자동 보정과 달리 덮어쓰지 않는다).
+  if ((front.isNotEmpty || back.isNotEmpty) &&
+      autoCorrection == null &&
+      !matchedByName &&
+      res.totalCount > 0) {
+    similarAlternatives = findSimilarImprintAlternatives(
+      db,
+      frontTxt: front,
+      backTxt: back,
+      shape: shape,
+      color: color,
+      form: form,
+      line: line,
+      color2: color2,
+      nameHint: name,
+      aiConfidence: guess.confidence,
+      note: guess.note,
+      deviceOcrHint: deviceOcrHint,
+      primaryTotalCount: res.totalCount,
+    );
+  }
+
   return AiDbMatch(
     guess: guess,
     result: res,
@@ -421,6 +978,9 @@ AiDbMatch matchAiPillGuess(List<PillItem> db, AiPillGuess guess) {
     relaxed: relaxed,
     matchedByName: matchedByName,
     autoCorrection: autoCorrection,
+    similarImprintAlternatives: similarAlternatives,
+    formConflict: formConflict,
+    weakImprintMismatch: weakImprintMismatch,
   );
 }
 

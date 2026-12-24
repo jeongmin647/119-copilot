@@ -680,7 +680,7 @@ void main() {
       final masked0 = await maskTopPortion(_whitePng16(), 0);
       final rows = await _rgbRowsOf(masked0);
       expect(rows.every(_isNearWhite), isTrue, reason: '0%면 가림 없음');
-      expect(appVersion, 'v2.30.1');
+      expect(appVersion, 'v2.30.2');
     });
   });
 }

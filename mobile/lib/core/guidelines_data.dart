@@ -2,7 +2,7 @@
 // tmp_119/guidelines_data.py (v2.0)를 Flutter/Dart로 그대로 이식한 파일입니다.
 // 외부 패키지 의존성 없음(순수 상수/규칙 테이블).
 
-const String appVersion = 'v2.30.1';
+const String appVersion = 'v2.30.2';
 const String appTitle = '119 약물스캔';
 const String resultDisclaimer = '참고용 · 최종 확인은 포장·처방전·성분 표기로';
 
@@ -259,7 +259,7 @@ const List<SymptomTreatment> symptomTreatments = [
   ),
 ];
 
-/// v2.28 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.28 전체 39개 버전)
+/// v2.28 — 앱 업데이트 이력 (부록 → 사용법 · 안내 하단 카드 · 최신순 · v1.0 ~ v2.30.2 전체 44개 버전)
 class AppChangelogEntry {
   final String version;
   final String summary;
@@ -268,6 +268,11 @@ class AppChangelogEntry {
 }
 
 const List<AppChangelogEntry> appChangelog = [
+  AppChangelogEntry(
+    version: 'v2.30.2',
+    summary:
+        '실전 오독 안전장치 보강 — 소량 매칭(1~5건) 시 혼동 글자 보조 후보(예: AC→AG · 디스텍정 등 2건)를 접이식 섹션으로 투명하게 함께 표시 · 각인이 불확실하고 일치 후보가 너무 많으면(100건 이상 + 신뢰도 55% 이하·불확실 메모·1글자 한쪽 각인) 1순위 확정 카드를 숨기고 경고 후 참고 후보 접힘 · 제형 정반대(정제↔캡슐) 후보 하위 배치·제형 불일치 경고 · 다른 단어 중간에 걸린 약한 부분 각인 매칭 경고 · 기기 OCR·메모 괄호 후보(기기 OCR 후보: AC) 보조 검색 · 마크/로고만 읽혔고 반대면이 비어 있으면 뒤집어서 반대면(뒷면) 촬영 안내 배지 · AI 판독 프롬프트에 로고를 숫자로 억지 판독 금지·반쪽/180° 회전·조명 색상 주의 규칙 추가 · 버전 2.30.2',
+  ),
   AppChangelogEntry(
     version: 'v2.30.1',
     summary:

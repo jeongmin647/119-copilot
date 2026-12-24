@@ -8,17 +8,17 @@ import '../lib/core/guidelines_data.dart';
 
 void main() {
   group('v2.25 arm64-v8a 경량 빌드 · 버전 · 릴리스 노트', () {
-    test('pubspec.yaml — version 2.30.1+232 · description (v2.30.1) 유지', () {
+    test('pubspec.yaml — version 2.30.2+233 · description (v2.30.2) 유지', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.30.1+232'));
-      expect(pubspec, contains('(v2.30.1)'));
+      expect(pubspec, contains('version: 2.30.2+233'));
+      expect(pubspec, contains('(v2.30.2)'));
     });
 
-    test('appVersion v2.30.1 · changelog 43개 · v2.25 항목에 OCR·arm64-v8a 용량 최적화 문구 유지', () {
-      expect(appVersion, 'v2.30.1');
-      expect(appChangelog.length, 43);
-      expect(appChangelog.first.version, 'v2.30.1');
-      expect(appChangelog.first.summary, contains('안드로이드 네이티브 보안 강화'));
+    test('appVersion v2.30.2 · changelog 44개 · v2.25 항목에 OCR·arm64-v8a 용량 최적화 문구 유지', () {
+      expect(appVersion, 'v2.30.2');
+      expect(appChangelog.length, 44);
+      expect(appChangelog.first.version, 'v2.30.2');
+      expect(appChangelog.first.summary, contains('실전 오독 안전장치 보강'));
       final byVersion = {for (final e in appChangelog) e.version: e.summary};
       expect(byVersion['v2.25'], contains('온디바이스 OCR 교차검증'));
       expect(byVersion['v2.25'], contains('arm64-v8a 전용 빌드로 APK 용량 최적화'));

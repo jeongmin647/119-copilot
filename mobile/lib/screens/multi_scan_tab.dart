@@ -31,6 +31,7 @@ import '../core/pill_engine.dart';
 import '../widgets/ai_scan_card.dart';
 import '../widgets/common.dart';
 import '../widgets/misread_report_sheet.dart';
+import '../widgets/safety_guards.dart';
 import 'pill_detail_sheet.dart';
 
 /// 약포지의 낱알 총 개수 스테퍼 범위 (1 ~ 20정)
@@ -682,6 +683,15 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
   Widget _buildAiMatchBlock(BuildContext context, int i, AiDbMatch m, AppPalette p) {
     final g = m.guess;
     final best = m.best;
+    // v2.30.2 — 저신뢰·불확실·대량 일치 과신 차단 + 제형 정반대·약한 부분 각인 가드 + 마크/로고 감지 안내
+    final ambiguousOverbroad = isAmbiguousOverbroadMatch(m);
+    final mismatchGuard = m.guardedMismatch;
+    final guarded = ambiguousOverbroad || mismatchGuard;
+    final markDetected = isMarkDetectedGuess(
+      frontImprint: g.frontImprint,
+      backImprint: g.backImprint,
+      note: g.note,
+    );
     final guessLine = <String>[
       '앞 ${g.frontImprint.trim().isEmpty ? '-' : g.frontImprint.trim()}',
       '뒤 ${g.backImprint.trim().isEmpty ? '-' : g.backImprint.trim()}',
@@ -748,7 +758,70 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
           ),
         ),
         const SizedBox(height: 8),
-        if (best != null) ...[
+        if (markDetected) ...[
+          MarkDetectedFlipBanner(key: Key('multi-mark-flip-banner-$i')),
+          const SizedBox(height: 8),
+        ],
+        if (best != null && guarded) ...[
+          // v2.30.2 — 대량 일치 + 저신뢰/불확실 · 제형 불일치 · 약한 부분 각인: 1순위 확정 카드를 기본으로
+          // 크게 띄우지 않고 경고 박스 + '참고 후보 보기 (신뢰 낮음)' 접힘 뒤로 숨긴다.
+          if (ambiguousOverbroad) ...[
+            AmbiguousOverbroadWarning(
+              key: Key('multi-ai-ambiguous-$i'),
+              totalCount: m.result.totalCount,
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (mismatchGuard) ...[
+            ImprintMismatchWarning(
+              key: Key('multi-ai-mismatch-$i'),
+              formConflict: m.formConflict,
+              weakImprintMismatch: m.weakImprintMismatch,
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (m.similarImprintAlternatives.isNotEmpty) ...[
+            SimilarImprintAlternativesSection(
+              keyPrefix: 'multi-ai-similar-alt-$i',
+              alternatives: m.similarImprintAlternatives,
+            ),
+            const SizedBox(height: 6),
+          ],
+          LowConfidenceCandidatesReveal(
+            key: ValueKey('multi-ai-lowconf-$i-${g.frontImprint}-${g.backImprint}-${m.result.totalCount}'),
+            keyPrefix: 'multi-ai-lowconf-$i',
+            summary: 'DB 일치 ${m.result.totalCount}건',
+            builder: (context) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // v2.29 — 루프마다 같은 'multi-ai-result-grid' 키가 중복되던 문제를 피하기 위해 접두어를 분리
+                PillResultGrid(keyPrefix: 'multi-ai-result-$i', items: [best]),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    key: Key('multi-misread-report-$i'),
+                    onPressed: () => showMisreadReportSheet(
+                      context,
+                      source: 'multi',
+                      aiReading: formatAiPillGuessReading(g),
+                      selectedDrug: best.itemName,
+                      model: _aiModelLabel.isEmpty ? '모델 정보 없음' : _aiModelLabel,
+                    ),
+                    icon: const Icon(Icons.flag_outlined, size: 15),
+                    label: const Text('이 결과가 틀려요'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: p.ink3,
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      minimumSize: const Size(0, 30),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else if (best != null) ...[
           Text(
             m.autoCorrected
                 ? 'DB 일치 ${m.result.totalCount}건 · 자동 보정 ${m.autoCorrectionLabel}'
@@ -789,6 +862,13 @@ class _MultiScanTabState extends State<MultiScanTab> with AutomaticKeepAliveClie
               ),
             ),
           ),
+          if (m.similarImprintAlternatives.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SimilarImprintAlternativesSection(
+              keyPrefix: 'multi-ai-similar-alt-$i',
+              alternatives: m.similarImprintAlternatives,
+            ),
+          ],
         ] else ...[
           Container(
             key: Key('multi-ai-nomatch-$i'),

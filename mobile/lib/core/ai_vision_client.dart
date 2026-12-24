@@ -228,6 +228,14 @@ const Map<String, String> colorOptionHints = {
 String _optionsWithHints(List<String> options, Map<String, String> hints) =>
     options.map((o) => hints[o] == null ? o : '$o(${hints[o]})').join('|');
 
+/// v2.30.2 — 로고/마크 · 반쪽/180° 회전 · 조명 색상 주의 규칙 (단일 · 다중 스캔 공통)
+const String _imprintMaterialRules = '''
+[마크·회전·조명 주의]
+8. 제약회사 로고·소용돌이·도형·심볼 같은 마크는 숫자(5·0·6)나 영문(S·G)으로 억지로 추측하지 마세요. 각인으로 읽지 말고 front_imprint/back_imprint는 빈 문자열로 두고 note에 "마크/로고 보임"을 적으세요.
+9. 분할선으로 반으로 쪼개진 정제나 비닐(약포지) 안 알약은 글자가 90°/180° 거꾸로 찍혀 있을 수 있습니다(예: SD가 거꾸로 50처럼 보임). 뒤집어 읽는 관점도 확인하고, 확실치 않으면 confidence를 낮추고 note에 "반쪽/회전 가능"을 적으세요.
+10. 형광등·노란 조명 아래에서는 연노랑(예: 펠루비정)이 하양으로, 연두가 초록으로 보일 수 있습니다. 색상은 조명 영향을 고려해 판독하세요.
+''';
+
 /// v2.23 — 낱알 1정 프롬프트 공통 각인 안전 규칙 (웹앱 gemini_client.py build_pill_prompt 이식)
 const String _imprintSafetyRules = '''
 [각인 판독 절대 규칙]
@@ -238,7 +246,7 @@ const String _imprintSafetyRules = '''
 5. 사진이 90°·180°·270° 회전되어 있어도 글자 방향을 스스로 찾아 바로 읽으세요. 회전된 사진이라고 판독을 건너뛰지 마세요.
 6. 보이지 않는 면의 각인은 절대 추측하지 마세요. 한 면만 보이면 보이는 면만 적고 나머지는 빈 문자열로 둡니다.
 7. 사진에 보이는 면이 실제 앞면인지 뒷면인지 단정하지 말고, 보이는 글자·숫자를 그대로 옮겨 적으세요. 어느 면인지는 데이터베이스가 판정합니다.
-''';
+$_imprintMaterialRules''';
 
 /// v2.23 — 다중 스캔 프롬프트 공통 각인 안전 규칙
 const String _multiImprintSafetyRules = '''
@@ -249,7 +257,7 @@ const String _multiImprintSafetyRules = '''
 4. 각인이 없는 무지 면(분할선·십자홈·원형 테두리만 있는 면)은 각인을 빈 문자열로 적고, 색·모양·제형만 정확하게 적으세요. 없는 각인을 지어내지 마세요.
 5. 사진 전체 또는 알약이 90°·180°·270° 회전되어 있어도 글자 방향을 스스로 찾아 바로 읽으세요. 회전된 사진이라고 판독을 건너뛰지 마세요.
 6. 보이지 않는 면의 각인은 절대 추측하지 마세요. 보이는 글자·숫자만 그대로 옮겨 적으세요.
-''';
+$_imprintMaterialRules''';
 
 /// 낱알 1정 판독 프롬프트 — 반드시 JSON 객체 하나로 응답하도록 지시
 /// · v2.20: withBack == true면 알약 앞면(첫 번째 사진) + 뒤집은 뒷면(두 번째 사진) 2장으로

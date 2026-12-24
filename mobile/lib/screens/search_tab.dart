@@ -34,6 +34,7 @@ import '../core/security_utils.dart';
 import '../widgets/ai_scan_card.dart';
 import '../widgets/common.dart';
 import '../widgets/misread_report_sheet.dart';
+import '../widgets/safety_guards.dart';
 import 'pill_detail_sheet.dart';
 
 class PillSearchTab extends StatefulWidget {
@@ -83,6 +84,19 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
 
   /// v2.21 — AI 각인 오인식 자동 보정 결과 (자동 보정으로 찾은 경우에만 non-null → 결과 상단 배지)
   ImprintAutoCorrection? _autoCorrection;
+
+  /// v2.30.2 — 소량 매칭 시 혼동 글자 보조 후보 (예: AC → AG · 디스텍정 등 2건)
+  List<ImprintAutoCorrection> _similarImprintAlternatives = const [];
+
+  /// v2.30.2 — 제형 정반대(정제 ↔ 캡슐) · 약한 내부 부분 각인 매칭 가드
+  bool _formConflict = false;
+  bool _weakImprintMismatch = false;
+
+  /// v2.30.2 — 기기 OCR(ML Kit)이 읽은 2글자 이상 각인 (보조 후보 검색용)
+  String? _aiDeviceOcrHint;
+
+  /// v2.30.2 — 검색 회차 (접힘 상태를 검색마다 초기화하기 위한 키)
+  int _searchSerial = 0;
 
   /// v2.10 2단계 — AI 사진 스캔 상태
   bool _aiBusy = false;
@@ -253,6 +267,26 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     var suggestions = const <ImprintSuggestion>[];
     final result = autoCorr?.result ?? rawResult;
     final hasImprintInput = inputs.front.isNotEmpty || inputs.back.isNotEmpty;
+
+    // v2.30.2 — AI가 읽은 제형과 정반대(정제 ↔ 캡슐)인 후보를 처리하고,
+    // 외형 제외 fallback에서 다른 단어 중간에 걸린 약한 부분 각인 매칭인지 판정한다.
+    var displayResult = result;
+    var formConflict = false;
+    var weakImprintMismatch = false;
+    final aiReading = _aiLastResult;
+    if (autoCorr == null && aiReading != null && hasImprintInput && result.totalCount > 0) {
+      final adj = adjustOppositeDosageFormCandidates(result, aiReading.form);
+      if (adj.reordered) displayResult = adj.result;
+      formConflict = adj.formConflict;
+      if (displayResult.items.isNotEmpty && (!displayResult.isStrictMatch || adj.reordered)) {
+        weakImprintMismatch = isWeakSubstringImprintMatch(
+          item: displayResult.items.first,
+          frontTxt: inputs.front,
+          backTxt: inputs.back,
+        );
+      }
+    }
+
     if (autoCorr == null && hasImprintInput) {
       suggestions = suggestConfusableImprints(
         widget.db,
@@ -269,13 +303,41 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       // 같은 검색을 한 번 더 돌리던 헛스캔 제거 — rawResult(또는 autoCorr.result)를 그대로 쓴다.
     }
 
+    // v2.30.2 — 소량 매칭(1~5건) + AI 판독이 한쪽 면만/신뢰도 ≤ 75%/불확실 메모면 혼동 글자 보조 후보를 함께 찾는다.
+    // · 기기 OCR(ML Kit)이 2글자 이상 각인을 읽었거나 메모에 괄호 후보(예: A/C 가능)가 있고
+    //   AI가 1글자 이하로 흘렸거나 저신뢰(≤ 75%)면 그 후보도 함께 검색한다.
+    var similarAlternatives = const <ImprintAutoCorrection>[];
+    if (autoCorr == null &&
+        hasImprintInput &&
+        result.totalCount > 0 &&
+        aiReading != null &&
+        inputs.front == aiReading.frontImprint.trim() &&
+        inputs.back == aiReading.backImprint.trim()) {
+      similarAlternatives = findSimilarImprintAlternatives(
+        widget.db,
+        frontTxt: inputs.front,
+        backTxt: inputs.back,
+        shape: _shape,
+        color: _color,
+        form: _form,
+        line: inputs.effectiveLine,
+        color2: _color2,
+        aiConfidence: aiReading.confidence,
+        note: aiReading.note,
+        deviceOcrHint: _aiDeviceOcrHint,
+        primaryTotalCount: result.totalCount,
+      );
+      // 보조 후보 섹션이 대신 보여 주므로 기존 1탭 칩 박스는 중복해서 띄우지 않는다.
+      if (similarAlternatives.isNotEmpty) suggestions = const [];
+    }
+
     final backNone = isBackMarkedNone(_backCtrl.text);
     // v2.21 — 자동 보정으로 찾은 경우 확신도·대조 조건 요약은 보정된 각인 기준으로 계산한다.
     final effFront = autoCorr?.toFront ?? inputs.front;
     final effBack = autoCorr?.toBack ?? inputs.back;
     final confidence = calcPillConfidence(
-      result.items,
-      result.totalCount,
+      displayResult.items,
+      displayResult.totalCount,
       frontClean: effFront,
       backClean: effBack,
       color: _color,
@@ -283,7 +345,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       form: _form,
       line: inputs.effectiveLine,
       color2: _color2,
-      isStrictMatch: result.isStrictMatch,
+      isStrictMatch: displayResult.isStrictMatch,
       backMarkedNone: backNone,
       autoCorrected: autoCorr != null,
     );
@@ -295,17 +357,21 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       form: _form,
       line: inputs.effectiveLine,
       color2: _color2,
-      items: result.items,
+      items: displayResult.items,
       backMarkedNone: backNone,
     );
     setState(() {
       _hasSearched = true;
-      _result = result;
+      _result = displayResult;
       _confidence = confidence;
       _summary = summary;
       _inputs = inputs;
       _suggestions = suggestions;
+      _similarImprintAlternatives = similarAlternatives;
+      _formConflict = formConflict;
+      _weakImprintMismatch = weakImprintMismatch;
       _autoCorrection = autoCorr;
+      _searchSerial += 1;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _resultKey.currentContext;
@@ -317,6 +383,22 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         alignment: 0.04,
       );
     });
+  }
+
+  /// v2.30.2 — 혼동 글자 보조 후보를 탭하면 그 각인으로 입력칸을 바꾸고 바로 다시 검색한다.
+  void _applySimilarAlternative(ImprintAutoCorrection alt) {
+    final inputs = _inputs;
+    if (inputs != null) {
+      if (inputs.front.isNotEmpty) {
+        _frontCtrl.text = alt.toFront;
+        _frontCtrl.selection = TextSelection.collapsed(offset: alt.toFront.length);
+      }
+      if (inputs.back.isNotEmpty) {
+        _backCtrl.text = alt.toBack;
+        _backCtrl.selection = TextSelection.collapsed(offset: alt.toBack.length);
+      }
+    }
+    _runImprintSearch(warnIfEmpty: false);
   }
 
   /// 제안 칩을 누르면 입력한 각인을 제안 각인으로 바꾸고 바로 다시 검색한다.
@@ -351,7 +433,11 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _summary = '';
       _inputs = null;
       _suggestions = const [];
+      _similarImprintAlternatives = const [];
+      _formConflict = false;
+      _weakImprintMismatch = false;
       _autoCorrection = null;
+      _searchSerial += 1;
       // v2.11: 사진 미리보기·AI 판독 상태도 함께 초기화 (v2.20: 앞면·뒷면 2장 모두)
       _aiFrontBytes = null;
       _aiFrontMime = 'image/jpeg';
@@ -366,6 +452,9 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _aiModelLabel = '';
       _aiReadFailed = false;
       _aiOcrWarning = null;
+      _aiDeviceOcrHint = null;
+      _formConflict = false;
+      _weakImprintMismatch = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
@@ -468,6 +557,9 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     final settings = scope?.store.settings ?? defaultAiServices.store.settings;
     final res = _aiLastResult;
     final hasBack = _aiBackBytes != null;
+    // v2.30.2 — 마크/로고만 읽혔고 반대면 각인이 비어 있으면 '뒤집어서 반대면 촬영' 안내
+    final markDetected = res != null &&
+        isMarkDetectedGuess(frontImprint: res.frontImprint, backImprint: res.backImprint, note: res.note);
     Widget? footer;
     if (res != null && _aiError == null && !_aiBusy) {
       footer = Column(
@@ -497,9 +589,22 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         ],
       );
     } else if (_aiReadFailed && !_aiBusy) {
-      footer = ResultStatusLabel(
-        key: const Key('search-ai-status-label'),
-        status: PillResultStatus.readFailed,
+      footer = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ResultStatusLabel(
+            key: const Key('search-ai-status-label'),
+            status: PillResultStatus.readFailed,
+          ),
+          if (markDetected) ...[
+            const SizedBox(height: 6),
+            MarkDetectedFlipBanner(
+              key: const Key('search-mark-flip-banner'),
+              onAction: () => setState(() => _aiBackOptionsExpanded = true),
+              actionLabel: hasBack ? '뒷면 다시 찍기' : '뒷면 사진 추가',
+            ),
+          ],
+        ],
       );
     }
     return AiScanCard(
@@ -634,6 +739,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _aiBackOptionsExpanded = false;
       _aiReadFailed = false;
       _aiOcrWarning = null;
+      _aiDeviceOcrHint = null;
     });
     try {
       Future<AiSinglePillResult> callAi() async {
@@ -672,8 +778,10 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         }
       }
       final res = readings.length >= 2 ? mergeSingleReadings(readings) : first;
-      // v2.25 — 온디바이스 OCR 교차검증 (경고 표시 전용 · 후보 좁히기에는 쓰지 않음 · 사진은 기기 밖으로 보내지 않음)
+      // v2.25 — 온디바이스 OCR 교차검증 (경고 표시) · v2.30.2 — 기기 OCR이 읽은 2글자 이상 각인을 보조 후보 검색에도 넘긴다.
+      // · AI가 1글자 이하로 흘렸거나 저신뢰(≤ 75%)일 때만 보조 후보로 쓰인다 (기기 밖으로 사진을 보내지 않음).
       String? ocrWarning;
+      String? deviceOcrHint;
       try {
         final ocrBytes = front ?? back;
         final ocrReader = services.ocrReader;
@@ -681,6 +789,8 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
           final ocrRes = await ocrReader
               .readImprint(ocrBytes)
               .timeout(const Duration(seconds: 4), onTimeout: () => null);
+          final ocrTokens = ocrImprintTokens(ocrRes?.text ?? '');
+          if (ocrTokens.isNotEmpty) deviceOcrHint = ocrTokens.join(' ');
           final check = crossCheckImprintOcr(
             ocrText: ocrRes?.text ?? '',
             aiFrontImprint: res.frontImprint,
@@ -697,6 +807,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         readCount: readings.length,
         lowConfidenceReread: lowConfidence,
         ocrWarning: ocrWarning,
+        deviceOcrHint: deviceOcrHint,
       );
     } on AiVisionException catch (e) {
       if (!mounted) return;
@@ -720,6 +831,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     int readCount = 1,
     bool lowConfidenceReread = false,
     String? ocrWarning,
+    String? deviceOcrHint,
   }) {
     final front = res.frontImprint.trim();
     final back = res.backImprint.trim();
@@ -749,6 +861,7 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       _aiModelLabel = settings.modelLabel;
       _aiReadFailed = !hasImprint;
       _aiOcrWarning = ocrWarning;
+      _aiDeviceOcrHint = deviceOcrHint;
       _aiError = hasImprint
           ? null
           : '사진에서 각인을 읽지 못했습니다.${res.note.isNotEmpty ? ' (${res.note})' : ''} 밝은 곳에서 알약에 가깝게 다시 촬영해 주세요.';
@@ -1144,13 +1257,31 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     );
   }
 
-  /// v2.24 — 상태 라벨 1줄 + 후보 2열 그리드 중심의 결과 영역
+  /// v2.24 — 상태 라벨 1줄 + 후보 2열 그리드 중심의 결과 영역 (v2.30.2: 오독 안전장치 반영)
   List<Widget> _buildImprintResultSection(BuildContext context, AppPalette p) {
     final result = _result!;
     final conf = _confidence!;
     final store = ConfirmedPillsScope.maybeOf(context);
     final confirmed = store != null && store.anyConfirmed(result.items);
     final totalN = result.totalCount > result.items.length ? result.totalCount : result.items.length;
+    final inputs = _inputs;
+    final aiRes = _aiLastResult;
+    // v2.30.2 — 각인이 불확실하고 일치 후보가 너무 많으면(100건 이상 + 저신뢰·불확실 키워드·1글자 한쪽 각인)
+    // 1순위 확정 카드를 기본으로 크게 띄우지 않는다.
+    final ambiguousOverbroad = isAmbiguousOverbroadGuess(
+      totalCount: result.totalCount,
+      confidence: aiRes?.confidence,
+      note: aiRes?.note ?? '',
+      frontImprint: inputs?.front ?? _frontCtrl.text.trim(),
+      backImprint: inputs?.back ?? _backCtrl.text.trim(),
+    );
+    // v2.30.2 — 마크/로고만 읽혔고 반대면 각인이 비어 있으면 '뒤집어서 반대면 촬영' 안내
+    final markDetected = aiRes != null &&
+        isMarkDetectedGuess(frontImprint: aiRes.frontImprint, backImprint: aiRes.backImprint, note: aiRes.note);
+    // v2.30.2 — 제형 정반대(정제 ↔ 캡슐) · 약한 내부 부분 각인 매칭 가드
+    final mismatchGuard = _formConflict || _weakImprintMismatch;
+    final guarded = ambiguousOverbroad || mismatchGuard;
+    final markActionLabel = _aiBackBytes != null ? '뒷면 다시 찍기' : '뒷면 사진 추가';
     final status = result.totalCount == 0
         ? PillResultStatus.readFailed
         : (confirmed ? PillResultStatus.confirmed : PillResultStatus.beforeSelect);
@@ -1185,8 +1316,105 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
         ),
         const SizedBox(height: 8),
       ],
+      if (markDetected) ...[
+        MarkDetectedFlipBanner(
+          key: const Key('search-mark-flip-banner'),
+          onAction: () => setState(() => _aiBackOptionsExpanded = true),
+          actionLabel: markActionLabel,
+        ),
+        const SizedBox(height: 8),
+      ],
+      if (ambiguousOverbroad) ...[
+        AmbiguousOverbroadWarning(
+          key: const Key('search-ambiguous-overbroad'),
+          totalCount: totalN,
+        ),
+        const SizedBox(height: 8),
+      ],
+      if (mismatchGuard) ...[
+        ImprintMismatchWarning(
+          key: const Key('search-mismatch-warning'),
+          formConflict: _formConflict,
+          weakImprintMismatch: _weakImprintMismatch,
+        ),
+        const SizedBox(height: 8),
+      ],
       ConfidenceBadge(key: const Key('confidence-badge'), confidence: conf),
     ];
+
+    if (guarded) {
+      // v2.30.2 — 대량 일치 + 저신뢰/불확실 · 제형 불일치 · 약한 부분 각인: 1순위 카드를 기본 숨기고
+      // 혼동 보조 후보(기기 OCR 후보 포함)는 바로 보이게, 기존 후보 목록은 접힘 뒤로 둔다.
+      if (_similarImprintAlternatives.isNotEmpty) {
+        out.add(const SizedBox(height: 10));
+        out.add(
+          SimilarImprintAlternativesSection(
+            keyPrefix: 'search-similar-alt',
+            alternatives: _similarImprintAlternatives,
+            onApply: _applySimilarAlternative,
+          ),
+        );
+      }
+      out.add(const SizedBox(height: 10));
+      out.add(
+        LowConfidenceCandidatesReveal(
+          key: ValueKey('search-lowconf-$_searchSerial'),
+          keyPrefix: 'search-lowconf',
+          summary: 'DB 일치 $totalN건',
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_suggestions.isNotEmpty) ...[
+                _ConfusableSuggestionBox(
+                  suggestions: _suggestions,
+                  onSelect: _applySuggestion,
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (result.items.isEmpty)
+                const EmptyStateCard(
+                  icon: Icons.search_off_rounded,
+                  title: '일치하는 후보가 없습니다',
+                  message: '다시 촬영하거나 각인·외형 조건을 줄여 보세요',
+                )
+              else ...[
+                PillResultGrid(keyPrefix: 'imprint-result', items: result.items),
+                if (totalN > result.items.length)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      '상위 ${result.items.length}건 표시 · 조건을 추가하면 더 좁혀요',
+                      style: TextStyle(fontSize: 12, color: p.ink3, height: 1.35, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    key: const Key('misread-report-0'),
+                    onPressed: () => _openMisreadReport(result.items.first),
+                    icon: const Icon(Icons.flag_outlined, size: 15),
+                    label: const Text('이 결과가 틀려요'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: p.ink3,
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      minimumSize: const Size(0, 30),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+      return [
+        KeyedSubtree(
+          key: _resultKey,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out),
+        ),
+      ];
+    }
 
     if (_suggestions.isNotEmpty) {
       out.add(const SizedBox(height: 10));
@@ -1215,7 +1443,6 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
       ];
     }
 
-    final inputs = _inputs;
     if (inputs != null && inputs.front.isNotEmpty && inputs.back.isEmpty && totalN >= 2) {
       out.add(const SizedBox(height: 8));
       out.add(const _HintNote(text: '뒷면 각인을 추가하면 후보가 줄어요'));
@@ -1224,6 +1451,17 @@ class _PillSearchTabState extends State<PillSearchTab> with AutomaticKeepAliveCl
     final shownN = result.items.length;
     out.add(const SizedBox(height: 10));
     out.add(PillResultGrid(keyPrefix: 'imprint-result', items: result.items));
+    if (_similarImprintAlternatives.isNotEmpty) {
+      // v2.30.2 — 소량 매칭 시 혼동 글자 보조 후보 섹션 (1순위 결과는 그대로 둠)
+      out.add(const SizedBox(height: 12));
+      out.add(
+        SimilarImprintAlternativesSection(
+          keyPrefix: 'search-similar-alt',
+          alternatives: _similarImprintAlternatives,
+          onApply: _applySimilarAlternative,
+        ),
+      );
+    }
     if (totalN > shownN) {
       out.add(
         Padding(

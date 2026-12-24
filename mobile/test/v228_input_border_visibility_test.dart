@@ -240,19 +240,20 @@ void main() {
 
     test('v2.29 버전 · pubspec · 변경 이력', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
-      expect(pubspec, contains('version: 2.30.1+232'));
-      expect(pubspec, contains('(v2.30.1)'));
-      expect(appVersion, 'v2.30.1');
-      expect(appChangelog.length, 43);
-      expect(appChangelog.first.version, 'v2.30.1');
+      expect(pubspec, contains('version: 2.30.2+233'));
+      expect(pubspec, contains('(v2.30.2)'));
+      expect(appVersion, 'v2.30.2');
+      expect(appChangelog.length, 44);
+      expect(appChangelog.first.version, 'v2.30.2');
       final byVersion = {for (final e in appChangelog) e.version: e.summary};
       expect(byVersion['v2.29'], contains('제미나이 코드 진단 전수 패치'));
       expect(byVersion['v2.28'], contains('모든 검색창·입력창 평소 테두리 가시성 개선'));
       expect(byVersion['v2.28'], contains('슬레이트 테두리(#64748B · 1.3px)'));
-      expect(appChangelog[1].version, 'v2.30');
-      expect(appChangelog[2].version, 'v2.29.1');
-      expect(appChangelog[3].version, 'v2.29');
-      expect(appChangelog[4].version, 'v2.28');
+      expect(appChangelog[1].version, 'v2.30.1');
+      expect(appChangelog[2].version, 'v2.30');
+      expect(appChangelog[3].version, 'v2.29.1');
+      expect(appChangelog[4].version, 'v2.29');
+      expect(appChangelog[5].version, 'v2.28');
     });
 
     test('v2.27 검색·매칭·보안 로직 보존 — 핵심 함수·상수 존재', () {
